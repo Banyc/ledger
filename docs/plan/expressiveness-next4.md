@@ -151,3 +151,60 @@ citations were each the step `z_in` itself and now say so. Counts: 1354 → **13
   the law in the keyword's spelling, so a citation of the definition's lemma lands on the other form.
   One spelling for one statement is a notation change (as `nth`/`append`/`repeat` already elaborate to
   their definitions), not an instantiation one, and it moves every file that states a length.
+
+## K2 measured
+
+**Landed: a relation's elimination runs at the instantiated sort.** `relation_induction` no longer
+refuses a scheme. It matches each declared column sort against the element sort the conclusion's
+`all` binds (`Facts::instantiation`, one `match_formal` per column in a copy of the sorts) and reads
+the clause givens there: `Relations::step` takes the instantiation, binds each clause variable at
+`instantiation.name(sort)` and reads each written premise at it, so the motive, the clause's
+hypotheses and every recursive premise are the clause at the caller's sorts. The emitted Lean is the
+declaration's own `Filter.rec` applied at the caller's `α` — the motive is the conclusion's, which the
+caller states — so no second theorem is written and no name is minted. One gap this exposed and closed:
+a relation argument whose sort was still open took the *written* column sort with the parameter name
+in it (`Seq (Set A)`), not the instantiation; `function::match_formal` now substitutes a formal whose
+parameters an earlier argument fixed before unifying it, and `std/set/cardinality.ledger`'s
+`nth(Filtered(Sub_enum(xs), B), k) in B` — the case that found it — reads `Set (Set Int)` again.
+
+`std/data/described.ledger`'s `Filter`, `Filter_nil`, `Filter_case`, `Filter_unique`, `Filter_total`,
+`Filtered`, `Filter_described` and `Filtered_{nil,keep,drop}` and `std/data/filter.ledger`'s
+`Filter_in`, `Filter_out` and `Filter_distinct` are each one declaration now, written over
+`carrier A`'s one set: `S : Set (Set A)`, `xs : Seq (Set A)`, `x : Set A`. `A := Int` is
+`Seq (Set Int)` and `A := Set Int` is `Seq (Set (Set Int))`, so each serves both. The element is a
+*set* one level above the carrier and not the carrier itself, and that is forced: `nth`'s read past
+the end needs a default value and the kernel refuses `nth` at a carrier (`a carrier and `Any` are
+`axioms`, so `nth` at one has no default`), so the filter's element sort has to be a set sort at every
+instantiation. `Filter_distinct`'s statement is not sort-specific: distinctness is the filter's, at
+the element sort the citation fixes.
+
+**Deleted: 5 declarations.** `std/data/filter.ledger`'s `Length_nonneg_sets`,
+`Distinct_cons_head_set`, `Distinct_cons_tail_set` and `Distinct_cons_set` — the higher-sort copies —
+and `std/algebra/power.ledger`'s `Length_nonneg_set_at`, a second copy of `length_nonneg_set` at the
+same sort. Their 7 citations now name the one statement: `std/seq/mod.ledger`'s `length_nonneg_set`,
+`Distinct_cons_head`, `Distinct_cons_tail` and `Distinct_cons`, of which the first three are now
+written over `carrier A` (`Set (Set A)`) with `Length_in_Nonneg`, `Range_cons_zero` and
+`Range_cons_succ` beside them, and `Distinct_cons` is written with untyped parameters, so it serves
+`Seq Int` and `Seq (Set A)` alike. `std/seq/mod.ledger`, `std/data/described.ledger` and
+`std/data/filter.ledger` each declare `carrier A` for the binder terms (`all a in power_set(A)`), which
+declares no type. Counts: 1350 → **1348** declarations (`check`'s per-file sum; 5 proved lemmas gone,
+3 `carrier A` lines added), `report` 1142 → **1137** proved, `rules` 38, `primitives` 5, audit 0
+unbacked, `certify std/main.ledger` green.
+
+The fixtures are `tests/generic/instantiations.ledger`'s `Twin_nil_int`/`Twin_nil_set` (the elimination
+of `Twin` at both sorts, one given per clause at each), `tests/generic/filter_two_sorts.ledger` — one
+std-installed tree citing `Filtered`, `Filter_in`, `Filter_out`, `Filter_distinct` and the
+elimination at `Seq (Set Int)` and at `Seq (Set (Set Int))` — pinned by
+`crates/cli/tests/instantiation.rs`, and `tests/refusals/instantiation_elimination.ledger`, a clause
+given written at the declaration's own sorts, refused with both readings named.
+
+**Not landed, and why.** The `W` universe parameter on the five set formers still cannot go, for the
+reason K1 recorded: a definition cannot name the universe of its own sort, and no first-order term
+does. The sort grammar writes a set of a *term*'s sort (`Set(w)`, `power_set(w)`), so `Set(A)` is
+`Set A` and not the universe above it; the universe a comprehension's base needs is the one the
+notation supplies, and it must be a parameter. `Any` is not an escape either: it names one opaque
+sort and no universe of sets, so `def Power_set(A) = {S in Any: all x in S: x in A}` is refused with
+`Any is not Set<?2>` — a comprehension's base must be a set.
+`Length_nonneg`'s per-sort copies stay for K1's noted reason (`length(x)` and `Length(x)` are two
+normal forms), except `Length_nonneg_sets` and `Length_nonneg_set_at`, which went because
+`length_nonneg_set` states the keyword's spelling once over `carrier A`.

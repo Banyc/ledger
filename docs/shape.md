@@ -106,9 +106,13 @@ statement is read back at it (`scheme.rs` replaces the parameter by the sort's s
 parameter is refused with the parameter named — `Seq_self is declared over `A`, and no argument of
 this citation fixes it` — and an argument whose sort contradicts what an earlier one fixed is
 refused with the parameter, the sort it is declared at and the sort supplied. The elimination of a
-declared relation whose columns are a scheme is not instantiated: `relation_induction` states the
-motive at the sorts the declaration writes and refuses the scheme, naming the parameter. A binding
-that would make a sort its
+declared relation whose columns are a scheme runs at the instantiated sort: `relation_induction`
+matches the declaration's columns against the element sorts the conclusion's `all`s bind, the
+motive, each clause's hypotheses and the clause's own variables are read at the sorts that match
+fixed, and the emitted `Filter.rec` is applied at the caller's `α`, so one declaration's
+elimination serves both `Seq (Set Int)` and `Seq (Set (Set Int))`. A clause given written at the
+declaration's own sorts is refused, naming the given the rule built and the one the step says. A
+binding that would make a sort its
 own part is refused rather than recorded: `?n` against `Set ?n` or `?n * Int` is a cycle, `find` and
 `Display` would not survive it, and `Sorts::unify`'s occurs check refuses the use with `?n occurs in
 Set<?n>, and no binding makes a sort its own part` (`sort.rs`). `Z` is the set constant of `Int`
@@ -749,8 +753,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1350 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1142 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1348 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1137 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 229,
@@ -982,7 +986,7 @@ justification, and none adds a rule or a trusted item:
 | a stated measure | `def F(a : Int, k : Int) : T decreasing k = match k with \| nonpos => … \| succ(m) => …` | `def F (k : ℤ) : T := if k ≤ 0 then … else … termination_by (k).toNat decreasing_by omega` | the kernel proves `0 ≤ m(call)` and `m(call) < m(args)` per call by `ring` and `arith`; the order is `Induction`'s well-ordering of `Z≥0`, which the tree already states |
 | a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
 | a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
-| a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set (Set Int)) = the(ys, Filter(S, xs, ys))` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
+| a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
@@ -1435,17 +1439,22 @@ file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `st
 `Range` and `Range_in`, `std/logic/excluded_middle.ledger`'s `Excluded_middle`, and `std/seq`'s
 `Range_nonneg_bound`, `nth_cons_ne` and `nth_cons_zero`.
 
-`std/data/described.ledger` writes a description at `Seq (Set (Set Int))`, and it is not the only
+`std/data/described.ledger` writes a description at `Seq (Set A)`, and it is not the only
 module that writes one away from `Z`: `std/set/cardinality.ledger`'s `Removed(ys, n, d) :
 Seq (Set Int)` is `the(xs, Removed_rel(ys, n, d, xs))`. In `described.ledger`
-`relation Filter(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), ys : Seq (Set (Set Int)))` is
+`relation Filter(S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A))` is
 the filtered sequence as a relation of three columns — the set, and the two sequences at its element
-sort `Set (Set Int)` — with the empty clause, the kept head assuming `x in S`, and the dropped head
-assuming `!(x in S)`, and `def Filtered(xs : Seq (Set (Set Int)), S : Set (Set (Set Int))) : Seq (Set
-(Set Int)) = the(ys, Filter(S, xs, ys))` is the term `the` names. The set is a column and not a
+sort `Set A` — with the empty clause, the kept head assuming `x in S`, and the dropped head
+assuming `!(x in S)`, and `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set
+A) = the(ys, Filter(S, xs, ys))` is the term `the` names. The element is `Set A`, one set above the
+sequence declaration's carrier, and not the carrier: the columns are a scheme, so this one copy
+serves `Seq (Set Int)` at `A := Int` and `Seq (Set (Set Int))` at `A := Set Int`, and the element is
+a set because `nth`'s read past the end needs a default value a bare carrier has no instance for.
+The set is a column and not a
 relation parameter: a parameter is applied and a column holds a term, so a filter over a set a proof
 binds is one description at that set. `Filter_total`, `Filter_nil`, `Filter_case` and `Filter_unique`
-discharge the existence and uniqueness `the_intro` reads, `Filter_described` states the relation at
+discharge the existence and uniqueness `the_intro` reads, each by `relation_induction` at whichever
+sort the citation fixed, `Filter_described` states the relation at
 the description, and `Filtered_nil`, `Filtered_keep` and `Filtered_drop` rewrite the description; the
 two membership laws `Filter_in` and `Filter_out` are theorems in `std/data/filter.ledger`.
 `std/data/seq.ledger`'s `def Filter(R/2, xs : Seq Int, ys : Seq Int)` is a defined predicate over an
@@ -1847,7 +1856,7 @@ Each of these is a refusal with a message, not a silent pass:
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
-| `relation_induction` over a relation whose columns are a scheme | `<name> is declared over `<A>`, and its elimination is stated at the sorts the declaration writes: eliminate it there, or state the relation at the one sort` |
+| a `relation_induction` given written at the declaration's own sorts | `the given for <name>'s clause <i> is <the given the rule built>, and the step says <the given the line states>` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` is the membership of `Empty_set(W) = {x in W: false}`, so it yields `false` through those same
