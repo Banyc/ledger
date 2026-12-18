@@ -116,7 +116,8 @@ pair is the product `pair_set`, not the Kuratowski `Pair(A, a, b)` of `std/set/r
 and `Empty_set(W) = {x in W: false}` (the universe `W` is what makes the form total at every element
 sort, exactly as the other four carry it).
 The keyword spellings stay as notation that elaborates to those definitions. The rule list shrinks by
-nine, from 48 to 39.
+eight at this stage, from 48 to 40; `empty_elim` retires with the audit fix below, on top of J4, and
+the final count is `## Final tally`'s.
 
 `empty_elim` is the row that this plan first kept and then retired. The fact it stated — nothing is an
 element of `{}` — is the membership law of the empty set, which is a comprehension with a `false`
@@ -136,17 +137,17 @@ The five definitions are in `std/set/terms.ledger` (`Power_set(A, W)`, `Union(A,
 parameter `W`, supplied by the notation as `Set(term)`). Nine rules retired — `power_set_in`,
 `power_set_out`, `union_in`, `union_out`, `s_union_in`, `s_union_out`, `pair_in`, `pair_out` and
 `empty_elim` — each a named theorem with its old statement in the same file, every `std/` citation
-re-pointed. `ledger rules` 48 → 39 and `primitives` 5 are the stage's two counts that still hold, and
-`## Final tally` is the measurement of the tree as it stands.
+re-pointed. At the stage commit (`53f4754`) the counts were `ledger rules` 48 → **40** with the eight
+set-former rules retired, `ledger check std/main.ledger` **1337** declarations and `ledger report`
+**1131** proved, `primitives` 5. `empty_elim` lands later, after J3, and is measured in
+`## empty_elim measured`.
 
 `empty_elim` is `lemma empty_elim(x): given 1: x in {} prove: false`, proved by `comprehend_out` on
 the `false` body and `and_elim_r` after it; every citation of the old rule is re-pointed to it with
 its variable named, `empty_elim(x = k, 14)`. `{}` is notation for `Empty_set(Set(term))` wherever the
 definition is in scope, and `Env::SET_FORMERS` carries the name, so the emitter puts the definition
-in scope for every module exactly as it does the other four. The stage's own declaration and proof
-counts cannot be replayed now that J2–J4 sit on top; `ledger rules` 48 → 39 and `primitives` 5 are
-the stage's two counts that still hold, and `## Final tally` is the measurement of the tree as it
-stands.
+in scope for every module exactly as it does the other four. `empty_elim` is not retired at this
+commit; `## empty_elim measured` records that step.
 
 ## J2 measured
 
@@ -167,8 +168,9 @@ Two rules retired, each with its replacement:
 | `cond_neg` | named theorem `cond_neg` in `std/logic/conditional.ledger`, same statement |
 
 Every `std/` citation is re-pointed to the theorem with its condition, hole, index and two arms; the
-`cond(...)` keyword spelling is unchanged at every definition site. `ledger rules` 39 → 37,
-`primitives` 5.
+`cond(...)` keyword spelling is unchanged at every definition site. At the stage commit
+(`7f63f91`) `ledger rules` 40 → **38**, `ledger check std/main.ledger` **1339** declarations and
+`ledger report` **1133** proved, `primitives` 5.
 
 The two theorems are emitted `@[simp]`: an equation whose one end is a conditional is one of the
 conditional's equations, the rewrite Lean's `if_pos`/`if_neg` make, so `emit::structure` writes the
@@ -224,9 +226,11 @@ well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness th
 `Below_wf`, is no lemma
 ```
 
-Counts: `ledger rules` 37 → 38, `primitives` 5. `docs/shape.md` §2.4 lists the rule with its one
-premise and its conclusion and §2.3's relation section carries the form, `README.md` and every doc
-count equal the binary, and `crates/cli/tests/{data,tree}.rs` count 38 lines of `ledger rules`.
+Counts at the stage commit (`34b74b7`): `ledger rules` 38 → **39**, `ledger check std/main.ledger`
+**1340** declarations and `ledger report` **1134** proved, `primitives` 5. `docs/shape.md` §2.4 lists
+the rule with its one premise and its conclusion and §2.3's relation section carries the form,
+`README.md` and every doc count equal the binary, and `crates/cli/tests/{data,tree}.rs` count 38 lines
+of `ledger rules`.
 
 ## J4 measured
 
@@ -274,11 +278,28 @@ The fixture is `tests/data/quotient_canon.ledger` — `Alike` relates every two 
 `tests/refusals/quotient_canon_uniqueness.ledger`, whose `canon_unique` is stated of the relation
 alone, with their messages pinned in `crates/cli/tests/refusals.rs`.
 
-Counts: `ledger rules` 38, `primitives` 5, `ledger check std/main.ledger` 1354 declarations with 0
-refused, `ledger report std/main.ledger` ends `tree: 1146 proved, 0 attributed`, audit 0 unbacked.
+Counts at the stage commit (`58c10c3`): `ledger rules` **39** (this stage retires and adds none),
+`primitives` 5, `ledger check std/main.ledger` **1352** declarations with 0 refused, `ledger report
+std/main.ledger` ends `tree: 1145 proved, 0 attributed`, audit 0 unbacked.
 `docs/shape.md` §2.3's quotient section carries the optional three lines, the two generated laws and
 the emitted form, `README.md` and every doc count equal the binary, and
 `crates/cli/tests/{data,tree}.rs` count 38 lines of `ledger rules`.
+
+## empty_elim measured
+
+The audit's reading of the objective is that the empty set belongs with the four other set formers,
+so it retires after J3 and J4 rather than being kept: `Empty_set(W) = {e in W: false}` is the fifth
+definition in `std/set/terms.ledger` and `empty_elim` is the ninth named membership theorem there,
+`lemma empty_elim(x): given 1: x in {} prove: false`, proved by `comprehend_out` on the `false` body
+and `and_elim_r`. `{}` elaborates to `Empty_set(Set(term))`, `Env::SET_FORMERS` carries the name, and
+`canonical_witness` rewrites an application to the bare former, so a written `{}` and the empty set
+the erasure writes are one term; the emitter renders a `nth` whose third argument is that empty set
+as Lean's `default`, because the element default of a set sort is the empty set.
+
+At the commit (`fba6d3f`): `ledger rules` 39 → **38**, `ledger check std/main.ledger` **1354**
+declarations and `ledger report` **1146** proved, `primitives` 5, audit 0 unbacked. The ten stage
+retirements named in the objective — nine set formers and the two `cond` rules, minus the two
+comprehension rules that stay — are all absent from `ledger rules`.
 
 ## Final tally
 
@@ -360,9 +381,10 @@ re-pointed to the named theorem.
 | 53 | `gfold_equal` retired by the described fold |
 | 54 | **+1**: `quotient_lift` added with the quotient declaration — an addition, not a retirement |
 | 48 | the six described-term rules retired: `filter_in`, `filter_out`, `filter_distinct`, `of_fn_length`, `of_fn_nth`, `gfold_cons` |
-| 39 | J1: the nine set-former rules retired, `empty_elim` among them |
-| 37 | J2: `cond_pos` and `cond_neg` retired |
-| 38 | **+1**: J3's `well_founded_induction` — an addition, not a retirement |
+| 40 | J1: the eight set-former rules retired (`power_set_in/out`, `union_in/out`, `s_union_in/out`, `pair_in/out`) |
+| 38 | J2: `cond_pos` and `cond_neg` retired |
+| 39 | **+1**: J3's `well_founded_induction` — an addition, not a retirement |
+| 38 | `empty_elim` retired by `Empty_set(W) = {x in W: false}`, after J4 |
 
 The two increases are the two rules whose statement is an elimination the tree had no way to state
 before: `quotient_lift` (a function on a quotient, built by `Quot.lift`) and `well_founded_induction`
