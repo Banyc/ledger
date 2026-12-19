@@ -1151,9 +1151,6 @@ fn module_text(
                 .map(move |clause| format!("{name}_eq_{clause}"))
         }))
         .collect();
-    // A structural `Length` definition reduces on a constructor only through its equation lemma;
-    // the kernel's normalization already did that, so a step the emitter writes as its reduct still
-    // has to unfold the definition on the Lean side.
     let declares_length = read.declarations.iter().any(
         |declaration| matches!(declaration, Decl::Function(function) if function.name == "Length"),
     );
