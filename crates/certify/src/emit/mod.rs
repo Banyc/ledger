@@ -1141,7 +1141,7 @@ fn module_text(
             }
         }
     }
-    let equations: Vec<String> = measured
+    let mut equations: Vec<String> = measured
         .iter()
         .filter(|name| !on_integer.contains(name))
         .cloned()
@@ -1151,6 +1151,21 @@ fn module_text(
                 .map(move |clause| format!("{name}_eq_{clause}"))
         }))
         .collect();
+    // A structural `Length` definition reduces on a constructor only through its equation lemma;
+    // the kernel's normalization already did that, so a step the emitter writes as its reduct still
+    // has to unfold the definition on the Lean side.
+    let declares_length = read.declarations.iter().any(
+        |declaration| matches!(declaration, Decl::Function(function) if function.name == "Length"),
+    );
+    if env.function("Length").is_some() || declares_length {
+        let length = named
+            .get("Length")
+            .cloned()
+            .unwrap_or_else(|| "Length".to_owned());
+        if !equations.contains(&length) {
+            equations.push(length);
+        }
+    }
     let file = structure::File {
         path: &read.path,
         lines: &read.lines,

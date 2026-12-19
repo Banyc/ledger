@@ -192,7 +192,14 @@ pub fn term(
             term(tail, env, sorts, recorded)?.boxed(),
         ),
         Term::Product(inner) => Term::Product(term(inner, env, sorts, recorded)?.boxed()),
-        Term::Length(inner) => Term::Length(term(inner, env, sorts, recorded)?.boxed()),
+        Term::Length(inner) => {
+            let inner = term(inner, env, sorts, recorded)?;
+            if env.function("Length").is_some() {
+                Term::Call("Length".to_owned(), vec![inner])
+            } else {
+                Term::Length(inner.boxed())
+            }
+        }
         Term::Nth(list, index) => {
             let list = term(list, env, sorts, recorded)?;
             let index = term(index, env, sorts, recorded)?;
@@ -371,7 +378,14 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
             shorthand_term(tail, env).boxed(),
         ),
         Term::Product(inner) => Term::Product(shorthand_term(inner, env).boxed()),
-        Term::Length(inner) => Term::Length(shorthand_term(inner, env).boxed()),
+        Term::Length(inner) => {
+            let inner = shorthand_term(inner, env);
+            if env.function("Length").is_some() && !env.is_stable() {
+                Term::Call("Length".to_owned(), vec![inner])
+            } else {
+                Term::Length(inner.boxed())
+            }
+        }
         Term::Nth(list, index) => Term::Nth(
             shorthand_term(list, env).boxed(),
             shorthand_term(index, env).boxed(),

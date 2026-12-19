@@ -666,7 +666,8 @@ impl Env {
     /// Whether a keyword form in scope elaborates to a definition: the sequence operations and the
     /// five comprehension-defined set formers.
     pub fn notated(&self) -> bool {
-        self.function("Nth").is_some()
+        self.function("Length").is_some()
+            || self.function("Nth").is_some()
             || self.function("Append").is_some()
             || self.function("Repeat").is_some()
             || SET_FORMERS.iter().any(|name| self.defines(name))

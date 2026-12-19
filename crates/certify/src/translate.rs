@@ -497,7 +497,15 @@ impl<'a> Ctx<'a> {
             }
             Term::Length(inner) => {
                 let sequence = self.own(inner)?;
-                format!("(Ledger.length{})", self.argument(inner, &sequence)?)
+                if self.env.function("Length").is_some() {
+                    format!(
+                        "({}{})",
+                        self.spell("Length"),
+                        self.argument(inner, &sequence)?
+                    )
+                } else {
+                    format!("(Ledger.length{})", self.argument(inner, &sequence)?)
+                }
             }
             Term::Nth(list, index) => self.nth_text(list, index, None)?,
             Term::Append(left, right) => {
