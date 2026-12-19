@@ -254,6 +254,18 @@ impl Functions {
         datatypes: &Datatypes,
         parameters: &[Name],
     ) -> Result<(), String> {
+        self.declare_with(function, datatypes, parameters, &BTreeMap::new())
+    }
+
+    /// Record one definition beside the other definitions of its mutual block, so a call to a peer
+    /// is checked as a recursive call and descends a field of the matched clause.
+    pub fn declare_with(
+        &mut self,
+        function: &Function,
+        datatypes: &Datatypes,
+        parameters: &[Name],
+        peers: &BTreeMap<Name, Function>,
+    ) -> Result<(), String> {
         let name = function.name.as_str();
         for param in &function.params {
             match param {
@@ -312,7 +324,7 @@ impl Functions {
                     arm.binders.len()
                 ));
             }
-            check_arm(function, &clauses, constructor, arm, self, datatypes)?;
+            check_arm(function, &clauses, constructor, arm, self, datatypes, peers)?;
             arms.push((constructor, arm.clone()));
         }
         if arms.len() != clauses.count() {
@@ -1727,13 +1739,29 @@ fn nonnegative(
     }
 }
 
+/// Whether the field at `position` of the clause at `constructor` is one a recursive call descends:
+/// the matched sort itself, or a sort mutually recursive with it.
+fn recurses(clauses: &Clauses, datatypes: &Datatypes, constructor: usize, position: usize) -> bool {
+    match clauses {
+        Clauses::Declared(data) => {
+            let field = &data.constructors[constructor].fields[position];
+            field.recurs(data) || datatypes.mutual_field(data, field)
+        }
+        _ => clauses.recurs(constructor, position),
+    }
+}
+
 /// The fields of the clause at `constructor`, split into the ones the match recurses into and the
 /// rest, in the declaration's order.
-fn split_fields(clauses: &Clauses, constructor: usize) -> (Vec<usize>, Vec<usize>) {
+fn split_fields(
+    clauses: &Clauses,
+    datatypes: &Datatypes,
+    constructor: usize,
+) -> (Vec<usize>, Vec<usize>) {
     let clause = clauses.clause(constructor);
     let (mut recursive, mut payload) = (Vec::new(), Vec::new());
     for position in 0..clause.fields.len() {
-        if clauses.recurs(constructor, position) {
+        if recurses(clauses, datatypes, constructor, position) {
             recursive.push(position);
         } else {
             payload.push(position);
@@ -1743,9 +1771,9 @@ fn split_fields(clauses: &Clauses, constructor: usize) -> (Vec<usize>, Vec<usize
 }
 
 /// The sentence the two refusals share: which fields of the matched clause a recursive call may take.
-fn recursion(clauses: &Clauses, constructor: usize, arm: &Arm) -> String {
+fn recursion(clauses: &Clauses, datatypes: &Datatypes, constructor: usize, arm: &Arm) -> String {
     let clause = clauses.clause(constructor);
-    let (recursive, _) = split_fields(clauses, constructor);
+    let (recursive, _) = split_fields(clauses, datatypes, constructor);
     let names: Vec<Name> = recursive
         .iter()
         .map(|position| arm.binders[*position].clone())
@@ -1769,6 +1797,7 @@ fn check_arm(
     arm: &Arm,
     functions: &Functions,
     datatypes: &Datatypes,
+    peers: &BTreeMap<Name, Function>,
 ) -> Result<(), String> {
     let name = function.name.as_str();
     let arity = function.params.len();
@@ -1776,7 +1805,7 @@ fn check_arm(
         .matched_position()
         .expect("a definition the caller matched a parameter of positions that parameter");
     let clause = clauses.clause(constructor);
-    let (recursive, _) = split_fields(clauses, constructor);
+    let (recursive, _) = split_fields(clauses, datatypes, constructor);
     let recursed = |binder: &str| {
         arm.binders
             .iter()
@@ -1840,12 +1869,47 @@ fn check_arm(
                 Err(format!(
                     "{name}'s call `{held}` is not on a field of {}: {what} {}",
                     clauses.name(),
-                    recursion(clauses, constructor, arm)
+                    recursion(clauses, datatypes, constructor, arm)
                 ))
             }
-            Term::Var(called) if called == name || functions.contains(called) => Err(format!(
-                "{called} is a definition, so it is applied to its arguments and never named alone"
-            )),
+            Term::Call(called, args) if peers.contains_key(called) => {
+                let peer = &peers[called];
+                if args.len() != peer.params.len() {
+                    return Err(format!(
+                        "{name}'s call `{held}` names {called}, which takes {} argument(s), and the call \
+                         supplies {}",
+                        peer.params.len(),
+                        args.len()
+                    ));
+                }
+                if function.decreasing.is_some() {
+                    return Ok(held.clone());
+                }
+                let Some(position) = peer.matched_position() else {
+                    return Ok(held.clone());
+                };
+                if let Term::Var(binder) = &args[position]
+                    && recursed(binder)
+                {
+                    return Ok(held.clone());
+                }
+                Err(format!(
+                    "{name}'s mutual call `{held}` is not on a field of {}: a mutual call descends \
+                     {called}'s matched field, and {} is not one; {}",
+                    clauses.name(),
+                    args.get(position)
+                        .map(ToString::to_string)
+                        .unwrap_or_default(),
+                    recursion(clauses, datatypes, constructor, arm)
+                ))
+            }
+            Term::Var(called)
+                if called == name || functions.contains(called) || peers.contains_key(called) =>
+            {
+                Err(format!(
+                    "{called} is a definition, so it is applied to its arguments and never named alone"
+                ))
+            }
             _ => Ok(held.clone()),
         }
     };

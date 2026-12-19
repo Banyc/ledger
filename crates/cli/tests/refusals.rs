@@ -340,15 +340,6 @@ fn each_refusal_names_its_reason() {
              between the declaration and its recursive field",
         ),
         (
-            "data_mutual_recursion",
-            "a1's field writes B and b1's field writes A: A and B cite each other, so neither \
-             declaration is one sort",
-        ),
-        (
-            "data_mutual_recursion",
-            "b1's field writes A and A is refused, so B is not one sort either",
-        ),
-        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -378,6 +369,11 @@ fn each_refusal_names_its_reason() {
             "data_parameter_arguments",
             "hold's field writes A(B) and A is a parameter, which names a sort and takes no argument \
              of its own",
+        ),
+        (
+            "function_mutual_non_structural",
+            "a mutual call descends BadB's matched field, and n is not one; succ's recursive field \
+             is m",
         ),
         (
             "function_non_structural",
@@ -561,8 +557,6 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_two_instantiations", "Two"),
         ("data_field_sort", "D"),
         ("data_indexed_family", "Pair"),
-        ("data_mutual_recursion", "A"),
-        ("data_mutual_recursion", "B"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),
@@ -582,6 +576,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
 #[test]
 fn a_function_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
+        ("function_mutual_non_structural", "BadA"),
         ("function_non_structural", "F"),
         ("function_call_on_the_matched_value", "F"),
         ("function_call_on_a_payload", "F"),

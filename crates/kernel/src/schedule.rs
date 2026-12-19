@@ -36,6 +36,10 @@ pub struct Order {
     pub refused: Vec<Option<String>>,
     pub sequence: Vec<usize>,
     pub datatypes: Vec<Data>,
+    /// Groups of `data` declarations that mutually reference one another, by declaration position.
+    pub data_groups: Vec<Vec<usize>>,
+    /// Groups of definitions that mutually call one another, by declaration position.
+    pub function_groups: Vec<Vec<usize>>,
 }
 
 /// Order a file's declarations by what each one names, refusing the ones that sit on a cycle.
@@ -57,6 +61,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => None,
         })
         .collect();
+    let data_groups = mutual_data_groups(file);
     for declaration in file {
         if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
             continue;
@@ -87,6 +92,12 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     for (position, declaration) in declarations.iter().enumerate() {
         if let Decl::Data(data) = declaration {
             defined.insert(data.name.clone(), position);
+        }
+    }
+    let mut data_group_of: BTreeMap<usize, usize> = BTreeMap::new();
+    for (index, group) in data_groups.iter().enumerate() {
+        for position in group {
+            data_group_of.insert(*position, index);
         }
     }
     let mut carriers: BTreeSet<Name> = BTreeSet::new();
@@ -131,6 +142,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
                 carriers: &carriers,
                 reached: &reached,
                 refused: &refused,
+                data_group: &data_group_of,
             };
             field_refusal(data, position, &scope)
         };
@@ -189,7 +201,8 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Module(_) | Decl::Use(_) => Kind::Def,
         })
         .collect();
-    let sequence = schedule(&uses, &names, &kinds, &mut refused);
+    let function_groups = mutual_function_groups(&uses, &kinds);
+    let sequence = schedule(&uses, &names, &kinds, &function_groups, &mut refused);
     Order {
         declarations,
         names,
@@ -198,7 +211,149 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         refused,
         sequence,
         datatypes,
+        data_groups,
+        function_groups,
     }
+}
+
+/// The `data` declarations of a file that cite one another, grouped into the strongly connected
+/// components of the field-reference graph. A component of more than one sort is one mutual block.
+fn mutual_data_groups(file: &[Decl]) -> Vec<Vec<usize>> {
+    let mut data_positions = Vec::new();
+    let mut data_names = BTreeMap::new();
+    let mut index = 0usize;
+    for declaration in file {
+        if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
+            continue;
+        }
+        if let Decl::Data(data) = declaration {
+            data_positions.push(index);
+            data_names.insert(data.name.clone(), index);
+        }
+        index += 1;
+    }
+    let mut graph = vec![Vec::new(); index];
+    for (position, declaration) in file
+        .iter()
+        .filter(|declaration| !matches!(declaration, Decl::Module(_) | Decl::Use(_)))
+        .enumerate()
+    {
+        let Decl::Data(data) = declaration else {
+            continue;
+        };
+        for constructor in &data.constructors {
+            for field in &constructor.fields {
+                let mut named = BTreeSet::new();
+                sort_names(&field.sort, &mut named);
+                for name in named {
+                    if let Some(target) = data_names.get(&name)
+                        && *target != position
+                    {
+                        graph[position].push(*target);
+                    }
+                }
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = components(&graph)
+        .into_iter()
+        .filter(|component| {
+            component.len() > 1 && component.iter().all(|node| data_positions.contains(node))
+        })
+        .map(|mut component| {
+            component.sort_unstable();
+            component
+        })
+        .collect();
+    groups.sort();
+    groups
+}
+
+/// The definitions that call one another, grouped into the strongly connected components of the
+/// call graph. Only components made of definitions are mutual definitions; any other cycle keeps the
+/// schedule's refusal.
+fn mutual_function_groups(uses: &[BTreeSet<usize>], kinds: &[Kind]) -> Vec<Vec<usize>> {
+    let mut graph = vec![Vec::new(); uses.len()];
+    for (position, used) in uses.iter().enumerate() {
+        if !matches!(kinds[position], Kind::Function) {
+            continue;
+        }
+        for target in used {
+            if matches!(kinds[*target], Kind::Function) {
+                graph[position].push(*target);
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = components(&graph)
+        .into_iter()
+        .filter(|component| {
+            component.len() > 1
+                && component
+                    .iter()
+                    .all(|node| matches!(kinds[*node], Kind::Function))
+        })
+        .map(|mut component| {
+            component.sort_unstable();
+            component
+        })
+        .collect();
+    groups.sort();
+    groups
+}
+
+/// The strongly connected components of a directed graph, by Tarjan's walk.
+fn components(graph: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    struct Walk<'a> {
+        graph: &'a [Vec<usize>],
+        index: Vec<Option<usize>>,
+        low: Vec<usize>,
+        stack: Vec<usize>,
+        on_stack: Vec<bool>,
+        next: usize,
+        out: Vec<Vec<usize>>,
+    }
+    fn visit(walk: &mut Walk<'_>, node: usize) {
+        walk.index[node] = Some(walk.next);
+        walk.low[node] = walk.next;
+        walk.next += 1;
+        walk.stack.push(node);
+        walk.on_stack[node] = true;
+        for &next in &walk.graph[node] {
+            if walk.index[next].is_none() {
+                visit(walk, next);
+                walk.low[node] = walk.low[node].min(walk.low[next]);
+            } else if walk.on_stack[next] {
+                walk.low[node] = walk.low[node].min(walk.index[next].unwrap());
+            }
+        }
+        if walk.low[node] == walk.index[node].unwrap() {
+            let mut component = Vec::new();
+            loop {
+                let top = walk.stack.pop().unwrap();
+                walk.on_stack[top] = false;
+                component.push(top);
+                if top == node {
+                    break;
+                }
+            }
+            walk.out.push(component);
+        }
+    }
+    let mut walk = Walk {
+        graph,
+        index: vec![None; graph.len()],
+        low: vec![0; graph.len()],
+        stack: Vec::new(),
+        on_stack: vec![false; graph.len()],
+        next: 0,
+        out: Vec::new(),
+    };
+    for node in 0..graph.len() {
+        if walk.index[node].is_none() {
+            visit(&mut walk, node);
+        }
+    }
+    walk.out
 }
 
 /// The sorts in scope where one declaration stands.
@@ -210,6 +365,8 @@ struct Scope<'a> {
     reached: &'a BTreeMap<Name, Option<&'a Data>>,
     /// Each earlier declaration's refusal, so a field citing a refused sort refuses this one too.
     refused: &'a [Option<String>],
+    /// The mutual `data` group each declaration position belongs to.
+    data_group: &'a BTreeMap<usize, usize>,
 }
 
 /// Every name a sort mentions, a family's own included: `Seq Tree` names `Tree`.
@@ -250,7 +407,12 @@ fn field_refusal(data: &Data, position: usize, scope: &Scope<'_>) -> Option<Stri
                 }
                 if let Some(at) = scope.defined.get(&name) {
                     if *at > position {
-                        return Some(later_refusal(data, *at, constructor, field, scope));
+                        let mutual = scope.data_group.get(&position).is_some()
+                            && scope.data_group.get(&position) == scope.data_group.get(at);
+                        if !mutual {
+                            return Some(later_refusal(data, *at, constructor, field, scope));
+                        }
+                        continue;
                     }
                     if scope.refused[*at].is_some() {
                         return Some(format!(
@@ -391,15 +553,28 @@ fn schedule(
     uses: &[BTreeSet<usize>],
     names: &[Name],
     kinds: &[Kind],
+    function_groups: &[Vec<usize>],
     refused: &mut [Option<String>],
 ) -> Vec<usize> {
+    let mut group_of: BTreeMap<usize, usize> = BTreeMap::new();
+    for (group, members) in function_groups.iter().enumerate() {
+        for member in members {
+            group_of.insert(*member, group);
+        }
+    }
     let mut pending: BTreeSet<usize> = (0..uses.len()).collect();
     let mut order = Vec::new();
     loop {
         let ready: Vec<usize> = pending
             .iter()
             .copied()
-            .filter(|index| uses[*index].iter().all(|used| !pending.contains(used)))
+            .filter(|index| {
+                uses[*index].iter().all(|used| {
+                    !pending.contains(used)
+                        || (group_of.contains_key(index)
+                            && group_of.get(index) == group_of.get(used))
+                })
+            })
             .collect();
         if ready.is_empty() {
             break;

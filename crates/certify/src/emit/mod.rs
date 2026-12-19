@@ -1197,7 +1197,23 @@ fn module_text(
             refusals.push(refusal(&ordered.names[position], reason));
         }
     }
+    let mut handled: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+    let data_group_of = |position: usize| -> Option<&Vec<usize>> {
+        ordered
+            .data_groups
+            .iter()
+            .find(|group| group.contains(&position))
+    };
+    let function_group_of = |position: usize| -> Option<&Vec<usize>> {
+        ordered
+            .function_groups
+            .iter()
+            .find(|group| group.contains(&position))
+    };
     for position in &ordered.sequence {
+        if handled.contains(position) {
+            continue;
+        }
         env.unpresume();
         if let Some(reason) = &refused[*position] {
             refusals.push(refusal(&ordered.names[*position], reason));
@@ -1206,15 +1222,83 @@ fn module_text(
         // A declaration writes its sort at the head of its block.
         let mut head = String::new();
         if let Decl::Data(data) = &ordered.declarations[*position] {
-            head.push_str(&header_marker(read, &data.name));
-            match datatype_text_in(data, &declared_map, &named, env.defines("Power_set"), folds) {
-                Ok(text) => head.push_str(&text),
+            if let Some(group) = data_group_of(*position) {
+                let datas: Vec<&ast::Data> = group
+                    .iter()
+                    .filter_map(|member| match &ordered.declarations[*member] {
+                        Decl::Data(data) => Some(data),
+                        _ => None,
+                    })
+                    .collect();
+                match mutual_datatype_text(
+                    &datas,
+                    &declared_map,
+                    &named,
+                    env.defines("Power_set"),
+                    folds,
+                ) {
+                    Ok(text) => {
+                        head.push_str(&text);
+                        head.push('\n');
+                        for member in group {
+                            handled.insert(*member);
+                        }
+                    }
+                    Err(reason) => {
+                        for member in group {
+                            refusals.push(refusal(&ordered.names[*member], &reason));
+                            handled.insert(*member);
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                head.push_str(&header_marker(read, &data.name));
+                match datatype_text_in(data, &declared_map, &named, env.defines("Power_set"), folds)
+                {
+                    Ok(text) => head.push_str(&text),
+                    Err(reason) => {
+                        refusals.push(refusal(&ordered.names[*position], &reason));
+                        continue;
+                    }
+                }
+                head.push('\n');
+            }
+        }
+        if let Decl::Function(_) = &ordered.declarations[*position]
+            && let Some(group) = function_group_of(*position)
+        {
+            let functions: Vec<ast::Function> = group
+                .iter()
+                .filter_map(|member| match &ordered.declarations[*member] {
+                    Decl::Function(function) => Some(function.clone()),
+                    _ => None,
+                })
+                .collect();
+            match check::declare_function_group(&mut env, &functions, &mut sorts, &mut Quiet) {
+                Ok(normalized) => {
+                    match mutual_function_text(&mut env, &mut sorts, &normalized, &named, cited) {
+                        Ok(text) => {
+                            body.push_str(&head);
+                            body.push_str(&text);
+                        }
+                        Err(reason) => {
+                            refusals.push(refusal(&ordered.names[*position], &reason));
+                        }
+                    }
+                    for member in group {
+                        handled.insert(*member);
+                    }
+                    continue;
+                }
                 Err(reason) => {
-                    refusals.push(refusal(&ordered.names[*position], &reason));
+                    for member in group {
+                        refusals.push(refusal(&ordered.names[*member], &reason));
+                        handled.insert(*member);
+                    }
                     continue;
                 }
             }
-            head.push('\n');
         }
         let emitted = match &ordered.declarations[*position] {
             Decl::Def(def) => {
@@ -1547,6 +1631,343 @@ fn datatype_text_in(
     Ok(text)
 }
 
+/// A mutual block of `data` declarations: one Lean `mutual inductive … end`, then each sort's
+/// injectivity, apartness and cases laws, each sort's principle at its own motive with the other
+/// motives constant, and one joint principle carrying every sort's motive.
+fn mutual_datatype_text(
+    datas: &[&ast::Data],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    power_set: bool,
+    folds: bool,
+) -> Result<String, String> {
+    let mut shadowed: Vec<ast::Data> = Vec::with_capacity(datas.len());
+    let mut names: Vec<String> = Vec::with_capacity(datas.len());
+    for data in datas {
+        let held = kernel::datatype::shadowed(data);
+        if held.builtin() {
+            return Err(format!(
+                "{} is the built-in sequence, and a mutual block declares no built-in sort",
+                held.name
+            ));
+        }
+        let name = match &held.from {
+            Some(source) => {
+                if source.system != "lean" {
+                    return Err(format!(
+                        "`from: {source}` names another system, and only `lean` is written"
+                    ));
+                }
+                source.identifier.clone()
+            }
+            None => held.name.clone(),
+        };
+        shadowed.push(held);
+        names.push(name);
+    }
+    let mut text = format!("namespace {DATATYPES}\n\nmutual\n");
+    for (data, name) in shadowed.iter().zip(&names) {
+        text.push_str(&inductive_text(data, name, containers, named));
+    }
+    text.push_str("end\n\n");
+    let sort_names: Vec<Name> = shadowed.iter().map(|data| data.name.clone()).collect();
+    for (data, name) in shadowed.iter().zip(&names) {
+        text.push_str(&laws_without_principle(data, name, containers, named));
+        text.push_str(&mutual_sort_principle(
+            &shadowed,
+            &names,
+            &sort_names,
+            data,
+            containers,
+            named,
+        ));
+    }
+    text.push_str(&joint_principle(
+        &shadowed,
+        &names,
+        &sort_names,
+        containers,
+        named,
+    ));
+    if folds {
+        for (data, name) in shadowed.iter().zip(&names) {
+            text.push_str(&fold_helper_text(data, name));
+        }
+    }
+    text.push_str(&format!("end {DATATYPES}\n"));
+    let _ = power_set;
+    Ok(text)
+}
+
+/// Whether a field names one of the sorts in a mutual block, and which one.
+fn mutual_field_index(data: &ast::Data, field: &ast::Field, sort_names: &[Name]) -> Option<usize> {
+    let (head, args) = match &field.sort {
+        SortName::Opaque(name) => (name, Vec::new()),
+        SortName::Applied(name, args) => (name, args.clone()),
+        _ => return None,
+    };
+    let position = sort_names.iter().position(|name| name == head)?;
+    let _ = data;
+    let _ = args;
+    Some(position)
+}
+
+/// One constructor's binders in a mutual block, with an induction hypothesis name for every field
+/// that carries a sort in the block.
+fn mutual_binders(
+    data: &ast::Data,
+    name: &str,
+    constructor: &ast::Constructor,
+    sort_names: &[Name],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut binders = Vec::new();
+    let mut ihs = Vec::new();
+    let mut names = Vec::new();
+    for (position, field) in constructor.fields.iter().enumerate() {
+        let variable = format!("x{position}");
+        binders.push(format!(
+            "({variable} : {})",
+            field_type(data, name, field, containers, named)
+        ));
+        names.push(variable);
+        if mutual_field_index(data, field, sort_names).is_some() {
+            ihs.push(format!("ih{position}"));
+        }
+    }
+    (binders, names, ihs)
+}
+
+/// The constructor applied at its binders, as Lean writes it in the mutual block's namespace.
+fn mutual_applied(
+    _data: &ast::Data,
+    sort: &str,
+    constructor: &ast::Constructor,
+    names: &[String],
+) -> String {
+    if names.is_empty() {
+        format!("{sort}.{}", constructor.name)
+    } else {
+        format!("{sort}.{} {}", constructor.name, names.join(" "))
+    }
+}
+
+/// A sort's own principle inside a mutual block: its motive, the other block sorts' motives constant
+/// at `True`, proved by the sort's own recursor.
+fn mutual_sort_principle(
+    datas: &[ast::Data],
+    names: &[String],
+    sort_names: &[Name],
+    target: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let target_index = sort_names
+        .iter()
+        .position(|name| name == &target.name)
+        .unwrap_or(0);
+    let target_name = &names[target_index];
+    let applied = applied_text(target_name, target);
+    let mut text = format!("theorem {}_principle ", target.name);
+    if !target.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", target.params.join(" ")));
+    }
+    text.push_str(&format!("{{P : {applied} → Prop}}"));
+    let mut givens = Vec::new();
+    for constructor in &target.constructors {
+        let (binders, field_names, _) = mutual_binders(
+            target,
+            target_name,
+            constructor,
+            sort_names,
+            containers,
+            named,
+        );
+        let call = mutual_applied(target, target_name, constructor, &field_names);
+        let mut conclusion = format!("P ({call})");
+        for (position, field) in constructor.fields.iter().enumerate().rev() {
+            if mutual_field_index(target, field, sort_names) == Some(target_index) {
+                conclusion = format!("P {} → {conclusion}", field_names[position]);
+            }
+        }
+        givens.push(format!(
+            "(h_{} : {})",
+            constructor.name,
+            if binders.is_empty() {
+                conclusion
+            } else {
+                format!("∀ {}, {conclusion}", binders.join(" "))
+            }
+        ));
+    }
+    let mut cases = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let (binders, field_names, ihs) =
+                mutual_binders(data, name, constructor, sort_names, containers, named);
+            let _ = binders;
+            let mut all = field_names.clone();
+            all.extend(ihs.iter().cloned());
+            let body = if index == target_index {
+                let mut used = Vec::new();
+                let mut ih_iter = ihs.iter();
+                let mut own_ih = Vec::new();
+                for field in &constructor.fields {
+                    if mutual_field_index(data, field, sort_names).is_some() {
+                        let ih = ih_iter.next().unwrap();
+                        if index == target_index
+                            && mutual_field_index(data, field, sort_names) == Some(target_index)
+                        {
+                            own_ih.push(ih.clone());
+                        }
+                        let _ = ih;
+                    }
+                }
+                used.extend(field_names.iter().cloned());
+                let mut own = Vec::new();
+                let mut position_ih = 0;
+                for field in &constructor.fields {
+                    if mutual_field_index(data, field, sort_names).is_some() {
+                        if mutual_field_index(data, field, sort_names) == Some(target_index) {
+                            own.push(ihs[position_ih].clone());
+                        }
+                        position_ih += 1;
+                    }
+                }
+                let _ = own_ih;
+                used.extend(own);
+                format!("h_{} {}", constructor.name, used.join(" "))
+            } else {
+                "True.intro".to_owned()
+            };
+            cases.push(if all.is_empty() {
+                body
+            } else {
+                format!("(fun {} => {body})", all.join(" "))
+            });
+        }
+    }
+    let mut motives = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        let applied = applied_text(name, data);
+        if index == target_index {
+            motives.push(format!("(motive_{} := P)", index + 1));
+        } else {
+            motives.push(format!(
+                "(motive_{} := fun _ : {applied} => True)",
+                index + 1
+            ));
+        }
+    }
+    text.push_str(&format!(
+        " {} : ∀ u, P u := by\n  intro u\n  exact {target_name}.rec {} {} u\n\n",
+        givens.join(" "),
+        motives.join(" "),
+        cases.join(" ")
+    ));
+    text
+}
+
+/// The joint principle of a mutual block: one theorem carrying every sort's motive and every
+/// constructor's given, over Lean's mutual recursor.
+fn joint_principle(
+    datas: &[ast::Data],
+    names: &[String],
+    sort_names: &[Name],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let first = &datas[0];
+    let joint_name: String = sort_names
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("_");
+    let mut text = format!("theorem {joint_name}_principle ");
+    if !first.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", first.params.join(" ")));
+    }
+    for (index, data) in datas.iter().enumerate() {
+        let applied = applied_text(&names[index], data);
+        text.push_str(&format!("{{P{index} : {applied} → Prop}} "));
+    }
+    let mut givens = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let (binders, field_names, _) =
+                mutual_binders(data, name, constructor, sort_names, containers, named);
+            let call = mutual_applied(data, name, constructor, &field_names);
+            let mut conclusion = format!("P{index} ({call})");
+            for (position, field) in constructor.fields.iter().enumerate().rev() {
+                if let Some(other) = mutual_field_index(data, field, sort_names) {
+                    conclusion = format!("P{other} {} → {conclusion}", field_names[position]);
+                }
+            }
+            givens.push(format!(
+                "(h_{}_{} : {})",
+                data.name,
+                constructor.name,
+                if binders.is_empty() {
+                    conclusion
+                } else {
+                    format!("∀ {}, {conclusion}", binders.join(" "))
+                }
+            ));
+        }
+    }
+    let conclusion: Vec<String> = datas
+        .iter()
+        .enumerate()
+        .map(|(index, _data)| format!("(∀ u, P{index} u)"))
+        .collect();
+    text.push_str(&format!(
+        " {} : {} := by\n  constructor\n",
+        givens.join(" "),
+        conclusion.join(" ∧ ")
+    ));
+    // Each conjunct is the sort's recursor at all the block's motives.
+    let mut cases = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let _ = index;
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let (binders, field_names, ihs) =
+                mutual_binders(data, name, constructor, sort_names, containers, named);
+            let _ = binders;
+            let mut all = field_names.clone();
+            all.extend(ihs.iter().cloned());
+            let args: Vec<String> = field_names
+                .iter()
+                .cloned()
+                .chain(ihs.iter().cloned())
+                .collect();
+            let body = format!("h_{}_{} {}", data.name, constructor.name, args.join(" "));
+            cases.push(if all.is_empty() {
+                body
+            } else {
+                format!("(fun {} => {body})", all.join(" "))
+            });
+        }
+    }
+    let mut motives = Vec::new();
+    for (index, _data) in datas.iter().enumerate() {
+        motives.push(format!("(motive_{} := P{index})", index + 1));
+    }
+    for name in names.iter().take(datas.len()) {
+        text.push_str(&format!(
+            "  · intro u\n    exact {name}.rec {} {} u\n",
+            motives.join(" "),
+            cases.join(" ")
+        ));
+    }
+    text.push('\n');
+    text
+}
+
 /// The namespace a declaration's Lean stands in: `data List(A) = nil | cons(A, List(A))` writes an
 /// `inductive List` whose constructors are Lean's own `List`'s names, and the namespace keeps the
 /// sort and every theorem beside it from shadowing Lean's for the rest of the module.
@@ -1789,6 +2210,18 @@ fn laws_text(
     named: &BTreeMap<Name, String>,
     power_set: bool,
 ) -> String {
+    let mut text = laws_without_principle(data, name, containers, named);
+    text.push_str(&principle_text(data, name, containers, named, power_set));
+    text
+}
+
+/// The injectivity, apartness and case laws of a declared sort, without its principle.
+fn laws_without_principle(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let mut text = String::new();
     for constructor in &data.constructors {
         if constructor.fields.is_empty() {
@@ -1837,7 +2270,6 @@ fn laws_text(
         }
     }
     text.push_str(&cases_text(data, name, containers, named));
-    text.push_str(&principle_text(data, name, containers, named, power_set));
     text
 }
 
@@ -1884,6 +2316,22 @@ fn function_text(
     let emitted = function_body(env, sorts, function, named, cited);
     env.close_parameters();
     emitted
+}
+
+/// A mutual block of definitions: Lean's `mutual … end`, each definition's own equations inside.
+fn mutual_function_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    functions: &[ast::Function],
+    named: &BTreeMap<Name, String>,
+    cited: &std::collections::BTreeSet<Name>,
+) -> Result<String, String> {
+    let mut text = String::from("mutual\n");
+    for function in functions {
+        text.push_str(&function_text(env, sorts, function, named, cited)?);
+    }
+    text.push_str("end\n");
+    Ok(text)
 }
 
 fn function_body(

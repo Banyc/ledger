@@ -156,3 +156,42 @@ Int is no declared container ...`), `fold_step_unbound` (`y is not in scope`) an
 report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
 `axiom`, no `source: lean:`/`from: lean:`. K3/K4 refusals and fixtures are unchanged; no `std/` file
 changed.
+
+
+## M3 measured
+
+**Landed: mutual `data` and mutual structural definitions.** The surface adds no keyword: a file's
+`data` declarations whose fields cite one another form the strongly connected components of the
+field-reference graph, and each component of more than one sort is one mutual block
+(`crates/kernel/src/schedule.rs::mutual_data_groups`). The existing two-declaration fixture
+`tests/refusals/data_mutual_recursion.ledger` became the accepted `tests/data/mutual_even_odd.ledger`
+(`data Even = zero | succ(Odd)` and `data Odd = one | succ(Even)`); a one-way forward field reference
+(`tests/refusals/data_field_forward_sort.ledger`) keeps its refusal. `Datatypes::mutual_group` and
+`Datatypes::mutual_field` read the component and treat a field of another member as recursive for
+`match` and structural descent. Each sort keeps its constructors, `data_inj`, `data_disjoint` and
+per-sort `X_principle` (the other block motives constant at `True`); the emitter writes one Lean
+`mutual inductive Even … inductive Odd … end`, the laws per sort, and the joint principle
+`Even_Odd_principle {P0} {P1} : (∀ u, P0 u) ∧ (∀ u, P1 u)` built from `Even.rec` and `Odd.rec` at both
+motives. `crates/cli/tests/data.rs` pins the fixture's 12 checked / 0 refused; `crates/certify/tests/data.rs`
+pins its emission and builds the module under the Lean pin.
+
+**Mutual definitions.** `def` declarations that call one another form the strongly
+connected components of the call graph among `Decl::Function` (`mutual_function_groups`); the schedule
+no longer refuses a function-only cycle. `declare_function_group` registers the block together, and
+`function::check_arm` reads a call to a peer only when its called matched argument is a recursive field
+of the caller's matched clause (own sort or another mutual `data` member). The emitter wraps the
+block in Lean's `mutual … end`; structural mutual recursion builds without `termination_by`. The
+fixture's `CountEven`/`CountOdd` recurse through each other on the mutual fields, and their equation
+lemmas check by `eq_refl`. `tests/refusals/function_mutual_non_structural.ledger` stays refused,
+pinned at `BadA's mutual call \`BadB(n)\` is not on a field of Nat: a mutual call descends BadB's
+matched field, and n is not one; succ's recursive field is m`; `tests/refusals/cycle.ledger` keeps its
+non-function cycle refusal. A mutual block that states a `decreasing` measure is refused with `…
+states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor
+field`: the existing measure prover checks one definition's own calls, and no mutual termination
+prover was built. The fixture's 12 declarations check; Lean builds the mutual inductions, joint
+principle, mutual definitions and equation lemmas.
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. `certify std/main.ledger` and the certify Lean gate are
+green. No `std/` file changed.

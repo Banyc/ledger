@@ -513,6 +513,30 @@ fn a_quotient_declaration_with_a_canonical_form_checks_its_two_laws() {
     }
 }
 
+/// Two `data` declarations that cite each other are one mutual block, its four laws per sort check,
+/// and definitions over the two sorts recurse through each other on the constructor field.
+#[test]
+fn a_mutual_declaration_checks_with_its_laws_and_mutual_definitions() {
+    let file = tree("data/mutual_even_odd.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Even",
+        "ok   data   Odd",
+        "ok   lemma Even_succ_inj",
+        "ok   lemma Even_zero_apart",
+        "ok   lemma Odd_succ_inj",
+        "ok   lemma Odd_one_apart",
+        "ok   lemma Even_refl",
+        "ok   fun    CountEven",
+        "ok   fun    CountOdd",
+        "ok   lemma CountEven_succ",
+        "ok   lemma CountOdd_succ",
+        "12 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
 /// A declaration whose field carries the declared sort under a sequence step, at one step
 /// (`Rose(A)`) and at two (`Deep(A)`): the four laws check, the step assumes the container's own
 /// hypothesis, and a definition over the sort and one over the container both check.

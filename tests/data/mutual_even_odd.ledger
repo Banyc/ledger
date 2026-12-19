@@ -1,0 +1,68 @@
+# Two `data` declarations that cite each other are one mutual block: `Even` and `Odd` are declared
+# together in the order they are written, each constructor of one carrying the other sort. The
+# emitter writes Lean's `mutual inductive Even / Odd`, each sort's injectivity, apartness and cases
+# laws, each sort's principle at its own motive, and the joint `Even_Odd_principle` carrying both
+# motives over Lean's mutual recursor. A definition may recurse through the block: `CountEven` and
+# `CountOdd` call each other on the constructor field that carries the other sort.
+data Even = zero | succ(Odd)
+
+data Odd = one | succ(Even)
+
+lemma Even_succ_inj(o1, o2):
+  given 1: Even_succ(o1) = Even_succ(o2)
+  prove: o1 = o2
+  proof:
+    2. o1 = o2 by data_inj(1)
+
+lemma Even_zero_apart(o):
+  given 1: Even_zero = Even_succ(o)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Odd_succ_inj(e1, e2):
+  given 1: Odd_succ(e1) = Odd_succ(e2)
+  prove: e1 = e2
+  proof:
+    2. e1 = e2 by data_inj(1)
+
+lemma Odd_one_apart(e):
+  given 1: Odd_one = Odd_succ(e)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Even_refl:
+  prove: all u in Even: u = u
+  proof:
+    1. Even_zero = Even_zero by eq_refl
+    2. all o in Odd: Even_succ(o) = Even_succ(o) by all_intro
+      3. o in Odd by intro
+      4. Even_succ(o) = Even_succ(o) by eq_refl
+      end
+    5. all u in Even: u = u by data_induction(1, 2, P = u = u)
+
+def CountEven(e : Even) : Int =
+  match e with
+  | zero => 0
+  | succ(o) => 1 + CountOdd(o)
+
+def CountOdd(o : Odd) : Int =
+  match o with
+  | one => 0
+  | succ(e) => 1 + CountEven(e)
+
+lemma CountEven_zero:
+  prove: CountEven(Even_zero) = 0
+  proof:
+    1. CountEven(Even_zero) = 0 by eq_refl
+
+lemma CountEven_succ(o : Odd):
+  prove: CountEven(Even_succ(o)) = 1 + CountOdd(o)
+  proof:
+    1. CountEven(Even_succ(o)) = 1 + CountOdd(o) by eq_refl
+
+lemma CountOdd_succ(e : Even):
+  prove: CountOdd(Odd_succ(e)) = 1 + CountEven(e)
+  proof:
+    1. CountOdd(Odd_succ(e)) = 1 + CountEven(e) by eq_refl

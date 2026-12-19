@@ -128,6 +128,54 @@ impl Datatypes {
         }
     }
 
+    /// The sorts mutually recursive with `name`, itself included: the strongly connected component
+    /// of the declared-sort field-reference graph that holds it. A field whose sort is another member
+    /// of this group is a recursive field of a mutual declaration.
+    pub fn mutual_group(&self, name: &str) -> BTreeSet<Name> {
+        let reach = |from: &str| -> BTreeSet<Name> {
+            let mut seen = BTreeSet::new();
+            let mut stack = vec![from.to_owned()];
+            while let Some(sort) = stack.pop() {
+                if !seen.insert(sort.clone()) {
+                    continue;
+                }
+                let Some(data) = self.sorts.get(&sort) else {
+                    continue;
+                };
+                for constructor in &data.constructors {
+                    for field in &constructor.fields {
+                        let mut named = BTreeSet::new();
+                        sort_names(&field.sort, &mut named);
+                        for target in named {
+                            if self.sorts.contains_key(&target) {
+                                stack.push(target);
+                            }
+                        }
+                    }
+                }
+            }
+            seen
+        };
+        let from = reach(name);
+        let back: BTreeSet<Name> = self
+            .sorts
+            .keys()
+            .filter(|other| reach(other).contains(name))
+            .cloned()
+            .collect();
+        from.intersection(&back).cloned().collect()
+    }
+
+    /// Whether a field carries a sort mutually recursive with `data`'s, so a definition matching on
+    /// `data` may recurse into that field as it recurses into one of its own sort.
+    pub fn mutual_field(&self, data: &Data, field: &ast::Field) -> bool {
+        let target = match &field.sort {
+            SortName::Opaque(name) | SortName::Applied(name, _) => name,
+            _ => return false,
+        };
+        target != &data.name && self.mutual_group(&data.name).contains(target)
+    }
+
     /// The declaration a constructor's term name belongs to, and the clause that writes it.
     pub fn constructor(&self, name: &str) -> Option<(&Data, usize)> {
         let (sort, index) = self.constructors.get(name)?;
@@ -206,6 +254,27 @@ impl Datatypes {
             Term::Var(name) | Term::Opaque(name) => Some(name),
             _ => None,
         }
+    }
+}
+
+/// Every sort name a sort mentions, a family's own included.
+fn sort_names(sort: &SortName, named: &mut BTreeSet<Name>) {
+    match sort {
+        SortName::Opaque(name) => {
+            named.insert(name.clone());
+        }
+        SortName::Applied(name, arguments) => {
+            named.insert(name.clone());
+            for argument in arguments {
+                sort_names(argument, named);
+            }
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => sort_names(inner, named),
+        SortName::Product(first, second) => {
+            sort_names(first, named);
+            sort_names(second, named);
+        }
+        SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {}
     }
 }
 

@@ -475,6 +475,57 @@ fn the_quotient_with_a_canonical_form_builds_in_lean() {
     }
 }
 
+/// A mutual declaration emits one Lean `mutual inductive` block, each sort's laws, the joint
+/// principle carrying both motives, and mutual definitions in Lean's `mutual … end`.
+#[test]
+fn a_mutual_declaration_emits_its_joint_principle_and_mutual_definitions() {
+    let scratch = Scratch::new("mutual-emit");
+    let main = installed_as(&scratch, "mutual_even_odd.ledger", "mutual_even_odd");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the mutual fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("mutual_even_odd.lean")).expect("the module is written");
+    for line in [
+        "mutual\ninductive Even where\n",
+        "  | succ : Odd → Even\ninductive Odd where\n",
+        "theorem Even_principle",
+        "theorem Odd_principle",
+        "theorem Even_Odd_principle",
+        "{P0 : Even → Prop} {P1 : Odd → Prop}",
+        "(∀ u, P0 u) ∧ (∀ u, P1 u)",
+        "Even.rec (motive_1 := P0) (motive_2 := P1)",
+        "Odd.rec (motive_1 := P0) (motive_2 := P1)",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+        "| Datatype.Even.succ o => ((1 : ℤ) + CountOdd o)",
+        "| Datatype.Odd.succ e => ((1 : ℤ) + CountEven e)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The mutual declaration and its definitions with Lean behind it: the mutual inductives, both
+/// motives of the recursor and the structural mutual recursion all build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_declaration_and_definitions_build_in_lean() {
+    let scratch = Scratch::new("mutual-lean");
+    let (_, module) = certified(&scratch, "mutual_even_odd.ledger", "mutual_even_odd");
+    for line in [
+        "mutual\ninductive Even where",
+        "inductive Odd where",
+        "theorem Even_Odd_principle",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+        "theorem CountEven_succ",
+        "theorem CountOdd_succ",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A nested declaration emits Lean's own nested `inductive`, and the principle is its recursor at one
 /// auxiliary motive per container level — "every entry satisfies `P`", the filtered container being
 /// the container — beside the four laws.

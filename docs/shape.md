@@ -609,8 +609,8 @@ carries them, and `tests/data/generated_tern.ledger` is the four-field instance 
 
 A declaration is refused at the line, with the clause and the reason named: a recursive field that is
 the declared sort at other parameters (an indexed family: `data Pair(A, B) = stop | step(Pair(B, A),
-A, B)`); a field whose sort no line declares, or which the file declares below it (`A` and `B` citing
-each other is that case, refused as mutual recursion); a field of a declared sort applied to names
+A, B)`); a field whose sort no line declares, or which the file declares below it one way (a field
+that cites a later declaration back in a cycle is a mutual block, below); a field of a declared sort applied to names
 that are not the declaration's own, or to a count the sort does not take; and a parameter written
 with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside its fixture under
 `tests/refusals/`.
@@ -653,13 +653,26 @@ premise for each of its constructors is proved from that constructor's own induc
 at that motive, and the release gate builds them. `X_principle` is `X.rec`, and the certify tests
 build both the `Seq` and declared-container fixtures under the pin.
 
+Two or more `data` declarations whose fields cite one another are one **mutual block**. The surface
+needs no new keyword: the kernel reads the strongly connected components of the field-reference graph
+among the file's `data` declarations, so `data Even = zero | succ(Odd)` followed by `data Odd = one |
+succ(Even)` is one block while a one-way forward field reference (`data A = a0 | a1(C)` above `data C
+= c0`) stays refused with the forward-field message. `tests/data/mutual_even_odd.ledger` is the
+fixture: both sorts check with their constructor terms, `data_inj` and `data_disjoint` per sort, and
+`data_induction` per sort (a field of the other sort is bound without a premise, since the sort's own
+motive is all the principle states). The emitter writes one Lean `mutual inductive Even … inductive
+Odd … end`, each sort's injectivity, apartness and cases laws, each sort's `X_principle` at its own
+motive with the other block sorts' motives constant at `True`, and the **joint principle**
+`Even_Odd_principle {P0 : Even → Prop} {P1 : Odd → Prop} … : (∀ u, P0 u) ∧ (∀ u, P1 u)`, whose two
+conjuncts are `Even.rec` and `Odd.rec` at both motives. Lean's kernel checks the mutual recursor and
+the joint theorem; the certify test builds the module under the pin.
+
 A definition over the sort reads it at the fields the declaration types: `def Crown(r : Rose(A)) : A`
 is the payload of either clause. A definition over the container of the declared sort matches the
 container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which is the descent a nested
-field hands a definition. A definition over the sort that folds the container is not in the language:
-an arm's body is a term and a term has no `match`, so `Size(Rose(A))` needs `Size` and a container fold
-to cite each other, which the schedule refuses. `docs/plan/expressiveness-next4.md` §`K3 measured`
-states the measurement.
+field hands a definition. A definition over the sort that folds the container writes the M2 fold term
+(`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next4.md`
+§`K3 measured` states the measurement.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -883,8 +896,23 @@ with `termination_by` naming the measure's `Nat` and `decreasing_by omega`.
 Two facts the condition leaves open, and both are the definition's own arity. A call supplies one
 argument per parameter, and the recursive field is the argument at the parameter the `match` names —
 so `Append(l, m)`'s step calls `Append(xs, m)` and the second argument is carried, not recursed on.
-And a call to *another* definition is no recursive call: that definition was total where it was
-declared, so nothing is gained by refusing it, and `Reverse`'s step is `Append(Reverse(xs), …)`.
+And a call to *another* definition outside the block is no recursive call: that definition was total
+where it was declared, so nothing is gained by refusing it, and `Reverse`'s step is
+`Append(Reverse(xs), …)`.
+
+Definitions that call one another (for example `CountEven(Even_succ(o)) = CountOdd(o)` and
+`CountOdd(Odd_succ(e)) = CountEven(e)` in `tests/data/mutual_even_odd.ledger`) are one **mutual
+block**: the schedule reads the strongly connected components of the call graph among `def` lines, so
+a cycle of definitions is accepted while `tests/refusals/cycle.ledger` (macros and lemmas) keeps its
+`refers to itself through another declaration` refusal. Each call to a peer must descend a binder of
+the caller's matched clause that carries a sort in the same mutual `data` block (or the caller's own
+sort); a peer call on the matched value stays refused — `BadA's mutual call BadB(n) is not on a field
+of Nat: a mutual call descends BadB's matched field, and n is not one; succ's recursive field is m`
+(`tests/refusals/function_mutual_non_structural.ledger`). The emitter writes Lean's `mutual … end`
+around the definitions, and Lean's structural recursion checker accepts the mutual descent with no
+`termination_by`. A mutual block that states a `decreasing` measure is refused (`… states a
+decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field`),
+because the measure prover is per definition; a single definition's measure form is unchanged.
 
 A measure may also be a **definition of the declaration's own sort**: `def Leaves(t : Tree) : Int
 decreasing Size(t)`, where `Size` is a definition of `Tree` into `Z`. The recursion then descends on
@@ -1070,6 +1098,7 @@ justification, and none adds a rule or a trusted item:
 | a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
+| a mutual definition whose call does not descend a field or a mutual block with a measure | `…'s mutual call … is not on a field of <S>: a mutual call descends …'s matched field, and … is not one; …`; `… states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field` |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
 The measure and relation forms' `decreasing_by` is Lean's obligation, not a step of this kernel's:

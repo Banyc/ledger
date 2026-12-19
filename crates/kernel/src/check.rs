@@ -94,6 +94,7 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         uses,
         mut refused,
         sequence,
+        function_groups,
         ..
     } = ordered;
     for (position, gateway) in gated.iter().enumerate() {
@@ -127,8 +128,63 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         }
     }
 
+    let group_of = |position: usize| -> Option<&Vec<usize>> {
+        function_groups
+            .iter()
+            .find(|group| group.contains(&position))
+    };
+    let mut handled: BTreeSet<usize> = BTreeSet::new();
     for index in sequence {
-        if results[index].is_some() {
+        if handled.contains(&index) || results[index].is_some() {
+            continue;
+        }
+        if let Some(group) = group_of(index) {
+            let broken = group.iter().find_map(|member| {
+                uses[*member]
+                    .iter()
+                    .find(|used| matches!(results[**used], Some(Err(_))))
+                    .copied()
+            });
+            if let Some(used) = broken {
+                for position in group {
+                    results[*position] = Some(Err(Refusal {
+                        site: Site {
+                            unit: names[*position].clone(),
+                            path: Vec::new(),
+                        },
+                        reason: format!("depends on {}, which was refused", names[used]),
+                    }));
+                    handled.insert(*position);
+                }
+                continue;
+            }
+            let functions: Vec<Function> = group
+                .iter()
+                .filter_map(|position| match &checked[*position] {
+                    Decl::Function(function) => Some(function.clone()),
+                    _ => None,
+                })
+                .collect();
+            let site = Site {
+                unit: names[index].clone(),
+                path: Vec::new(),
+            };
+            let outcome = checker.function_group(&functions, &site);
+            for position in group {
+                match &outcome {
+                    Err(refusal) => {
+                        results[*position] = Some(Err(Refusal {
+                            site: Site {
+                                unit: names[*position].clone(),
+                                path: Vec::new(),
+                            },
+                            reason: refusal.reason.clone(),
+                        }));
+                    }
+                    Ok(()) => results[*position] = Some(Ok(())),
+                }
+                handled.insert(*position);
+            }
             continue;
         }
         let broken = uses[index]
@@ -280,6 +336,127 @@ pub fn declare_function(
     let declared = declare_opened(env, &mut held, sorts, recorded, &name);
     env.close_parameters();
     declared
+}
+
+/// Record a mutual block of definitions together: signatures checked, arms normalized, peers
+/// registered beside one another so a peer call is recursive, and arms sorted once all peers are in
+/// scope; a failure forgets the whole block.
+pub fn declare_function_group(
+    env: &mut Env,
+    functions: &[Function],
+    sorts: &mut Sorts,
+    recorded: &mut dyn crate::env::Recording,
+) -> Result<Vec<Function>, String> {
+    if functions.len() > 1
+        && let Some(function) = functions
+            .iter()
+            .find(|function| function.decreasing.is_some())
+    {
+        return Err(format!(
+            "{} states a decreasing measure in a mutual block, and a mutual block's recursion \
+             descends a constructor field",
+            function.name
+        ));
+    }
+    for function in functions {
+        let mut declared = BTreeSet::new();
+        for param in &function.params {
+            let held = param.name();
+            if !declared.insert(held.to_owned()) {
+                return Err(format!(
+                    "{held} is a parameter twice, and a name is one thing"
+                ));
+            }
+            if let Some(reason) = block::claimed(env, held) {
+                return Err(reason);
+            }
+        }
+    }
+    let peers: BTreeMap<Name, Function> = functions
+        .iter()
+        .map(|function| (function.name.clone(), function.clone()))
+        .collect();
+    let mut normalized = Vec::with_capacity(functions.len());
+    for function in functions {
+        let mut held = function.clone();
+        env.open_parameters(&function.params);
+        env.defining_many(peers.keys().cloned());
+        let result: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
+            arm.body = match &arm.body {
+                Body::Term(term) => Body::Term(env.normalize_term_shallow(term)?),
+                Body::Formula(formula) => Body::Formula(env.normalize_shallow(formula)?),
+            };
+            Ok(())
+        });
+        env.defining(None);
+        env.close_parameters();
+        result?;
+        normalized.push(held);
+    }
+    let mut registered: Vec<Name> = Vec::new();
+    let outcome = (|| -> Result<(), String> {
+        for function in &normalized {
+            let sorted = function
+                .params
+                .iter()
+                .all(|param| matches!(param, Param::Value { sort: Some(_), .. }));
+            if let Some(clauses) =
+                function
+                    .matched_position()
+                    .filter(|_| sorted)
+                    .and_then(|position| {
+                        let Param::Value {
+                            sort: Some(sort), ..
+                        } = &function.params[position]
+                        else {
+                            return None;
+                        };
+                        env.clauses(sort)
+                    })
+                && clauses.integer()
+                && function.decreasing.is_none()
+            {
+                return Err(format!(
+                    "{} matches on the integer and states no `decreasing` measure, and the order's \
+                     two clauses are no constructor's fields to descend on",
+                    function.name
+                ));
+            }
+            env.declare_function_with(function, &peers)?;
+            registered.push(function.name.clone());
+        }
+        for function in &normalized {
+            let sorted = function
+                .params
+                .iter()
+                .all(|param| matches!(param, Param::Value { sort: Some(_), .. }));
+            if function.decreasing.is_some()
+                && let Some(position) = function.matched_position().filter(|_| sorted)
+                && let Param::Value {
+                    sort: Some(sort), ..
+                } = &function.params[position]
+                && let Some(clauses) = env.clauses(sort)
+            {
+                env.defining(Some(&function.name));
+                let checked = crate::function::decrease(function, &clauses, env, &|term| {
+                    env.normalize_term(term)
+                });
+                env.defining(None);
+                checked?;
+            }
+        }
+        for function in &normalized {
+            arms_at_the_result(env, function, sorts, recorded)?;
+        }
+        Ok(())
+    })();
+    if let Err(reason) = outcome {
+        for name in registered {
+            env.forget_function(&name);
+        }
+        return Err(reason);
+    }
+    Ok(normalized)
 }
 
 /// The rest of `declare_function`, with the declaration's predicate parameters open.
@@ -585,6 +762,16 @@ impl Checker {
     fn function(&mut self, function: &Function, site: &Site) -> Result<(), Refusal> {
         let mut recorded = Recorded::default();
         declare_function(&mut self.env, function, &mut self.sorts, &mut recorded)
+            .map(|_| ())
+            .map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })
+    }
+
+    fn function_group(&mut self, functions: &[Function], site: &Site) -> Result<(), Refusal> {
+        let mut recorded = Recorded::default();
+        declare_function_group(&mut self.env, functions, &mut self.sorts, &mut recorded)
             .map(|_| ())
             .map_err(|reason| Refusal {
                 site: site.clone(),

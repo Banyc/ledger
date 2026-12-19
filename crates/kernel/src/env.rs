@@ -179,6 +179,7 @@ pub struct Env {
     /// The predicate parameters of the lemma being checked: a name and its arity.
     parameters: Vec<BTreeMap<Name, usize>>,
     defining: Option<Name>,
+    defining_group: BTreeSet<Name>,
     premises: Vec<Formula>,
 }
 
@@ -205,6 +206,7 @@ impl Default for Env {
             proved: BTreeSet::new(),
             parameters: Vec::new(),
             defining: None,
+            defining_group: BTreeSet::new(),
             premises: Vec::new(),
         }
     }
@@ -513,6 +515,16 @@ impl Env {
     /// Record a definition by structural recursion: its signature, and the equations its arms state.
     /// The name is the one every other declaration is refused, since a name is one declaration.
     pub fn declare_function(&mut self, function: &Function) -> Result<(), String> {
+        self.declare_function_with(function, &BTreeMap::new())
+    }
+
+    /// Record one definition beside the other definitions of its mutual block, so a call to one of
+    /// them is checked as a recursive call that descends a field of the matched clause.
+    pub fn declare_function_with(
+        &mut self,
+        function: &Function,
+        peers: &BTreeMap<Name, Function>,
+    ) -> Result<(), String> {
         let name = &function.name;
         if self.taken(name) {
             return Err(format!(
@@ -545,7 +557,7 @@ impl Env {
         }
         let parameters: Vec<Name> = parameters.into_iter().collect();
         self.functions
-            .declare(function, &self.datatypes, &parameters)
+            .declare_with(function, &self.datatypes, &parameters, peers)
     }
 
     /// Record an inductively defined relation: its clauses and one introduction fact per clause.
@@ -602,7 +614,17 @@ impl Env {
     /// The name a definition's arms are being unfolded under, or `None` when no definition is: a call
     /// to it is left for its equations and is no name this pass has to resolve.
     pub fn defining(&mut self, name: Option<&str>) {
-        self.defining = name.map(str::to_owned);
+        self.set_defining(name.map(str::to_owned), BTreeSet::new());
+    }
+
+    /// Leave the names of a mutual definition block for their equations while the block is read.
+    pub fn defining_many(&mut self, names: impl IntoIterator<Item = Name>) {
+        self.set_defining(None, names.into_iter().collect());
+    }
+
+    fn set_defining(&mut self, name: Option<Name>, group: BTreeSet<Name>) {
+        self.defining = name;
+        self.defining_group = group;
     }
 
     /// The statements in force: a lemma's premises and, at each step, the facts the proof holds
@@ -623,7 +645,7 @@ impl Env {
 
     /// Whether an application of this name is one of the definition whose arms are being unfolded.
     fn is_defining(&self, name: &str) -> bool {
-        self.defining.as_deref() == Some(name)
+        self.defining.as_deref() == Some(name) || self.defining_group.contains(name)
     }
 
     /// The signature a definition by structural recursion was declared with, and `None` for a name
