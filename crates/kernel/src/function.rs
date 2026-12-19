@@ -206,8 +206,8 @@ impl Functions {
     }
 
     /// The shape a name has when a recursion may descend on its value, `None` for a name that is no
-    /// such definition, and the refusal for one whose arms are no size: every arm's body is a
-    /// nonnegative literal, a call on a recursive field, or a sum of them.
+    /// such definition, and the refusal for one whose arms are no size: every arm's body is a `Z`
+    /// expression over its own recursive calls whose nonnegativity follows from its equations.
     pub fn size_shape(&self, name: &str) -> Option<Result<SizeShape, String>> {
         let registered = self.registered.get(name)?;
         let [Formal::Value(sort)] = registered.signature.arguments.as_slice() else {
@@ -226,11 +226,11 @@ impl Functions {
                      definition of a value that decreases"
                 )));
             };
-            if nonnegative(&registered.clauses, name, *constructor, arm, body).is_none() {
+            if let Err(missing) = size_arm(&registered.clauses, name, *constructor, arm, body) {
                 return Some(Err(format!(
                     "{name}'s arm `{}` states `{body}`, and a measure the kernel unfolds is a size \
-                     its own equations make nonnegative: a body is a literal at least zero, a call \
-                     on a recursive field, or a sum of them",
+                     its own equations make nonnegative: \
+                     {missing}",
                     registered.clauses.clause(*constructor).name
                 )));
             }
@@ -648,6 +648,7 @@ fn settle(premises: &[Formula], statement: &Formula) -> bool {
 pub(crate) mod memo {
     use std::cell::RefCell;
     use std::collections::HashMap;
+    use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     use std::rc::Rc;
 
@@ -671,40 +672,6 @@ pub(crate) mod memo {
         }
     }
 
-    /// A hasher for the two keys whose second part is not an address: FxHash's multiply-and-rotate,
-    /// which the answers do not trust, since a bucket is read only when the content compares equal.
-    #[derive(Default)]
-    struct Digest(u64);
-
-    impl Digest {
-        fn add(&mut self, word: u64) {
-            self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-        }
-    }
-
-    impl Hasher for Digest {
-        fn finish(&self) -> u64 {
-            self.0
-        }
-
-        fn write(&mut self, bytes: &[u8]) {
-            for chunk in bytes.chunks(8) {
-                let mut word = [0u8; 8];
-                word[..chunk.len()].copy_from_slice(chunk);
-                self.add(u64::from_le_bytes(word));
-            }
-            self.add(bytes.len() as u64);
-        }
-
-        fn write_u8(&mut self, value: u8) {
-            self.add(u64::from(value));
-        }
-
-        fn write_usize(&mut self, value: usize) {
-            self.add(value as u64);
-        }
-    }
-
     type Decision = ((Vec<Formula>, Formula), bool);
     type Scoping = ((Vec<Formula>, String), Rc<Vec<Formula>>);
 
@@ -715,7 +682,7 @@ pub(crate) mod memo {
 
     /// The decision's input digested by its statement alone: the premises are the key's own identity.
     fn goal_digest(statement: &Formula) -> u64 {
-        let mut digest = Digest::default();
+        let mut digest = DefaultHasher::new();
         statement.hash(&mut digest);
         digest.finish()
     }
@@ -814,10 +781,17 @@ pub fn decrease(
         let subject = format!("{name} descends on `{}`", relation.relation);
         check_well_founded(&subject, &relation.relation, &relation.well_founded, env)?;
     }
-    if let Decreasing::Measure(measure) = decreasing
-        && let Some(size) = declared_measure(function, measure, env)?
-    {
-        return decrease_by_size(function, clauses, measure, &size, position, normalize);
+    if let Decreasing::Measure(measure) = decreasing {
+        if measure.single() {
+            if let Some(size) = declared_measure(function, measure, env)? {
+                return decrease_by_size(function, clauses, measure, &size, position, normalize);
+            }
+        } else {
+            let sizes = measure_sizes(function, measure, env)?;
+            if sizes.iter().any(Option::is_some) {
+                return decrease_by_sized(function, clauses, measure, &sizes, position, normalize);
+            }
+        }
     }
     let matched = function.params[position].name().to_owned();
     for arm in &function.arms {
@@ -934,6 +908,57 @@ fn decrease_by_size(
     Ok(())
 }
 
+/// Every arm's calls are below a lexicographic tuple whose positions may include a declared-sort
+/// size: each such position is unfolded from its definition's equations and the tuple is compared
+/// position by position, the equalities the earlier positions earn assumed for the later ones.
+fn decrease_by_sized(
+    function: &Function,
+    clauses: &Clauses,
+    measure: &ast::Measure,
+    sizes: &[Option<SizeShape>],
+    position: usize,
+    normalize: &dyn Fn(&Term) -> Result<Term, String>,
+) -> Result<(), String> {
+    let name = function.name.as_str();
+    let matched = function.params[position].name().to_owned();
+    for arm in &function.arms {
+        let Some(constructor) = clauses.position(&arm.constructor) else {
+            continue;
+        };
+        let fields: Vec<Term> = arm.binders.iter().cloned().map(Term::Var).collect();
+        let mut facts = clauses.guard(constructor, &Term::Var(matched.clone()), &fields);
+        let bindings: Vec<(&str, Term)> = function
+            .params
+            .iter()
+            .map(|param| {
+                let bound = if param.name() == matched {
+                    clauses.applied(constructor, fields.clone())
+                } else {
+                    Term::Var(param.name().to_owned())
+                };
+                (param.name(), bound)
+            })
+            .collect();
+        let (measured, premises) = sized_values(name, measure, sizes, &bindings, normalize)?;
+        let mut walk = Measure {
+            function,
+            normalize,
+            below: Below::Sized {
+                measure,
+                sizes,
+                field_binders: &arm.binders,
+                measured: &measured,
+                premises: &premises,
+            },
+        };
+        match &arm.body {
+            Body::Term(body) => walk.term(body, &mut facts)?,
+            Body::Formula(body) => walk.formula(body, &mut facts)?,
+        }
+    }
+    Ok(())
+}
+
 /// The declared-sort measure a `decreasing` line states, when it states one: one component, an
 /// application of a definition whose one parameter is at a declared sort into the integers, read at the
 /// sort its argument is at. `None` for a `Z` measure, and the refusal for a measure that is no such thing.
@@ -943,22 +968,9 @@ fn declared_measure(
     env: &crate::env::Env,
 ) -> Result<Option<SizeShape>, String> {
     let name = function.name.as_str();
-    let Some(component) = measure.component() else {
-        for component in &measure.components {
-            let Term::Call(cited, args) = component else {
-                continue;
-            };
-            if args.len() != 1 || env.size_shape(cited).is_none() {
-                continue;
-            }
-            return Err(format!(
-                "{name}'s measure `{measure}` names the definition `{cited}` at one position of a \
-                 tuple: a measure into a declared sort is the whole measure, and a tuple's positions \
-                 are `Z` expressions the kernel compares in order"
-            ));
-        }
-        return Ok(None);
-    };
+    let component = measure
+        .component()
+        .expect("a single measure has its one component");
     let Term::Call(cited, args) = component else {
         return Ok(None);
     };
@@ -980,7 +992,47 @@ fn declared_measure(
              declared sort is a definition of that sort into `Z`, whose equations the kernel unfolds"
         ));
     };
-    let shape = shape?;
+    Ok(Some(size_component(
+        function, measure, cited, argument, shape?,
+    )?))
+}
+
+/// The shapes of a measure's components, one per position: `Some` for a position that names a
+/// declared-sort size and `None` for a `Z` expression the arithmetic reads directly.
+fn measure_sizes(
+    function: &Function,
+    measure: &ast::Measure,
+    env: &crate::env::Env,
+) -> Result<Vec<Option<SizeShape>>, String> {
+    let mut sizes = Vec::with_capacity(measure.components.len());
+    for component in &measure.components {
+        let Term::Call(cited, args) = component else {
+            sizes.push(None);
+            continue;
+        };
+        let [argument] = args.as_slice() else {
+            sizes.push(None);
+            continue;
+        };
+        let Some(shape) = env.size_shape(cited) else {
+            sizes.push(None);
+            continue;
+        };
+        sizes.push(Some(size_component(
+            function, measure, cited, argument, shape?,
+        )?));
+    }
+    Ok(sizes)
+}
+
+fn size_component(
+    function: &Function,
+    measure: &ast::Measure,
+    cited: &str,
+    argument: &Term,
+    shape: SizeShape,
+) -> Result<SizeShape, String> {
+    let name = function.name.as_str();
     let Term::Var(parameter) = argument else {
         return Err(format!(
             "{name}'s measure `{measure}` reads `{argument}`, and a measure into a declared sort reads \
@@ -1009,7 +1061,7 @@ fn declared_measure(
             shape.sort
         ));
     }
-    Ok(Some(shape))
+    Ok(shape)
 }
 
 /// The set term of a sort's elements, as a formula writes it: a row's constant, a family's own
@@ -1278,14 +1330,21 @@ enum Below<'a> {
         measure: &'a ast::Measure,
         measured: &'a [Term],
     },
-    /// A measure that is a definition of the matched sort into the integers: the arm's value read
-    /// through it, the component the measure wrote, and the sort's definition the kernel unfolded.
+    /// A defined-sort measure: the arm and call read through its equations.
     Size {
         size: &'a SizeShape,
         measure: &'a ast::Measure,
         component: &'a Term,
         field_binders: &'a [Name],
         measured: &'a Term,
+    },
+    /// A lexicographic tuple with a declared-sort size position.
+    Sized {
+        measure: &'a ast::Measure,
+        sizes: &'a [Option<SizeShape>],
+        field_binders: &'a [Name],
+        measured: &'a [Term],
+        premises: &'a [Formula],
     },
     Relation {
         relation: &'a str,
@@ -1432,14 +1491,60 @@ impl Measure<'_> {
                     .collect();
                 let called = measured(name, component, measure, &bindings, self.normalize)?;
                 let mut positions = Positions::default();
-                let left = positions.read(&called, size);
-                let right = positions.read(arm, size);
+                let left = positions.read(&called, &size.name);
+                let right = positions.read(arm, &size.name);
                 let mut assumed: Vec<Formula> = facts.to_vec();
                 assumed.extend(positions.nonnegative());
-                if decided(&assumed, &less(&left, &right)) {
+                if proves(&assumed, &less(&left, &right)) {
                     return Ok(());
                 }
                 Err(self.size_refusal(written, &called, arm, size, field_binders))
+            }
+            Below::Sized {
+                measure,
+                sizes,
+                field_binders,
+                measured: arm,
+                premises,
+            } => {
+                let bindings: Vec<(&str, Term)> = self
+                    .function
+                    .params
+                    .iter()
+                    .zip(args)
+                    .map(|(param, argument)| (param.name(), argument.clone()))
+                    .collect();
+                let (called, call_premises) =
+                    sized_values(name, measure, sizes, &bindings, self.normalize)?;
+                let mut assumed: Vec<Formula> = facts.to_vec();
+                assumed.extend(call_premises);
+                assumed.extend(premises.iter().cloned());
+                let zero = Term::Int(0);
+                let depth = called.len().min(arm.len());
+                for index in 0..depth {
+                    let nonneg = Formula::Not(less(&called[index], &zero).boxed());
+                    let below = less(&called[index], &arm[index]);
+                    if proves(&assumed, &nonneg) && proves(&assumed, &below) {
+                        return Ok(());
+                    }
+                    if index + 1 == depth {
+                        break;
+                    }
+                    let equal = Formula::Atom(Atom::Eq(called[index].clone(), arm[index].clone()));
+                    if !proves(&assumed, &equal) {
+                        break;
+                    }
+                    assumed.push(equal);
+                }
+                Err(self.sized_refusal(
+                    written,
+                    &called,
+                    arm,
+                    measure,
+                    sizes,
+                    field_binders,
+                    facts.len(),
+                ))
             }
             Below::Relation {
                 relation,
@@ -1509,6 +1614,66 @@ impl Measure<'_> {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn sized_refusal(
+        &self,
+        written: &Term,
+        called: &[Term],
+        arm: &[Term],
+        measure: &ast::Measure,
+        sizes: &[Option<SizeShape>],
+        field_binders: &[Name],
+        facts: usize,
+    ) -> String {
+        let name = self.function.name.as_str();
+        for (component, size) in called.iter().zip(sizes) {
+            let Some(size) = size else { continue };
+            if let Term::Call(cited, args) = component
+                && cited == &size.name
+            {
+                let arguments: Vec<String> = args.iter().map(ToString::to_string).collect();
+                let decided = matches!(
+                    args.as_slice(),
+                    [Term::Var(argument)] if field_binders.iter().any(|held| held == argument)
+                );
+                if !decided {
+                    return format!(
+                        "{name}'s call `{written}` reads `{component}`, and `{}`'s equations do not \
+                         decide the form of `{}`: it is no field the arm binds and no term the arm \
+                         builds, so the call's size stays an unreduced position and the measure \
+                         `{measure}` is no `Z` tuple it could be below",
+                        size.name,
+                        arguments.join(", "),
+                    );
+                }
+            }
+        }
+        let mut obligations = Vec::new();
+        for index in 0..called.len().min(arm.len()) {
+            let mut want = String::new();
+            for before in 0..index {
+                if before > 0 {
+                    want.push_str(" and ");
+                }
+                want.push_str(&format!("`{} = {}`", called[before], arm[before]));
+            }
+            if index > 0 {
+                want.push_str(" and ");
+            }
+            want.push_str(&format!(
+                "`{}` a non-negative integer below `{}`",
+                called[index], arm[index]
+            ));
+            obligations.push(format!("position {} wants {want}", index + 1));
+        }
+        format!(
+            "{name}'s call `{written}` does not decrease the measure `{measure}`: the kernel cannot \
+             prove that the call is below the arm at any position of the tuple, where {}, from the \
+             {facts} fact(s) the arm assumes",
+            obligations.join("; ")
+        )
+    }
+
     /// The refusal a call that decreases at no position earns: the obligations it had to meet, and
     /// the facts the arm gave it.
     fn refusal(&self, written: &Term, called: &[Term], facts: usize) -> String {
@@ -1554,6 +1719,32 @@ impl Measure<'_> {
     }
 }
 
+/// The measure's components at one call or arm: each size position read through its definition's
+/// equations and its unreduced values named as variables, with those variables' nonnegativity.
+fn sized_values(
+    name: &str,
+    measure: &ast::Measure,
+    sizes: &[Option<SizeShape>],
+    bindings: &[(&str, Term)],
+    normalize: &dyn Fn(&Term) -> Result<Term, String>,
+) -> Result<(Vec<Term>, Vec<Formula>), String> {
+    let mut values = Vec::with_capacity(measure.components.len());
+    let mut premises = Vec::new();
+    for (component, size) in measure.components.iter().zip(sizes) {
+        let written = measured(name, component, measure, bindings, normalize)?;
+        match size {
+            Some(shape) => {
+                let mut positions = Positions::default();
+                let read = positions.read(&written, &shape.name);
+                premises.extend(positions.nonnegative());
+                values.push(read);
+            }
+            None => values.push(written),
+        }
+    }
+    Ok((values, premises))
+}
+
 /// `left < right`, as a statement.
 fn less(left: &Term, right: &Term) -> Formula {
     Formula::Atom(Atom::Lt(left.clone(), right.clone()))
@@ -1570,9 +1761,9 @@ struct Positions {
 impl Positions {
     /// The term with each unreduced size value named as a variable, consistently across the calls of
     /// one obligation.
-    fn read(&mut self, term: &Term, size: &SizeShape) -> Term {
+    fn read(&mut self, term: &Term, size: &str) -> Term {
         if let Term::Call(cited, _) = term
-            && cited == &size.name
+            && cited == size
         {
             if let Some((_, held)) = self.bound.iter().find(|(atom, _)| atom == term) {
                 return held.clone();
@@ -1585,6 +1776,44 @@ impl Positions {
             Term::Add(a, b) => Term::Add(self.read(a, size).boxed(), self.read(b, size).boxed()),
             Term::Sub(a, b) => Term::Sub(self.read(a, size).boxed(), self.read(b, size).boxed()),
             Term::Mul(a, b) => Term::Mul(self.read(a, size).boxed(), self.read(b, size).boxed()),
+            Term::Cond(condition, taken, otherwise) => Term::Cond(
+                self.read_formula(condition, size).boxed(),
+                self.read(taken, size).boxed(),
+                self.read(otherwise, size).boxed(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    fn read_formula(&mut self, formula: &Formula, size: &str) -> Formula {
+        match formula {
+            Formula::Atom(Atom::Eq(a, b)) => {
+                Formula::Atom(Atom::Eq(self.read(a, size), self.read(b, size)))
+            }
+            Formula::Atom(Atom::Lt(a, b)) => {
+                Formula::Atom(Atom::Lt(self.read(a, size), self.read(b, size)))
+            }
+            Formula::Atom(Atom::In(a, b)) => {
+                Formula::Atom(Atom::In(self.read(a, size), self.read(b, size)))
+            }
+            Formula::Atom(Atom::Call(called, args)) => Formula::Atom(Atom::Call(
+                called.clone(),
+                args.iter().map(|arg| self.read(arg, size)).collect(),
+            )),
+            Formula::Atom(Atom::Falsum) => Formula::Atom(Atom::Falsum),
+            Formula::Not(inner) => Formula::Not(self.read_formula(inner, size).boxed()),
+            Formula::And(a, b) => Formula::And(
+                self.read_formula(a, size).boxed(),
+                self.read_formula(b, size).boxed(),
+            ),
+            Formula::Or(a, b) => Formula::Or(
+                self.read_formula(a, size).boxed(),
+                self.read_formula(b, size).boxed(),
+            ),
+            Formula::Imply(a, b) => Formula::Imply(
+                self.read_formula(a, size).boxed(),
+                self.read_formula(b, size).boxed(),
+            ),
             other => other.clone(),
         }
     }
@@ -1612,6 +1841,108 @@ fn decided(premises: &[Formula], statement: &Formula) -> bool {
         .cloned()
         .collect();
     narrowed.len() < premises.len() && holds(&narrowed, statement)
+}
+
+/// Whether the statement follows from the premises by the arithmetic, or by splitting on a
+/// conditional the arithmetic does not read: each branch assumes its condition and takes its arm.
+fn proves(premises: &[Formula], statement: &Formula) -> bool {
+    proves_within(premises, statement, 16)
+}
+
+fn proves_within(premises: &[Formula], statement: &Formula, budget: usize) -> bool {
+    if decided(premises, statement) {
+        return true;
+    }
+    if budget == 0 {
+        return false;
+    }
+    let Some((condition, taken, otherwise)) = split_formula_cond(statement) else {
+        return false;
+    };
+    let mut yes = premises.to_vec();
+    yes.push(condition.clone());
+    let mut no = premises.to_vec();
+    no.push(Formula::Not(condition.boxed()));
+    proves_within(&yes, &taken, budget - 1) && proves_within(&no, &otherwise, budget - 1)
+}
+
+/// The first conditional in a statement, with the statement rewritten to its two arms.
+fn split_formula_cond(statement: &Formula) -> Option<(Formula, Formula, Formula)> {
+    match statement {
+        Formula::Atom(Atom::Eq(a, b)) => split_pair(a, b, |a, b| Formula::Atom(Atom::Eq(a, b))),
+        Formula::Atom(Atom::Lt(a, b)) => split_pair(a, b, |a, b| Formula::Atom(Atom::Lt(a, b))),
+        Formula::Atom(Atom::In(a, b)) => split_pair(a, b, |a, b| Formula::Atom(Atom::In(a, b))),
+        Formula::Not(inner) => {
+            let (condition, inner1, inner2) = split_formula_cond(inner)?;
+            Some((
+                condition,
+                Formula::Not(inner1.boxed()),
+                Formula::Not(inner2.boxed()),
+            ))
+        }
+        Formula::And(a, b) => split_logic(a, b, |a, b| Formula::And(a.boxed(), b.boxed())),
+        Formula::Or(a, b) => split_logic(a, b, |a, b| Formula::Or(a.boxed(), b.boxed())),
+        Formula::Imply(a, b) => split_logic(a, b, |a, b| Formula::Imply(a.boxed(), b.boxed())),
+        _ => None,
+    }
+}
+
+fn split_pair(
+    left: &Term,
+    right: &Term,
+    make: impl Fn(Term, Term) -> Formula,
+) -> Option<(Formula, Formula, Formula)> {
+    if let Some((condition, a1, a2)) = split_term_cond(left) {
+        return Some((condition, make(a1, right.clone()), make(a2, right.clone())));
+    }
+    let (condition, b1, b2) = split_term_cond(right)?;
+    Some((condition, make(left.clone(), b1), make(left.clone(), b2)))
+}
+
+fn split_logic(
+    left: &Formula,
+    right: &Formula,
+    make: impl Fn(Formula, Formula) -> Formula,
+) -> Option<(Formula, Formula, Formula)> {
+    if let Some((condition, a1, a2)) = split_formula_cond(left) {
+        return Some((condition, make(a1, right.clone()), make(a2, right.clone())));
+    }
+    let (condition, b1, b2) = split_formula_cond(right)?;
+    Some((condition, make(left.clone(), b1), make(left.clone(), b2)))
+}
+
+fn split_term_cond(term: &Term) -> Option<(Formula, Term, Term)> {
+    match term {
+        Term::Cond(condition, taken, otherwise) => Some((
+            (**condition).clone(),
+            (**taken).clone(),
+            (**otherwise).clone(),
+        )),
+        Term::Add(a, b) => split_term_pair(a, b, Term::Add),
+        Term::Sub(a, b) => split_term_pair(a, b, Term::Sub),
+        Term::Mul(a, b) => split_term_pair(a, b, Term::Mul),
+        _ => None,
+    }
+}
+
+fn split_term_pair(
+    left: &Term,
+    right: &Term,
+    make: impl Fn(Box<Term>, Box<Term>) -> Term,
+) -> Option<(Formula, Term, Term)> {
+    if let Some((condition, a1, a2)) = split_term_cond(left) {
+        return Some((
+            condition,
+            make(a1.boxed(), right.clone().boxed()),
+            make(a2.boxed(), right.clone().boxed()),
+        ));
+    }
+    let (condition, b1, b2) = split_term_cond(right)?;
+    Some((
+        condition,
+        make(left.clone().boxed(), b1.boxed()),
+        make(left.clone().boxed(), b2.boxed()),
+    ))
 }
 
 /// The term with each of `bindings` substituted for its name, or `None` for a term that is no integer
@@ -1712,30 +2043,93 @@ fn children(term: &Term) -> Vec<Term> {
     }
 }
 
-/// Whether a size definition's arm body is nonnegative by the shape the kernel reads it as: a literal
-/// at least zero, a call on a recursive field of the arm, or a sum of two such. That shape is what
-/// makes Lean's equation for the arm a nonnegative one, and so what makes the measure a `Nat`.
-fn nonnegative(
+/// Whether a size arm is a `Z` expression whose nonnegativity follows from its equations: literals,
+/// fields, calls on its own recursive fields, arithmetic, and conditionals from unfolded definitions,
+/// with the arithmetic proving the body at least zero from every own call's nonnegativity.
+fn size_arm(
     clauses: &Clauses,
     name: &str,
     constructor: usize,
     arm: &Arm,
     term: &Term,
-) -> Option<()> {
+) -> Result<(), String> {
+    validate_size_term(clauses, name, constructor, arm, term)?;
+    let mut positions = Positions::default();
+    let read = positions.read(term, name);
+    let premises = positions.nonnegative();
+    let goal = Formula::Not(less(&read, &Term::Int(0)).boxed());
+    if proves(&premises, &goal) {
+        Ok(())
+    } else {
+        Err(format!(
+            "the kernel cannot prove the body nonnegative from the equations it unfolds and the \
+             nonnegativity of its recursive calls: the missing fact is `0 <= {term}`"
+        ))
+    }
+}
+
+fn validate_size_term(
+    clauses: &Clauses,
+    name: &str,
+    constructor: usize,
+    arm: &Arm,
+    term: &Term,
+) -> Result<(), String> {
     match term {
-        Term::Int(value) if *value >= 0 => Some(()),
+        Term::Int(_) | Term::Var(_) => Ok(()),
+        Term::Add(left, right) | Term::Sub(left, right) | Term::Mul(left, right) => {
+            validate_size_term(clauses, name, constructor, arm, left)?;
+            validate_size_term(clauses, name, constructor, arm, right)
+        }
         Term::Call(called, args) if called == name => {
             let [Term::Var(binder)] = args.as_slice() else {
-                return None;
+                return Err(format!(
+                    "its call `{term}` is no call on one of the arm's fields"
+                ));
             };
-            let position = arm.binders.iter().position(|held| held == binder)?;
-            clauses.recurs(constructor, position).then_some(())
+            let position = arm.binders.iter().position(|held| held == binder);
+            if position.is_none_or(|position| !clauses.recurs(constructor, position)) {
+                return Err(format!(
+                    "its call `{term}` is on `{binder}`, which is no recursive field of the arm"
+                ));
+            }
+            Ok(())
         }
-        Term::Add(left, right) => {
-            nonnegative(clauses, name, constructor, arm, left)?;
-            nonnegative(clauses, name, constructor, arm, right)
+        Term::Cond(condition, taken, otherwise) => {
+            validate_size_formula(clauses, name, constructor, arm, condition)?;
+            validate_size_term(clauses, name, constructor, arm, taken)?;
+            validate_size_term(clauses, name, constructor, arm, otherwise)
         }
-        _ => None,
+        Term::Call(called, _) | Term::Apply(called, _) => Err(format!(
+            "its body reads `{called}`, whose equations do not make its value a nonnegative integer"
+        )),
+        _ => Err(format!(
+            "its body `{term}` is no integer expression built from literals, fields, its own calls, \
+             arithmetic, and conditionals"
+        )),
+    }
+}
+
+fn validate_size_formula(
+    clauses: &Clauses,
+    name: &str,
+    constructor: usize,
+    arm: &Arm,
+    formula: &Formula,
+) -> Result<(), String> {
+    match formula {
+        Formula::Atom(Atom::Eq(left, right)) | Formula::Atom(Atom::Lt(left, right)) => {
+            validate_size_term(clauses, name, constructor, arm, left)?;
+            validate_size_term(clauses, name, constructor, arm, right)
+        }
+        Formula::Not(inner) => validate_size_formula(clauses, name, constructor, arm, inner),
+        Formula::And(left, right) | Formula::Or(left, right) | Formula::Imply(left, right) => {
+            validate_size_formula(clauses, name, constructor, arm, left)?;
+            validate_size_formula(clauses, name, constructor, arm, right)
+        }
+        other => Err(format!(
+            "its condition `{other}` is no arithmetic condition the kernel decides"
+        )),
     }
 }
 

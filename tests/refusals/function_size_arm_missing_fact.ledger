@@ -1,0 +1,16 @@
+# A Max-like definition whose needed nonnegativity fact the arithmetic cannot derive from its
+# equations is refused naming the missing fact: `Sneak`'s false branch is `b - 2`, so the outer
+# `1 + ...` is not nonnegative at `b = 0`.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+
+def Sneak(a : Int, b : Int) = cond(b < a, a, b - 2)
+
+def Depth(t : Tree) : Int =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Sneak(Depth(l), Depth(r))
+
+def Bad(t : Tree) : Int decreasing Depth(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Bad(l) + Bad(r)

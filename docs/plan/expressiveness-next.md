@@ -1,7 +1,7 @@
 # What is left for first-order expressiveness
 
 > Historical tally: the counts in this file are those at the end of that revision (1339
-> declarations, 1133 proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §M1
+> declarations, 1133 proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §M4
 > measured (1348 declarations, 1136 proved, 38 rules).
 
 The datatypes now declare themselves, define themselves and emit themselves. This is the plan for the

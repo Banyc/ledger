@@ -195,3 +195,48 @@ principle, mutual definitions and equation lemmas.
 report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
 `axiom`, no `source: lean:`/`from: lean:`. `certify std/main.ledger` and the certify Lean gate are
 green. No `std/` file changed.
+
+## M4 measured
+
+**Landed: both residues.** The size checker no longer requires an arm to be a sum of the definition's
+own recursive calls. `SizeShape` still recognises structurally a definition of one parameter at a
+declared sort into `Z`, but an arm is accepted whenever it is a `Z` expression over literals, the
+arm's fields, calls on its own recursive fields, arithmetic, and conditionals left by unfolding the
+defining macros named in the arm, and the kernel can prove the arm nonnegative from those equations.
+The kernel unfolds the definition at the arm and at each call, names residual sizes as arithmetic
+variables, splits each conditional, adds the branch condition and the residual sizes' nonnegativity,
+and closes the body and the decrease through `ring`/`arith`; nothing is keyed on a name. So
+`Depth(node(l, x, r)) = 1 + Max(Depth(l), Depth(r))` is read after `Max`'s equation unfolds to
+`cond(Depth(r) < Depth(l), Depth(l), Depth(r))`, and a recursion measured by `Depth(t)` checks. No
+new `std/` declaration is needed: the needed `Max` bounds are the two branches the checker reads
+structurally, and the fixture also states and proves the three laws with the existing rules and no
+axiom.
+
+**Tuple measure with a declared-sort position.** `decreasing (Size(t), n)` now checks: each position
+that is a declared-sort size is unfolded through its definition's equations and its residual sizes'
+nonnegativity with the same arithmetic, the positions are compared lexicographically with earlier
+equalities assumed for later positions, and `Cut`'s second call uses the `0 < n` guard to put `n - 1`
+below `n`. Emission writes the tuple as Lean's `Nat` product with the size's `.toNat`:
+`termination_by ((Size t).toNat, (n).toNat)`, and `decreasing_by` adds the size's nonnegativity inside
+the tuple obligation (`(simp_wf; dsimp only [Size]; ((try split_ifs) <;> (first | ledger_sizes
+Size_nonneg | omega)))`). `<Size>_nonneg` is emitted for conditional arms too (`split_ifs <;> omega`),
+and `ledger_sizes` closes either the arithmetic or the `Int.toNat_lt_toNat` rewrite.
+
+**Fixture and refusals.** `tests/data/size_measure.ledger` is extended with `Deep` (measured by
+`Depth(t)`), `Cut` (measured by `(Size(t), n)`), the equation lemmas `Deep_leaf`, `Deep_node`,
+`Cut_leaf`, and the three `Max` laws `Max_left`, `Max_right`, `Max_nonneg` proved with the existing
+rules; its check line is `12 checked, 0 refused`, pinned by the existing CLI measure tests in
+`crates/cli/tests/functions.rs` and the emission and Lean-build tests in `crates/certify/tests/data.rs`.
+The four K4 refusals stay pinned unchanged (`function_size_not_a_definition`,
+`function_size_not_decreasing`, `function_size_wrong_sort`, `function_size_undecided`), and a fifth
+pins a missing fact: `tests/refusals/function_size_arm_missing_fact.ledger` has `Sneak(a,b) =
+cond(b < a, a, b - 2)`, whose arm `1 + Sneak(Depth(l), Depth(r))` is refused with `… the kernel cannot
+prove the body nonnegative from the equations it unfolds and the nonnegativity of its recursive calls:
+the missing fact is 0 <= 1 + cond(Depth(r) < Depth(l), Depth(l), Depth(r) - 2)`. The import pass also
+binds definitions and functions in dependency order, so a file may import a function whose arm names
+a `def` macro (as `Depth` names `Max`).
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed; `certify std/main.ledger` and the
+certify Lean gate are green.

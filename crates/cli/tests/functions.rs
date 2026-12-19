@@ -161,9 +161,14 @@ fn a_measure_into_a_declared_sort_checks_from_a_definitions_equations() {
     for line in [
         "ok   fun    Count",
         "ok   fun    Count_set",
+        "ok   fun    Deep",
+        "ok   fun    Cut",
         "ok   lemma Count_leaf",
         "ok   lemma Count_node",
-        "5 checked, 0 refused",
+        "ok   lemma Deep_leaf",
+        "ok   lemma Deep_node",
+        "ok   lemma Cut_leaf",
+        "12 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
@@ -211,4 +216,17 @@ fn a_measure_into_a_declared_sort_emits_termination_by_the_definition() {
         module.contains("def Count_set {α"),
         "the same measure at a second instantiation is not emitted: {module}"
     );
+    assert!(
+        tree_module.contains("theorem Depth_nonneg ")
+            && tree_module.contains("split_ifs <;> omega"),
+        "the Max-valued measure has no nonnegativity theorem: {tree_module}"
+    );
+    for line in [
+        "termination_by (data.tree.Depth t).toNat",
+        "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Depth]; ledger_sizes data.tree.Depth_nonneg))",
+        "termination_by ((data.tree.Size t).toNat, (n).toNat)",
+        "((try split_ifs) <;> (first | ledger_sizes data.tree.Size_nonneg | omega))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
 }

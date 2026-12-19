@@ -738,9 +738,14 @@ fn the_declared_sort_measure_builds_in_lean() {
     for line in [
         "termination_by (data.tree.Size t).toNat",
         "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Size];",
+        "termination_by (data.tree.Depth t).toNat",
+        "termination_by ((data.tree.Size t).toNat, (n).toNat)",
         "def Count {α",
         "def Count_set {α",
+        "def Deep {α",
+        "def Cut {α",
         "theorem Count_node",
+        "theorem Deep_node",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -782,7 +787,16 @@ fn a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition() {
     for line in [
         "termination_by (data.tree.Size t).toNat",
         "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Size]; ledger_sizes data.tree.Size_nonneg))",
+        "termination_by (data.tree.Depth t).toNat",
+        "decreasing_by all_goals (first | omega | (dsimp only [data.tree.Depth]; ledger_sizes data.tree.Depth_nonneg))",
+        "termination_by ((data.tree.Size t).toNat, (n).toNat)",
+        "((try split_ifs) <;> (first | ledger_sizes data.tree.Size_nonneg | omega))",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
+    assert!(
+        tree.contains("theorem Depth_nonneg ")
+            && tree.contains("| node l ih_l x r ih_r => simp only [Depth]; split_ifs <;> omega"),
+        "the Max-valued measure's nonnegativity is not proved from its equations: {tree}"
+    );
 }

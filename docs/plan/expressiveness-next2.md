@@ -1,7 +1,7 @@
 # The rest of first-order expressiveness, after 48 rules
 
 > Historical tally: the counts in this file are those at the end of next2 (1339 declarations, 1133
-> proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §M1 measured (1348
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §M4 measured (1348
 > declarations, 1136 proved, 38 rules).
 
 Six rules were retired by definitions (`seq_induction`, `cons_inj`, `product_repeat_succ`,

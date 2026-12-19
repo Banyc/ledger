@@ -3,8 +3,15 @@
 # equations — `Size(node(l, y, r)) = 1 + Size(l) + Size(r)` — and hands the two resulting positions to
 # `ring`/`arith`. The sort is `std/data/tree.ledger`'s, so the measure is another module's definition
 # and the emission reads that module's theorem that every `Size` is nonnegative.
+use crate::algebra::ring_basic::Eq_symm;
+use crate::data::tree::Depth;
 use crate::data::tree::Size;
 use crate::data::tree::Tree;
+use crate::int::order::Lt_or_not;
+use crate::int::valuation::Max;
+use crate::int::valuation::Max_either;
+use crate::logic::conditional::cond_neg;
+use crate::logic::conditional::cond_pos;
 
 # The measure at the carrier this file writes: every call is on a field, and `Size(l) < 1 + Size(l) +
 # Size(r)` holds because `Size`'s own equations say the node's size is that sum and `Size(r)` is
@@ -32,3 +39,120 @@ lemma Count_node(l : Tree, r : Tree, x : A):
   proof:
     1. Count(Tree_node(l, x, r), x) = 1 + Count(l, x) + Count(r, x) by eq_refl
 
+
+# The Max-valued measure: `Depth`'s node arm is `1 + Max(Depth(l), Depth(r))`, which its own equations
+# unfold to a conditional over `Depth(r) < Depth(l)`. The kernel splits the conditional, assumes its
+# condition in each branch, and hands both sides to `ring`/`arith` with every recursive call
+# nonnegative; the emission proves `Depth` nonnegative by splitting the conditional too.
+def Deep(t : Tree) : Int decreasing Depth(t) =
+  match t with
+  | leaf => 0
+  | node(l, x, r) => 1 + Deep(l) + Deep(r)
+
+# A lexicographic tuple whose first position is a declared-sort size: the calls on the fields
+# decrease the first position, and the call on the matched node keeps it equal and decreases the
+# second under the guard `0 < n`, which gives `n - 1` its nonnegativity.
+def Cut(t : Tree, n : Int) : Int decreasing (Size(t), n) =
+  match t with
+  | leaf => n
+  | node(l, x, r) => 1 + Cut(l, n) + cond(0 < n, Cut(Tree_node(l, x, r), n - 1), 0)
+
+lemma Deep_leaf:
+  prove: Deep(Tree_leaf) = 0
+  proof:
+    1. Deep(Tree_leaf) = 0 by eq_refl
+
+lemma Deep_node(l, x, r):
+  prove: Deep(Tree_node(l, x, r)) = 1 + Deep(l) + Deep(r)
+  proof:
+    1. Deep(Tree_node(l, x, r)) = 1 + Deep(l) + Deep(r) by eq_refl
+
+lemma Cut_leaf(n : Int):
+  prove: Cut(Tree_leaf, n) = n
+  proof:
+    1. Cut(Tree_leaf, n) = n by eq_refl
+
+# The three `Max` laws the measure arithmetic reads, proved here with the existing rules and no
+# axiom: `Max_left` and `Max_right` bound the left and right arguments above, and `Max_nonneg` makes
+# `Depth`'s node arm nonnegative when both recursive depths are.
+lemma Max_left(a : Int, b : Int):
+  prove: a < Max(a, b) || a = Max(a, b)
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. a < Max(a, b) || a = Max(a, b) by or_elim(1)
+      3. b < a by suppose(1)
+      4. Max(a, b) = a by cond_pos(P = b < hole, hole = hole, x = a, a = a, b = b, 3)
+      5. nth([Max(a, b)], 0) in Z by z_in
+      6. a = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = a, 5, 4)
+      7. a < Max(a, b) || a = Max(a, b) by or_intro_r(6)
+      end
+      8. !(b < a) by suppose(1)
+      9. Max(a, b) = b by cond_neg(P = b < hole, hole = hole, x = a, a = a, b = b, 8)
+      10. a < b || a = b by ring(8)
+      11. a < Max(a, b) || a = Max(a, b) by or_elim(10)
+        12. a < b by suppose(10)
+        13. nth([Max(a, b)], 0) in Z by z_in
+        14. b = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = b, 13, 9)
+        15. a < Max(a, b) by eq_subst(14, 12)
+        16. a < Max(a, b) || a = Max(a, b) by or_intro_l(15)
+        end
+        17. a = b by suppose(10)
+        18. nth([Max(a, b)], 0) in Z by z_in
+        19. b = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = b, 18, 9)
+        20. a = Max(a, b) by eq_subst(19, 17)
+        21. a < Max(a, b) || a = Max(a, b) by or_intro_r(20)
+        end
+      end
+
+lemma Max_right(a : Int, b : Int):
+  prove: b < Max(a, b) || b = Max(a, b)
+  proof:
+    1. b < a || !(b < a) by Lt_or_not(a = b, b = a)
+    2. b < Max(a, b) || b = Max(a, b) by or_elim(1)
+      3. b < a by suppose(1)
+      4. Max(a, b) = a by cond_pos(P = b < hole, hole = hole, x = a, a = a, b = b, 3)
+      5. nth([Max(a, b)], 0) in Z by z_in
+      6. a = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = a, 5, 4)
+      7. b < Max(a, b) by eq_subst(6, 3)
+      8. b < Max(a, b) || b = Max(a, b) by or_intro_l(7)
+      end
+      9. !(b < a) by suppose(1)
+      10. Max(a, b) = b by cond_neg(P = b < hole, hole = hole, x = a, a = a, b = b, 9)
+      11. nth([Max(a, b)], 0) in Z by z_in
+      12. b = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = b, 11, 10)
+      13. b < Max(a, b) || b = Max(a, b) by or_intro_r(12)
+      end
+
+lemma Max_nonneg(a : Int, b : Int):
+  given 1: 0 < a || 0 = a
+  given 2: 0 < b || 0 = b
+  prove: 0 < Max(a, b) || 0 = Max(a, b)
+  proof:
+    3. Max(a, b) = a || Max(a, b) = b by Max_either(a = a, b = b)
+    4. 0 < Max(a, b) || 0 = Max(a, b) by or_elim(3)
+      5. Max(a, b) = a by suppose(3)
+      6. nth([Max(a, b)], 0) in Z by z_in
+      7. a = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = a, 6, 5)
+      8. 0 < Max(a, b) || 0 = Max(a, b) by or_elim(1)
+        9. 0 < a by suppose(1)
+        10. 0 < Max(a, b) by eq_subst(7, 9)
+        11. 0 < Max(a, b) || 0 = Max(a, b) by or_intro_l(10)
+        end
+        12. 0 = a by suppose(1)
+        13. 0 = Max(a, b) by eq_subst(7, 12)
+        14. 0 < Max(a, b) || 0 = Max(a, b) by or_intro_r(13)
+        end
+      end
+      15. Max(a, b) = b by suppose(3)
+      16. nth([Max(a, b)], 0) in Z by z_in
+      17. b = Max(a, b) by Eq_symm(A = Z, a = nth([Max(a, b)], 0), b = b, 16, 15)
+      18. 0 < Max(a, b) || 0 = Max(a, b) by or_elim(2)
+        19. 0 < b by suppose(2)
+        20. 0 < Max(a, b) by eq_subst(17, 19)
+        21. 0 < Max(a, b) || 0 = Max(a, b) by or_intro_l(20)
+        end
+        22. 0 = b by suppose(2)
+        23. 0 = Max(a, b) by eq_subst(17, 22)
+        24. 0 < Max(a, b) || 0 = Max(a, b) by or_intro_r(23)
+        end
+      end

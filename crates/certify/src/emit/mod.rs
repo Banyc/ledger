@@ -701,11 +701,13 @@ pub fn tree(request: &Request, out: &Path) -> Result<Report, Failure> {
                 let Some(ast::Decreasing::Measure(measure)) = &function.decreasing else {
                     continue;
                 };
-                let Some(ast::Term::Call(name, args)) = measure.component() else {
-                    continue;
-                };
-                if args.len() == 1 {
-                    cited.insert(name.clone());
+                for component in &measure.components {
+                    let ast::Term::Call(name, args) = component else {
+                        continue;
+                    };
+                    if args.len() == 1 {
+                        cited.insert(name.clone());
+                    }
                 }
             }
         }
@@ -2613,9 +2615,7 @@ fn function_body(
     }
     if let Some((_, termination)) = &relation {
         text.push_str(termination);
-    } else if let Some(ast::Decreasing::Measure(measure)) = &function.decreasing
-        && measured_size(env, measure).is_some()
-    {
+    } else if let Some(ast::Decreasing::Measure(_)) = &function.decreasing {
         text.push_str(&termination_text(env, sorts, function, named)?);
     }
     text.push('\n');
@@ -2761,9 +2761,34 @@ fn termination_text(
         .iter()
         .map(|component| format!("({component}).toNat"))
         .collect();
+    let sizes: Vec<Name> = measured_sizes(env, measure).into_iter().flatten().collect();
+    if sizes.is_empty() {
+        return Ok(format!(
+            "termination_by ({tuple})\ndecreasing_by all_goals (first | (simp_wf; omega) | \
+             (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))\n",
+            tuple = tuple.join(", ")
+        ));
+    }
+    let mut tactics = vec![
+        "(simp_wf; omega)".to_owned(),
+        "(simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega)".to_owned(),
+    ];
+    let spelled: Vec<String> = sizes
+        .iter()
+        .map(|name| named.get(name).cloned().unwrap_or_else(|| name.clone()))
+        .collect();
+    let unfolded = spelled.join(", ");
+    let mut alternatives = Vec::new();
+    for name in &spelled {
+        alternatives.push(format!("ledger_sizes {name}_nonneg"));
+    }
+    tactics.push(format!(
+        "(simp_wf; dsimp only [{unfolded}]; ((try split_ifs) <;> (first | {} | omega)))",
+        alternatives.join(" | ")
+    ));
     Ok(format!(
-        "termination_by ({tuple})\ndecreasing_by all_goals (first | (simp_wf; omega) | \
-         (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))\n",
+        "termination_by ({tuple})\ndecreasing_by all_goals (first | {})\n",
+        tactics.join(" | "),
         tuple = tuple.join(", ")
     ))
 }
@@ -2778,6 +2803,23 @@ fn measured_size(env: &Env, measure: &ast::Measure) -> Option<Name> {
         return None;
     };
     env.size_shape(name)?.ok().map(|shape| shape.name)
+}
+
+/// The declared-sort sizes a measure's components name, one entry per position.
+fn measured_sizes(env: &Env, measure: &ast::Measure) -> Vec<Option<Name>> {
+    measure
+        .components
+        .iter()
+        .map(|component| {
+            let ast::Term::Call(name, args) = component else {
+                return None;
+            };
+            let [ast::Term::Var(_)] = args.as_slice() else {
+                return None;
+            };
+            env.size_shape(name)?.ok().map(|shape| shape.name)
+        })
+        .collect()
 }
 
 /// The theorem a definition a measure descends on states beside its equations: every value of the
@@ -2822,7 +2864,12 @@ fn size_nonnegative_text(
             }
         }
         text.push_str(&pattern);
-        text.push_str(&format!(" => simp only [{name}]; omega\n"));
+        let conditional = arm.body.to_string().contains("cond(");
+        if conditional {
+            text.push_str(&format!(" => simp only [{name}]; split_ifs <;> omega\n"));
+        } else {
+            text.push_str(&format!(" => simp only [{name}]; omega\n"));
+        }
     }
     text
 }

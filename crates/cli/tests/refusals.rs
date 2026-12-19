@@ -457,6 +457,14 @@ fn each_refusal_names_its_reason() {
              could be below",
         ),
         (
+            "function_size_arm_missing_fact",
+            "Depth's arm `node` states `1 + cond(Depth(r) < Depth(l), Depth(l), Depth(r) - 2)`, \
+             and a measure the kernel unfolds is a size its own equations make nonnegative: the \
+             kernel cannot prove the body nonnegative from the equations it unfolds and the \
+             nonnegativity of its recursive calls: the missing fact is `0 <= 1 + cond(Depth(r) < \
+             Depth(l), Depth(l), Depth(r) - 2)`",
+        ),
+        (
             "function_measure_missing",
             "Unmeasured matches on the integer and states no `decreasing` measure",
         ),
@@ -590,6 +598,7 @@ fn a_function_refusal_names_the_declaration_it_refuses() {
         ("function_size_not_decreasing", "Bad"),
         ("function_size_wrong_sort", "Bad"),
         ("function_size_undecided", "Bad"),
+        ("function_size_arm_missing_fact", "Bad"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);
         assert_eq!(code, 1, "{name}: {text}");

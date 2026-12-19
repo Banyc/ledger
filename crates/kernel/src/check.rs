@@ -625,47 +625,80 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Module(_) | Decl::Use(_) => {}
         }
     }
-    for function in functions {
-        declare_function(env, function, sorts, &mut Quiet)?;
-    }
-    for relation in relations {
-        env.declare_relation(relation, sorts)?;
-    }
-    for quotient in quotients {
-        let canon = quotient.canon.as_ref().map(|stated| CanonInfo {
-            predicate: stated.predicate.clone(),
-            exists: stated.exists.lemma.clone(),
-            unique: stated.unique.lemma.clone(),
-        });
-        env.declare_quotient(
-            &QuotientInfo {
-                name: quotient.name.clone(),
-                base: quotient.base.clone(),
-                relation: quotient.relation.clone(),
-                map: quotient.map.clone(),
-            },
-            canon.as_ref(),
-        )?;
-    }
-    while !definitions.is_empty() {
-        let mut deferred = Vec::new();
+    loop {
+        let mut progress = false;
         let mut first = None;
-        let mut bound = false;
+        let mut deferred_defs = Vec::new();
         for def in definitions.drain(..) {
             match define(env, def, &Scope::default(), sorts, &mut Quiet) {
-                Ok(()) => bound = true,
+                Ok(()) => progress = true,
                 Err(reason) => {
                     first.get_or_insert(reason);
-                    deferred.push(def);
+                    deferred_defs.push(def);
                 }
             }
         }
-        if !bound && let Some(reason) = first {
-            return Err(reason);
+        definitions = deferred_defs;
+        let mut deferred_functions = Vec::new();
+        for function in functions.drain(..) {
+            match declare_function(env, function, sorts, &mut Quiet) {
+                Ok(_) => progress = true,
+                Err(reason) => {
+                    first.get_or_insert(reason);
+                    deferred_functions.push(function);
+                }
+            }
         }
-        definitions = deferred;
+        functions = deferred_functions;
+        let mut deferred_relations = Vec::new();
+        for relation in relations.drain(..) {
+            match env.declare_relation(relation, sorts) {
+                Ok(()) => progress = true,
+                Err(reason) => {
+                    first.get_or_insert(reason);
+                    deferred_relations.push(relation);
+                }
+            }
+        }
+        relations = deferred_relations;
+        let mut deferred_quotients = Vec::new();
+        for quotient in quotients.drain(..) {
+            let canon = quotient.canon.as_ref().map(|stated| CanonInfo {
+                predicate: stated.predicate.clone(),
+                exists: stated.exists.lemma.clone(),
+                unique: stated.unique.lemma.clone(),
+            });
+            match env.declare_quotient(
+                &QuotientInfo {
+                    name: quotient.name.clone(),
+                    base: quotient.base.clone(),
+                    relation: quotient.relation.clone(),
+                    map: quotient.map.clone(),
+                },
+                canon.as_ref(),
+            ) {
+                Ok(()) => progress = true,
+                Err(reason) => {
+                    first.get_or_insert(reason);
+                    deferred_quotients.push(quotient);
+                }
+            }
+        }
+        quotients = deferred_quotients;
+        if definitions.is_empty()
+            && functions.is_empty()
+            && relations.is_empty()
+            && quotients.is_empty()
+        {
+            return Ok(());
+        }
+        if !progress {
+            if let Some(reason) = first {
+                return Err(reason);
+            }
+            return Err("imported declarations could not be bound".to_owned());
+        }
     }
-    Ok(())
 }
 
 /// The sorts a formula's relations sit at, filtered to the ones a narrowed argument fills: the
