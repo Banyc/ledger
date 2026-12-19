@@ -2,7 +2,7 @@
 //! `append` over `nil`, `cons` and a literal index, `repeat` at a count at most zero, `powers` and
 //! `of_fn` with their length and their entry at a literal index, and `filter` at `nil`.
 
-use ast::{Atom, Bind, FBind, Formula, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, TBind, Term};
 
 /// The statement with every sequence operation reduced.
 pub fn formula(given: &Formula) -> Formula {
@@ -95,6 +95,50 @@ pub fn term(given: &Term) -> Term {
                 _ => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
             }
         }
+        Term::Fold(sequence, identity, bind) => fold(term(sequence), term(identity), bind),
+    }
+}
+
+fn fold(sequence: Term, identity: Term, bind: &FoldBind) -> Term {
+    let body = term(&bind.body);
+    match sequence {
+        Term::Nil => identity,
+        Term::Cons(head, tail) => {
+            let rest = Term::Fold(
+                tail.clone().boxed(),
+                identity.clone().boxed(),
+                Box::new(FoldBind {
+                    entry: bind.entry.clone(),
+                    acc: bind.acc.clone(),
+                    body: body.clone().boxed(),
+                }),
+            );
+            match crate::subst::instantiate_term(
+                &body,
+                &[(&bind.entry, &head), (&bind.acc, &rest)],
+                &mut crate::subst::Fresh::default(),
+            ) {
+                Ok(replaced) => term(&replaced),
+                Err(_) => Term::Fold(
+                    Term::Cons(head.boxed(), tail.boxed()).boxed(),
+                    identity.boxed(),
+                    Box::new(FoldBind {
+                        entry: bind.entry.clone(),
+                        acc: bind.acc.clone(),
+                        body: body.boxed(),
+                    }),
+                ),
+            }
+        }
+        other => Term::Fold(
+            other.boxed(),
+            identity.boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: body.boxed(),
+            }),
+        ),
     }
 }
 
@@ -399,6 +443,15 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
             var: described.var.clone(),
             body: repeat_guarded_formula(&described.body, premises).boxed(),
         })),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            repeat_guarded(sequence, premises).boxed(),
+            repeat_guarded(identity, premises).boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: repeat_guarded(&bind.body, premises).boxed(),
+            }),
+        ),
         Term::Cond(condition, a, b) => {
             let condition = repeat_guarded_formula(condition, premises);
             let held = |formula: &Formula| {

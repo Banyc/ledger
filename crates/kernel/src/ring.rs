@@ -177,7 +177,8 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::OfFn(..)
         | Term::Filter(..)
         | Term::The(..)
-        | Term::Cond(..) => None,
+        | Term::Cond(..)
+        | Term::Fold(..) => None,
     }
 }
 

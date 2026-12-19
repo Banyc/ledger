@@ -12,15 +12,15 @@ mod tests;
 
 pub use decl::{
     Argument, Arm, Body, Carrier, Clause, Clauses, Constructor, Data, Decl, Decreasing, Def,
-    Equation, Field, Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param,
-    Path, Predicate, PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref,
+    Equation, Field, FoldShape, Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque,
+    Param, Path, Predicate, PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref,
     Relation, RelationClause, RelationDecrease, Rule, SortName, Source, Start, Step, Supplied,
     Symbol, Value, render, supplied,
 };
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};
 pub use formula::{Atom, Bind, Formula};
-pub use term::{FBind, Ratio, TBind, Term};
+pub use term::{FBind, FoldBind, Ratio, TBind, Term};
 
 /// An identifier as written. Interning is a parser concern, not a wire-format one.
 pub type Name = String;

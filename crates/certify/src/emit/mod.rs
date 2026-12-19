@@ -1061,6 +1061,24 @@ fn walk(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether any declaration writes a fold term, read from the canonical rendering so no keyword
+/// inside another word (`gfold`) is mistaken for one.
+fn has_fold(declarations: &[Decl]) -> bool {
+    let text = ast::render(declarations);
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("fold(") {
+        let boundary = rest[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|character| !(character.is_alphanumeric() || character == '_'));
+        if boundary {
+            return true;
+        }
+        rest = &rest[at + 5..];
+    }
+    false
+}
+
 /// One module's text and the sorts its own lemmas fixed.
 #[allow(clippy::too_many_arguments)]
 fn module_text(
@@ -1108,6 +1126,7 @@ fn module_text(
         .iter()
         .map(|entry| (entry.short.clone(), entry.qualified.clone()))
         .collect();
+    let folds = has_fold(&read.declarations);
     let declared_map = env.datatypes().all().clone();
     let containers_map = container_instantiations(&env);
     sorts.set_containers(containers_map);
@@ -1188,7 +1207,7 @@ fn module_text(
         let mut head = String::new();
         if let Decl::Data(data) = &ordered.declarations[*position] {
             head.push_str(&header_marker(read, &data.name));
-            match datatype_text_in(data, &declared_map, &named, env.defines("Power_set")) {
+            match datatype_text_in(data, &declared_map, &named, env.defines("Power_set"), folds) {
                 Ok(text) => head.push_str(&text),
                 Err(reason) => {
                     refusals.push(refusal(&ordered.names[*position], &reason));
@@ -1465,7 +1484,33 @@ fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause
 /// writes and at the declaration's own otherwise, a field's sort read as the kernel reads it.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
-    datatype_text_in(data, &BTreeMap::new(), &BTreeMap::new(), false)
+    datatype_text_in(data, &BTreeMap::new(), &BTreeMap::new(), false, false)
+}
+
+/// The fold helper a declared container emits: one base case and one payload-and-tail step, so a
+/// fold term over the container is Lean's own structural recursion on its constructors.
+fn fold_helper_text(data: &ast::Data, name: &str) -> String {
+    let Some(shape) = data.fold_shape() else {
+        return String::new();
+    };
+    let parameter = &data.params[0];
+    let result = if parameter == "R" { "R0" } else { "R" };
+    let base = &data.constructors[shape.base];
+    let step = &data.constructors[shape.step];
+    let fields: Vec<String> = (0..step.fields.len())
+        .map(|position| format!("x{position}"))
+        .collect();
+    let payload = fields[shape.payload].clone();
+    let recursive = fields[shape.recursive].clone();
+    let base_pattern = format!("{name}.{}", base.name);
+    format!(
+        "def {name}_fold {{{parameter} : Type}} {{{result} : Type}} (e : {result}) \
+         (f : {parameter} → {result} → {result}) : \
+         {name} {parameter} → {result}\n  | {base_pattern} => e\n  | {name}.{} {} => \
+         f {payload} ({name}_fold e f {recursive})\n\n",
+        step.name,
+        fields.join(" "),
+    )
 }
 
 fn datatype_text_in(
@@ -1473,6 +1518,7 @@ fn datatype_text_in(
     containers: &BTreeMap<Name, ast::Data>,
     named: &BTreeMap<Name, String>,
     power_set: bool,
+    folds: bool,
 ) -> Result<String, String> {
     let data = &kernel::datatype::shadowed(data);
     // The sequence's sort is Lean's `List`: neither the `inductive` nor the four laws are written here.
@@ -1494,6 +1540,9 @@ fn datatype_text_in(
     text.push_str(&inductive_text(data, &name, containers, named));
     text.push('\n');
     text.push_str(&laws_text(data, &name, containers, named, power_set));
+    if folds {
+        text.push_str(&fold_helper_text(data, &name));
+    }
     text.push_str(&format!("end {DATATYPES}\n"));
     Ok(text)
 }
@@ -1912,6 +1961,7 @@ fn function_body(
                 kernel::env::sort_of(&term, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                 ctx.qualify(named);
+                ctx.function_body();
                 ctx.term(&term, result)?
             }
             (ast::Body::Formula(formula), None) => {
@@ -1920,6 +1970,7 @@ fn function_body(
                 kernel::env::well_sorted(&formula, &scope, env, sorts, &mut recorded)?;
                 let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                 ctx.qualify(named);
+                ctx.function_body();
                 ctx.formula(&formula)?
             }
             (ast::Body::Term(_), None) => {
@@ -2120,7 +2171,7 @@ fn function_body(
         text.push_str(&termination_text(env, sorts, function, named)?);
     }
     text.push('\n');
-    if cited.contains(&function.name) && env.size_shape(&function.name).is_some() {
+    if cited.contains(&function.name) && matches!(env.size_shape(&function.name), Some(Ok(_))) {
         text.push_str(&size_nonnegative_text(
             function,
             &clauses,
@@ -2343,6 +2394,7 @@ fn arm_term(
     kernel::env::sort_of(&term, scope, env, sorts, &mut recorded)?;
     let mut ctx = Ctx::new(env, sorts, &recorded, collected);
     ctx.qualify(named);
+    ctx.function_body();
     ctx.term(&term, result)
 }
 

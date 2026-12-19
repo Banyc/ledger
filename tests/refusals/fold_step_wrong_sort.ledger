@@ -1,0 +1,2 @@
+# A fold whose step has a different sort from its identity.
+def Bad(xs : Seq (Set Int)) : Int = fold(xs, 0, x, acc, x)

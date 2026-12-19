@@ -1,0 +1,2 @@
+# A fold whose step reads a name no binder binds.
+def Bad(xs : Seq Int) : Int = fold(xs, 0, x, acc, y + acc)

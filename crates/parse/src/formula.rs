@@ -1,4 +1,4 @@
-use ast::{Atom, Bind, FBind, Formula, Ratio, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, Ratio, TBind, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
@@ -314,6 +314,28 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         let second = term(input)?;
         symbol(input, ")")?;
         return Ok(Term::Cond(condition.boxed(), first.boxed(), second.boxed()));
+    }
+    if keyword(input, "fold").is_ok() {
+        symbol(input, "(")?;
+        let sequence = term(input)?;
+        symbol(input, ",")?;
+        let identity = term(input)?;
+        symbol(input, ",")?;
+        let entry = ident(input)?;
+        symbol(input, ",")?;
+        let acc = ident(input)?;
+        symbol(input, ",")?;
+        let body = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Fold(
+            sequence.boxed(),
+            identity.boxed(),
+            Box::new(FoldBind {
+                entry,
+                acc,
+                body: body.boxed(),
+            }),
+        ));
     }
     if keyword(input, "Seq").is_ok() {
         return Ok(Term::Seq(Box::new(sort_name(input)?)));

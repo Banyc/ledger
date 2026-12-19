@@ -2514,6 +2514,11 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
             walk_term(first, visit);
             walk_term(second, visit);
         }
+        ast::Term::Fold(sequence, identity, bind) => {
+            walk_term(sequence, visit);
+            walk_term(identity, visit);
+            walk_term(&bind.body, visit);
+        }
         ast::Term::Var(_)
         | ast::Term::Int(_)
         | ast::Term::Rat(_)

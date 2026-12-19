@@ -351,6 +351,11 @@ fn term(
             term(first, replace)?;
             term(second, replace)
         }
+        Term::Fold(sequence, identity, bind) => {
+            term(sequence, replace)?;
+            term(identity, replace)?;
+            term(&mut bind.body, replace)
+        }
         Term::Comprehend(bind) => bind_of(bind, replace),
         Term::Int(_)
         | Term::Rat(_)

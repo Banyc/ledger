@@ -500,6 +500,22 @@ fn each_refusal_names_its_reason() {
             "well_founded_induction on `Below` citing `Below_wf`, and the well-foundedness the line \
              cites, `Below_wf`, is no lemma",
         ),
+        (
+            "fold_over_int",
+            "fold reads Int, and Int is no declared container: a fold folds a sequence or a declared \
+             sort with one base constructor and one payload constructor",
+        ),
+        (
+            "fold_over_application",
+            "fold reads Int, and Int is no declared container: a fold folds a sequence or a declared \
+             sort with one base constructor and one payload constructor",
+        ),
+        ("fold_step_unbound", "y is not in scope"),
+        (
+            "fold_step_wrong_sort",
+            "fold takes an identity at Int and a step at Set<Int>, and a fold's two arms have one \
+             sort",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

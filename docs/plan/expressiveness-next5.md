@@ -118,3 +118,41 @@ report std/main.ledger`: **1136** proved, 0 attributed (was 1138). `ledger rules
 `crates/cli/tests/instantiation.rs`. Emitted Lean keeps the same 60 modules and emits one
 `Length_nonneg` theorem (no per-spelling copy); `certify std/main.ledger` and the certify Lean gate
 are green.
+
+## M2 measured
+
+**Landed: the fold term `fold(s, e, x, acc, body)` over a declared container.** The smaller form was
+chosen over a `match` term: it adds one keyword and one AST node, keeps a definition's equations as
+the only eliminator, and writes the blocked statement directly as
+`Size(rose(a, s)) = 1 + fold(s, 0, x, acc, Size(x) + acc)`. A container is recognised structurally
+by `Data::fold_shape` (`crates/ast/src/decl.rs`): a declared sort with one parameter, a nullary base
+constructor, and one step constructor with one payload field at the parameter and one recursive
+field of the container at its own parameter; `Seq` is the built-in instance. The parser and qualifier
+carry the binder over `x` and `acc`, and the kernel sorts the fold by checking the container, binding
+`x` to `Seq`'s element (or a fresh variable for a declared container, pinned by the step) and `acc`
+to the identity's sort, and requiring the step at the same sort. A recursive call on the fold's
+entry inside the arm of a sort whose field carries the sort under a container is accepted by the
+structural check (`function::check_arm` reads `Field::recursion_with`); no measure is added, so M4's
+work stays separate. Reduction adds the two `Seq` clauses (`fold(nil)` is `e`, `fold(cons(t, xs))` is
+the step at `t` and the fold of `xs`), and every walk, substitution, sort and canonical visitor
+carries the node.
+
+**Emission.** A `Seq` fold emits `List.foldr (fun x acc => body) e s`. A declared container emits a
+structural helper `{C}_fold e f` beside its `inductive` (`Datatype.Bag_fold`), and in a definition
+arm a local recursive `let rec` over the constructor, so Lean's termination checker accepts the
+recursive call on an entry of the nested field; otherwise the helper is called. `certify
+std/main.ledger` is green and the fixture's emitted module builds under the pin.
+
+**Fixture and refusals.** `tests/data/nested_size.ledger` (8 declarations, 0 refused) states
+`Size(rose(a, s)) = 1 + fold(...)` over `Rose`'s `Seq(Rose(A))` field, `Size_rose` and `Size_leaf`
+by `eq_refl`, and `NestSize(Nest_nest(a, b)) = 1 + fold(...)` over the declared `Bag(Nest(A))`
+field, with `Bag_fold` emitted; pinned by `crates/cli/tests/data.rs`, and for emission and Lean by
+`crates/certify/tests/data.rs`. Four refusals are pinned in `tests/refusals/` and
+`crates/cli/tests/refusals.rs`: `fold_over_int` and `fold_over_application` (`fold reads Int, and
+Int is no declared container ...`), `fold_step_unbound` (`y is not in scope`) and
+`fold_step_wrong_sort` (`fold takes an identity at Int and a step at Set<Int> ...`).
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. K3/K4 refusals and fixtures are unchanged; no `std/` file
+changed.

@@ -160,7 +160,53 @@ impl Display for Data {
     }
 }
 
+/// The shape of a container a `fold` term reads: one parameter, a nullary base constructor and a
+/// step constructor carrying one payload field of the parameter and one recursive field of the
+/// container itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoldShape {
+    pub parameter: Name,
+    pub base: usize,
+    pub step: usize,
+    pub payload: usize,
+    pub recursive: usize,
+}
+
 impl Data {
+    /// The fold shape of a declared container, when the declaration has one: one parameter, one
+    /// constructor with no fields, and one constructor with a payload field at that parameter and a
+    /// recursive field of the container itself. `None` for any other declaration.
+    pub fn fold_shape(&self) -> Option<FoldShape> {
+        if self.params.len() != 1 || self.constructors.len() != 2 {
+            return None;
+        }
+        let parameter = self.params[0].clone();
+        let base = self
+            .constructors
+            .iter()
+            .position(|constructor| constructor.fields.is_empty())?;
+        let step = 1 - base;
+        let fields = &self.constructors[step].fields;
+        if fields.len() != 2 {
+            return None;
+        }
+        let recursive = fields.iter().position(|field| {
+            field.recurs(self) && field.recursion_arguments(self) == self.params
+        })?;
+        let payload = fields
+            .iter()
+            .enumerate()
+            .find(|(position, field)| *position != recursive && field.payload(self) == Some(0))
+            .map(|(position, _)| position)?;
+        Some(FoldShape {
+            parameter,
+            base,
+            step,
+            payload,
+            recursive,
+        })
+    }
+
     /// The name the emitted `inductive` is written at: the identifier a `from: lean:` clause names,
     /// and the declaration's own when it names none. One spelling, read by the emission and by every
     /// term that names the sort or one of its constructors.

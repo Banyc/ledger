@@ -1411,6 +1411,33 @@ impl Checker {
                 self.read_term(name, declared, first, scope)?;
                 self.read_term(name, declared, second, scope)
             }
+            Term::Fold(sequence, identity, bind) => {
+                self.read_term(name, declared, sequence, scope)?;
+                self.read_term(name, declared, identity, scope)?;
+                let container = sort_of(sequence, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let element = match self.sorts.find(&container) {
+                    Sort::Seq(element) => self.sorts.find(&element),
+                    Sort::Opaque(sort)
+                        if self
+                            .env
+                            .datatype(&sort)
+                            .and_then(ast::Data::fold_shape)
+                            .is_some() =>
+                    {
+                        self.sorts.fresh()
+                    }
+                    found => {
+                        return Err(format!(
+                            "fold reads {found}, and {found} is no declared container"
+                        ));
+                    }
+                };
+                let result = sort_of(identity, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let mut inner = scope.clone();
+                inner.bind(bind.entry.clone(), element);
+                inner.bind(bind.acc.clone(), result);
+                self.read_term(name, declared, &bind.body, &inner)
+            }
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(name, declared, inner, scope)
             }
@@ -2094,6 +2121,28 @@ fn walk_term(
             walk_shadowing(condition, env, declared, bound)?;
             walk_term(first, env, declared, bound)?;
             walk_term(second, env, declared, bound)
+        }
+        Term::Fold(sequence, identity, bind) => {
+            walk_term(sequence, env, declared, bound)?;
+            walk_term(identity, env, declared, bound)?;
+            let binding = format!("the entry of fold({sequence})");
+            if let Some(reason) = block::claimed(env, &bind.entry) {
+                return Err(reason);
+            }
+            bound.claim(&bind.entry, binding, declared)?;
+            let binding = format!("the accumulator of fold({sequence})");
+            if let Some(reason) = block::claimed(env, &bind.acc) {
+                bound.0.pop();
+                return Err(reason);
+            }
+            if let Err(reason) = bound.claim(&bind.acc, binding, declared) {
+                bound.0.pop();
+                return Err(reason);
+            }
+            let held = walk_term(&bind.body, env, declared, bound);
+            bound.0.pop();
+            bound.0.pop();
+            held
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)

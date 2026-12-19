@@ -1,0 +1,33 @@
+# The size of a declaration that carries itself under a container: `Size(rose(a, s))` folds the
+# sequence field with the accumulated sizes of its entries, and `NestSize(nest(a, b))` does the same
+# over the declared container `Bag`. Each arm's recursive call is on a fold entry inside the
+# container field, so the structural check descends the field's entries.
+data Rose(A) = leaf(A) | rose(A, Seq(Rose(A)))
+
+def Size(t : Rose(A)) : Int =
+  match t with
+  | leaf(a) => 1
+  | rose(a, s) => 1 + fold(s, 0, x, acc, Size(x) + acc)
+
+# The equation the rose arm states: the fold over the field with the accumulator carrying the sum.
+lemma Size_rose(a : A, s : Seq(Rose(A))):
+  prove: Size(Rose_rose(a, s)) = 1 + fold(s, 0, x, acc, Size(x) + acc)
+  proof:
+    1. Size(Rose_rose(a, s)) = 1 + fold(s, 0, x, acc, Size(x) + acc) by eq_refl
+
+lemma Size_leaf(a : A):
+  prove: Size(Rose_leaf(a)) = 1
+  proof:
+    1. Size(Rose_leaf(a)) = 1 by eq_refl
+
+data Bag(A) = empty | add(A, Bag(A))
+data Nest(A) = nest(A, Bag(Nest(A)))
+
+def NestSize(t : Nest(A)) : Int =
+  match t with
+  | nest(a, b) => 1 + fold(b, 0, x, acc, NestSize(x) + acc)
+
+lemma NestSize_nest(a : A, b : Bag(Nest(A))):
+  prove: NestSize(Nest_nest(a, b)) = 1 + fold(b, 0, x, acc, NestSize(x) + acc)
+  proof:
+    1. NestSize(Nest_nest(a, b)) = 1 + fold(b, 0, x, acc, NestSize(x) + acc) by eq_refl

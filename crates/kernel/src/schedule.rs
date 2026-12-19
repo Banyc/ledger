@@ -744,6 +744,11 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(first, named);
             collect_term(second, named);
         }
+        Term::Fold(sequence, identity, bind) => {
+            collect_term(sequence, named);
+            collect_term(identity, named);
+            collect_term(&bind.body, named);
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)
         | Term::Rat(_)

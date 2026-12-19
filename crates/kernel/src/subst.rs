@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, FBind, Formula, Name, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, Name, TBind, Term};
 
 /// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
 /// the names a relation's own sort is the sort of do not, since a body is a statement whose own
@@ -107,6 +107,15 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect(condition, free);
             collect_term(first, free, reach);
             collect_term(second, free, reach);
+        }
+        Term::Fold(sequence, identity, bind) => {
+            collect_term(sequence, free, reach);
+            collect_term(identity, free, reach);
+            let mut inner = BTreeSet::new();
+            collect_term(&bind.body, &mut inner, reach);
+            inner.remove(&bind.entry);
+            inner.remove(&bind.acc);
+            free.extend(inner);
         }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
     }
@@ -360,6 +369,32 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             rename_binders(first, bound, next).boxed(),
             rename_binders(second, bound, next).boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => {
+            let sequence = rename_binders(sequence, bound, next).boxed();
+            let identity = rename_binders(identity, bound, next).boxed();
+            let entry = canonical_name(next);
+            let acc = canonical_name(next);
+            let held_entry = bound.insert(bind.entry.clone(), entry.clone());
+            let held_acc = bound.insert(bind.acc.clone(), acc.clone());
+            let body = rename_binders(&bind.body, bound, next).boxed();
+            match held_acc {
+                Some(previous) => {
+                    bound.insert(bind.acc.clone(), previous);
+                }
+                None => {
+                    bound.remove(&bind.acc);
+                }
+            }
+            match held_entry {
+                Some(previous) => {
+                    bound.insert(bind.entry.clone(), previous);
+                }
+                None => {
+                    bound.remove(&bind.entry);
+                }
+            }
+            Term::Fold(sequence, identity, Box::new(FoldBind { entry, acc, body }))
+        }
         Term::Comprehend(bind) => {
             let set = rename_binders(&bind.set, bound, next).boxed();
             let fresh = canonical_name(next);
@@ -765,6 +800,41 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(first, hole, to, fresh).boxed(),
             subst_term(second, hole, to, fresh).boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            subst_term(sequence, hole, to, fresh).boxed(),
+            subst_term(identity, hole, to, fresh).boxed(),
+            Box::new(subst_fold(bind, hole, to, fresh, subst_term)),
+        ),
+    }
+}
+
+fn subst_fold(
+    bind: &FoldBind,
+    hole: &str,
+    to: &Term,
+    fresh: &mut Fresh,
+    walk: fn(&Term, &str, &Term, &mut Fresh) -> Term,
+) -> FoldBind {
+    if bind.entry == hole || bind.acc == hole {
+        return bind.clone();
+    }
+    let mut entry = bind.entry.clone();
+    let mut acc = bind.acc.clone();
+    let mut body = bind.body.clone();
+    if term_vars(to).contains(&entry) {
+        let renamed = fresh.next(&entry);
+        body = body.rename(&entry, &renamed).boxed();
+        entry = renamed;
+    }
+    if term_vars(to).contains(&acc) {
+        let renamed = fresh.next(&acc);
+        body = body.rename(&acc, &renamed).boxed();
+        acc = renamed;
+    }
+    FoldBind {
+        entry,
+        acc,
+        body: walk(&body, hole, to, fresh).boxed(),
     }
 }
 
@@ -1220,6 +1290,15 @@ fn walk_predicate_term(
             walk_predicate_term(first, name, written, hole, body, fresh)?.boxed(),
             walk_predicate_term(second, name, written, hole, body, fresh)?.boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            walk_predicate_term(sequence, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(identity, name, written, hole, body, fresh)?.boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: walk_predicate_term(&bind.body, name, written, hole, body, fresh)?.boxed(),
+            }),
+        ),
     })
 }
 
@@ -1329,6 +1408,27 @@ fn replace_in_entry(entry: &FBind, from: &Term, to: &Term, fresh: &mut Fresh) ->
     }
 }
 
+fn replace_in_fold(bind: &FoldBind, from: &Term, to: &Term, fresh: &mut Fresh) -> FoldBind {
+    let mut entry = bind.entry.clone();
+    let mut acc = bind.acc.clone();
+    let mut body = bind.body.clone();
+    if term_vars(to).contains(&entry) {
+        let renamed = fresh.next(&entry);
+        body = body.rename(&entry, &renamed).boxed();
+        entry = renamed;
+    }
+    if term_vars(to).contains(&acc) {
+        let renamed = fresh.next(&acc);
+        body = body.rename(&acc, &renamed).boxed();
+        acc = renamed;
+    }
+    FoldBind {
+        entry,
+        acc,
+        body: replace_in_term(&body, from, to, fresh).boxed(),
+    }
+}
+
 fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Term {
     if term == from {
         return to.clone();
@@ -1424,6 +1524,11 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             walk_replace(condition, from, to, fresh).boxed(),
             replace_in_term(first, from, to, fresh).boxed(),
             replace_in_term(second, from, to, fresh).boxed(),
+        ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            replace_in_term(sequence, from, to, fresh).boxed(),
+            replace_in_term(identity, from, to, fresh).boxed(),
+            Box::new(replace_in_fold(bind, from, to, fresh)),
         ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
@@ -1573,6 +1678,11 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(first, names);
             mention_term(second, names);
         }
+        Term::Fold(sequence, identity, bind) => {
+            mention_term(sequence, names);
+            mention_term(identity, names);
+            mention_term(&bind.body, names);
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -1621,6 +1731,11 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         Term::The(described) => mentions(&described.body, name),
         Term::Cond(condition, first, second) => {
             mentions(condition, name) || mentions_term(first, name) || mentions_term(second, name)
+        }
+        Term::Fold(sequence, identity, bind) => {
+            mentions_term(sequence, name)
+                || mentions_term(identity, name)
+                || mentions_term(&bind.body, name)
         }
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
@@ -1828,6 +1943,32 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(first, name, body, fresh).boxed(),
             walk_atom_term(second, name, body, fresh).boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => {
+            let sequence = walk_atom_term(sequence, name, body, fresh);
+            let identity = walk_atom_term(identity, name, body, fresh);
+            let mut entry = bind.entry.clone();
+            let mut acc = bind.acc.clone();
+            let mut inner = bind.body.clone();
+            if free_vars(body).contains(&entry) {
+                let renamed = fresh.next(&entry);
+                inner = inner.rename(&entry, &renamed).boxed();
+                entry = renamed;
+            }
+            if free_vars(body).contains(&acc) {
+                let renamed = fresh.next(&acc);
+                inner = inner.rename(&acc, &renamed).boxed();
+                acc = renamed;
+            }
+            Term::Fold(
+                sequence.boxed(),
+                identity.boxed(),
+                Box::new(FoldBind {
+                    entry,
+                    acc,
+                    body: walk_atom_term(&inner, name, body, fresh).boxed(),
+                }),
+            )
+        }
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)
@@ -2027,6 +2168,15 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
             substitute_relation_formula(condition, formal, actual).boxed(),
             substitute_relation_term(first, formal, actual).boxed(),
             substitute_relation_term(second, formal, actual).boxed(),
+        ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            substitute_relation_term(sequence, formal, actual).boxed(),
+            substitute_relation_term(identity, formal, actual).boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: substitute_relation_term(&bind.body, formal, actual).boxed(),
+            }),
         ),
     }
 }

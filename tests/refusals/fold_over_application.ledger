@@ -1,0 +1,2 @@
+# A fold over a non-container application: `length(xs)` is at Int, not a container.
+def Bad(xs : Seq Int) : Int = fold(length(xs), 0, x, acc, acc)

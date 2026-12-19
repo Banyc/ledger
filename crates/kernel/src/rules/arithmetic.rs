@@ -117,7 +117,8 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::OfFn(..)
         | Term::Filter(..)
         | Term::The(..)
-        | Term::Cond(..) => None,
+        | Term::Cond(..)
+        | Term::Fold(..) => None,
     }
 }
 
@@ -166,7 +167,8 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::OfFn(..)
         | Term::Filter(..)
         | Term::The(..)
-        | Term::Cond(..) => None,
+        | Term::Cond(..)
+        | Term::Fold(..) => None,
     }
 }
 
@@ -255,7 +257,8 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::OfFn(..)
         | Term::Filter(..)
         | Term::The(..)
-        | Term::Cond(..) => None,
+        | Term::Cond(..)
+        | Term::Fold(..) => None,
     }
 }
 
@@ -314,6 +317,7 @@ fn has_unit(term: &Term) -> bool {
         | Term::OfFn(..)
         | Term::Filter(..)
         | Term::The(..)
-        | Term::Cond(..) => false,
+        | Term::Cond(..)
+        | Term::Fold(..) => false,
     }
 }

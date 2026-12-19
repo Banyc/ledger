@@ -1,0 +1,2 @@
+# A fold over a term whose sort is no declared container.
+def Bad : Int = fold(0, 0, x, acc, acc)

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ast::{
-    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, Formula, Function, Name, Param, SortName,
-    TBind, Term,
+    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, FoldBind, Formula, Function, Name, Param,
+    SortName, TBind, Term,
 };
 
 use crate::datatype::Datatypes;
@@ -312,7 +312,7 @@ impl Functions {
                     arm.binders.len()
                 ));
             }
-            check_arm(function, &clauses, constructor, arm, self)?;
+            check_arm(function, &clauses, constructor, arm, self, datatypes)?;
             arms.push((constructor, arm.clone()));
         }
         if arms.len() != clauses.count() {
@@ -1676,6 +1676,13 @@ fn children(term: &Term) -> Vec<Term> {
         ],
         Term::OfFn(count, _) => vec![(**count).clone()],
         Term::Filter(sequence, _) => vec![(**sequence).clone()],
+        Term::Fold(sequence, identity, bind) => {
+            vec![
+                (**sequence).clone(),
+                (**identity).clone(),
+                (*bind.body).clone(),
+            ]
+        }
         Term::The(_) | Term::Cond(..) => Vec::new(),
         Term::Var(_)
         | Term::Int(_)
@@ -1761,6 +1768,7 @@ fn check_arm(
     constructor: usize,
     arm: &Arm,
     functions: &Functions,
+    datatypes: &Datatypes,
 ) -> Result<(), String> {
     let name = function.name.as_str();
     let arity = function.params.len();
@@ -1775,6 +1783,24 @@ fn check_arm(
             .enumerate()
             .position(|(position, held)| held == binder && recursive.contains(&position))
     };
+    let nested: BTreeSet<&str> = match clauses {
+        Clauses::Declared(data) => data.constructors[constructor]
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(position, field)| {
+                let nesting = field.recursion_with(data, datatypes.all())?;
+                (!nesting.containers.is_empty()).then(|| arm.binders[position].as_str())
+            })
+            .collect(),
+        _ => BTreeSet::new(),
+    };
+    let mut entries = BTreeSet::new();
+    match &arm.body {
+        Body::Term(body) => collect_fold_entries(body, &nested, &mut entries),
+        Body::Formula(_) => {}
+    };
+    let recursed = |binder: &str| recursed(binder).is_some() || entries.contains(binder);
     let mut visit = |held: &Term| -> Result<Term, String> {
         match held {
             Term::Call(called, args) if called == name => {
@@ -1791,7 +1817,7 @@ fn check_arm(
                 }
                 let argument = &args[matched];
                 if let Term::Var(binder) = argument
-                    && recursed(binder).is_some()
+                    && recursed(binder)
                 {
                     return Ok(held.clone());
                 }
@@ -1971,6 +1997,15 @@ fn rebuild(
             rebuild(first, transform)?.boxed(),
             rebuild(second, transform)?.boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            rebuild(sequence, transform)?.boxed(),
+            rebuild(identity, transform)?.boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: rebuild(&bind.body, transform)?.boxed(),
+            }),
+        ),
         Term::Product(inner) => Term::Product(rebuild(inner, transform)?.boxed()),
         Term::Length(inner) => Term::Length(rebuild(inner, transform)?.boxed()),
         Term::Var(_)
@@ -1988,6 +2023,20 @@ fn rebuild(
         | Term::Nil => term.clone(),
     };
     transform(&built)
+}
+
+/// The entry binders of folds over a nested recursive field of the matched arm: a recursive call on
+/// one of them descends the container field's entries.
+fn collect_fold_entries(term: &Term, nested: &BTreeSet<&str>, into: &mut BTreeSet<Name>) {
+    if let Term::Fold(sequence, _, bind) = term
+        && let Term::Var(field) = sequence.as_ref()
+        && nested.contains(field.as_str())
+    {
+        into.insert(bind.entry.clone());
+    }
+    for child in children(term) {
+        collect_fold_entries(&child, nested, into);
+    }
 }
 
 fn rebuilt(

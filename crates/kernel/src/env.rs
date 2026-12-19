@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, Formula, Function, Lemma, Name, Opaque,
-    Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, Function, Lemma, Name,
+    Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
@@ -1281,6 +1281,23 @@ impl Env {
                 self.unfold_term(first)?.boxed(),
                 self.unfold_term(second)?.boxed(),
             ),
+            Term::Fold(sequence, identity, bind) => {
+                let premises = crate::function::scoped(
+                    &crate::function::scoped(&self.premises, &bind.entry),
+                    &bind.acc,
+                );
+                Term::Fold(
+                    self.unfold_term(sequence)?.boxed(),
+                    self.unfold_term(identity)?.boxed(),
+                    Box::new(FoldBind {
+                        entry: bind.entry.clone(),
+                        acc: bind.acc.clone(),
+                        body: self
+                            .normalize_term_at(&bind.body, false, &premises)?
+                            .boxed(),
+                    }),
+                )
+            }
         })
     }
 
@@ -1936,7 +1953,59 @@ fn sort_of_unrecorded(
                 format!("cond takes two arms at one sort, and they are {first} and {second}")
             })?
         }
+        Term::Fold(sequence, identity, bind) => {
+            let container = sort_of_shadowed(sequence, scope, env, sorts, recorded, shadow)?;
+            let container = sorts.find(&container);
+            let element = fold_element(&container, env, sorts)?;
+            let result = sort_of_shadowed(identity, scope, env, sorts, recorded, shadow)?;
+            let result = sorts.find(&result);
+            let mut inner = scope.clone();
+            inner.bind(bind.entry.clone(), element);
+            inner.bind(bind.acc.clone(), result.clone());
+            let deeper = beneath(&beneath(shadow, &bind.entry), &bind.acc);
+            let step = sort_of_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
+            let step = sorts.find(&step);
+            sorts.unify(&result, &step).map_err(|_| {
+                format!(
+                    "fold takes an identity at {result} and a step at {step}, and a fold's two arms \
+                     have one sort"
+                )
+            })?;
+            sorts.find(&result)
+        }
     })
+}
+
+/// The entry sort a `fold` reads over its container: a sequence's own element, a fresh sort for a
+/// declared container, and a refusal for any term that is no declared container.
+fn fold_element(container: &Sort, env: &Env, sorts: &mut Sorts) -> Result<Sort, String> {
+    match sorts.find(container) {
+        Sort::Seq(element) => {
+            if env
+                .datatypes()
+                .sort(ast::SEQUENCE)
+                .and_then(Data::fold_shape)
+                .is_none()
+            {
+                return Err(
+                    "fold reads the sequence family, whose declaration is no fold container"
+                        .to_owned(),
+                );
+            }
+            Ok(sorts.find(&element))
+        }
+        Sort::Opaque(name) => match env.datatype(&name).and_then(Data::fold_shape) {
+            Some(_) => Ok(sorts.fresh()),
+            None => Err(format!(
+                "fold reads {container}, and {container} is no declared container: a fold folds a \
+                 sequence or a declared sort with one base constructor and one payload constructor"
+            )),
+        },
+        found => Err(format!(
+            "fold reads {found}, and {found} is no declared container: a fold folds a sequence or a \
+             declared sort with one base constructor and one payload constructor"
+        )),
+    }
 }
 
 /// The element sort of a sequence term, or a refusal naming what the term is instead.
@@ -2164,6 +2233,15 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
             default_term(first, sorts, recorded)?.boxed(),
             default_term(second, sorts, recorded)?.boxed(),
         ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            default_term(sequence, sorts, recorded)?.boxed(),
+            default_term(identity, sorts, recorded)?.boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: default_term(&bind.body, sorts, recorded)?.boxed(),
+            }),
+        ),
         terms => terms.clone(),
     })
 }
@@ -2355,6 +2433,15 @@ fn canonical_witness(term: &Term) -> Term {
             canonical_witness_formula(condition).boxed(),
             canonical_witness(a).boxed(),
             canonical_witness(b).boxed(),
+        ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            canonical_witness(sequence).boxed(),
+            canonical_witness(identity).boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: canonical_witness(&bind.body).boxed(),
+            }),
         ),
     }
 }

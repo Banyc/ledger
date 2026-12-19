@@ -134,6 +134,7 @@ pub enum Term {
     The(Box<FBind>),
     /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
     Cond(Box<Formula>, Box<Term>, Box<Term>),
+    Fold(Box<Term>, Box<Term>, Box<FoldBind>),
 }
 
 /// A term body over the index `var`: the entry `of_fn` reads at that index. The only term binder, so
@@ -151,6 +152,35 @@ pub struct TBind {
 pub struct FBind {
     pub var: Name,
     pub body: Box<Formula>,
+}
+
+/// A fold's step body over its entry `entry` and its accumulator `acc`: the term a container's step
+/// constructor combines its payload and the tail's fold as.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FoldBind {
+    pub entry: Name,
+    pub acc: Name,
+    pub body: Box<Term>,
+}
+
+impl FoldBind {
+    /// The body with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
+    /// `to` itself, as a comprehension's binder does.
+    pub(crate) fn rename(&self, name: &str, to: &Name) -> FoldBind {
+        if self.entry == name || self.acc == name || self.entry == *to || self.acc == *to {
+            FoldBind {
+                entry: self.entry.clone(),
+                acc: self.acc.clone(),
+                body: self.body.clone(),
+            }
+        } else {
+            FoldBind {
+                entry: self.entry.clone(),
+                acc: self.acc.clone(),
+                body: self.body.rename(name, to).boxed(),
+            }
+        }
+    }
 }
 
 /// The name a description's uniqueness binder carries, under the name the description binds. `#` is
@@ -325,6 +355,11 @@ impl Term {
                 first.rename(name, to).boxed(),
                 second.rename(name, to).boxed(),
             ),
+            Term::Fold(sequence, identity, bind) => Term::Fold(
+                sequence.rename(name, to).boxed(),
+                identity.rename(name, to).boxed(),
+                Box::new(bind.rename(name, to)),
+            ),
         }
     }
 }
@@ -408,6 +443,14 @@ impl Term {
             Term::Cond(condition, first, second) => {
                 format!("cond({}, {}, {})", condition, first.text(), second.text())
             }
+            Term::Fold(sequence, identity, bind) => format!(
+                "fold({}, {}, {}, {}, {})",
+                sequence.text(),
+                identity.text(),
+                bind.entry,
+                bind.acc,
+                bind.body.text()
+            ),
         }
     }
 }
@@ -460,6 +503,7 @@ fn binary(term: &Term) -> String {
         | Term::Filter(..)
         | Term::The(..)
         | Term::Cond(..)
+        | Term::Fold(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..)
@@ -504,6 +548,7 @@ fn atom(term: &Term) -> String {
         | Term::Filter(..)
         | Term::The(..)
         | Term::Cond(..)
+        | Term::Fold(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

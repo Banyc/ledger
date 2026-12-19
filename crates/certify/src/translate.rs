@@ -19,6 +19,7 @@ pub(crate) fn builtin(name: &str) -> Option<&'static str> {
 /// The types and parameter sorts a lemma's translation needs.
 #[derive(Default)]
 pub struct Collected {
+    folds: usize,
     types: BTreeSet<u32>,
     /// The type parameters `Ledger.nth` reads, which need `Inhabited` for its default element.
     inhabited: BTreeSet<u32>,
@@ -128,6 +129,8 @@ pub struct Ctx<'a> {
     named: Option<&'a BTreeMap<Name, String>>,
     /// The index variables `of_fn` binds, innermost last, with the Lean name each is read by.
     indices: Vec<(Name, String)>,
+    locals: Vec<(Name, String)>,
+    in_function: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -144,7 +147,13 @@ impl<'a> Ctx<'a> {
             collected,
             named: None,
             indices: Vec::new(),
+            locals: Vec::new(),
+            in_function: false,
         }
+    }
+
+    pub fn function_body(&mut self) {
+        self.in_function = true;
     }
 
     /// Spell an imported name by the module namespace that declares it, because the emitted file
@@ -271,6 +280,15 @@ impl<'a> Ctx<'a> {
                 self.term(term, &own)?,
                 self.sort(&at)?
             ));
+        }
+        if let Term::Var(name) = term
+            && let Some(lean) = self
+                .locals
+                .iter()
+                .rev()
+                .find_map(|(held, lean)| (held == name).then_some(lean.as_str()))
+        {
+            return Ok(lean.to_owned());
         }
         Ok(match term {
             Term::Var(name) if self.indexes(name).is_some() => {
@@ -650,6 +668,89 @@ impl<'a> Ctx<'a> {
                 let second = self.term(second, &at)?;
                 format!("(if {condition} then {first} else {second})")
             }
+            Term::Fold(sequence, identity, bind) => {
+                let container = self.own(sequence)?;
+                let container = self.sorts.find(&container);
+                let identity = self.term(identity, &at)?;
+                let entry = format!("«fold.{}»", self.collected.folds);
+                self.collected.folds += 1;
+                let acc = format!("«fold.{}»", self.collected.folds);
+                self.collected.folds += 1;
+                match container {
+                    Sort::Seq(_) => {
+                        self.locals.push((bind.entry.clone(), entry.clone()));
+                        self.locals.push((bind.acc.clone(), acc.clone()));
+                        let body = self.term(&bind.body, &at);
+                        self.locals.pop();
+                        self.locals.pop();
+                        let body = body?;
+                        let sequence = self.term(sequence, &container)?;
+                        format!("(List.foldr (fun {entry} {acc} => {body}) {identity} {sequence})")
+                    }
+                    Sort::Opaque(ref name) => {
+                        let data = self.env.datatype(name).cloned().ok_or_else(|| {
+                            format!("fold reads {container}, which is no declaration")
+                        })?;
+                        let shape = data.fold_shape().ok_or_else(|| {
+                            format!(
+                                "fold reads {container}, and {container} is no declared container"
+                            )
+                        })?;
+                        let block = self.datatypes(&data.name);
+                        let head = data.emitted_name().to_owned();
+                        let constructor = &data.constructors[shape.step];
+                        if self.in_function {
+                            let container_type = self.sort(&container)?;
+                            let result = self.sort(&at)?;
+                            let tag = self.collected.folds;
+                            self.collected.folds += 1;
+                            let go = format!("«fold.{tag}.go»");
+                            let names: Vec<String> = (0..constructor.fields.len())
+                                .map(|position| format!("«fold.{tag}.f{position}»"))
+                                .collect();
+                            let payload = names[shape.payload].clone();
+                            let recursive = names[shape.recursive].clone();
+                            self.locals.push((bind.entry.clone(), payload));
+                            self.locals
+                                .push((bind.acc.clone(), format!("({go} {recursive})")));
+                            let step = self.term(&bind.body, &at);
+                            self.locals.pop();
+                            self.locals.pop();
+                            let step = step?;
+                            let base_constructor = &data.constructors[shape.base];
+                            let base_pattern = format!("{block}.{head}.{}", base_constructor.name);
+                            let step_pattern =
+                                format!("{block}.{head}.{} {}", constructor.name, names.join(" "));
+                            let sequence = self.term(sequence, &container)?;
+                            format!(
+                                "(let rec {go} (b : {container_type}) : {result} := \
+                                 match b with | {base_pattern} => {identity} | {step_pattern} => {step}; \
+                                 {go} {sequence})"
+                            )
+                        } else {
+                            let payload = format!("«fold.{}»", self.collected.folds);
+                            self.collected.folds += 1;
+                            let acc = format!("«fold.{}»", self.collected.folds);
+                            self.collected.folds += 1;
+                            self.locals.push((bind.entry.clone(), payload.clone()));
+                            self.locals.push((bind.acc.clone(), acc.clone()));
+                            let step = self.term(&bind.body, &at);
+                            self.locals.pop();
+                            self.locals.pop();
+                            let step = step?;
+                            let sequence = self.term(sequence, &container)?;
+                            format!(
+                                "({block}.{head}_fold {identity} (fun {payload} {acc} => {step}) {sequence})"
+                            )
+                        }
+                    }
+                    found => {
+                        return Err(format!(
+                            "fold reads {found}, and {found} is no declared container"
+                        ));
+                    }
+                }
+            }
         })
     }
 
@@ -722,12 +823,14 @@ impl<'a> Ctx<'a> {
             Term::Var(_) | Term::Apply(..) | Term::Add(..) | Term::Mul(..) | Term::Sub(..) => {
                 self.own(term)?
             }
-            Term::Product(..) | Term::Length(..) | Term::Nth(..) | Term::Gfold(..) => {
-                match self.recorded.term(term, self.sorts) {
-                    Some(own) => own,
-                    None => return Ok(None),
-                }
-            }
+            Term::Product(..)
+            | Term::Length(..)
+            | Term::Nth(..)
+            | Term::Gfold(..)
+            | Term::Fold(..) => match self.recorded.term(term, self.sorts) {
+                Some(own) => own,
+                None => return Ok(None),
+            },
             _ => return Ok(None),
         };
         Ok((own != *at && own.at_most(at)).then_some(own))

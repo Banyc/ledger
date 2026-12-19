@@ -537,6 +537,61 @@ fn a_nested_declaration_through_a_declared_container_emits_the_auxiliary_motive(
     assert!(!module.contains("\naxiom "), "{module}");
 }
 
+/// A fold term emits a sequence's `List.foldr` and a declared container's recursive helper (or a
+/// local recursive let in a definition arm), and its equation theorem is the reduced fold.
+#[test]
+fn a_fold_term_emits_a_fold_over_the_container() {
+    let scratch = Scratch::new("nested-size-emit");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/nested_size.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the fold fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("nested_size.lean")).expect("the module is written");
+    for line in [
+        "def Bag_fold {A : Type} {R : Type} (e : R) (f : A → R → R)",
+        "def Size {α",
+        "List.foldr (fun «fold.0» «fold.1» => (Size «fold.0» + «fold.1»)) (0 : ℤ) s",
+        "let rec «fold.",
+        "theorem Size_rose",
+        "theorem NestSize_nest",
+        "Datatype.Bag_fold",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The fold fixture with Lean behind it: the sequence's `List.foldr`, the declared container's
+/// recursive helper and a local recursive fold in a definition arm all build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_fold_term_builds_in_lean() {
+    let scratch = Scratch::new("nested-size-lean");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/nested_size.ledger");
+    let report = run(&Request {
+        roots: &[main],
+        out: Some(&scratch.join("lean")),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let _ = report;
+    let module = std::fs::read_to_string(scratch.join("lean").join("nested_size.lean"))
+        .expect("the module is written");
+    for line in [
+        "def Bag_fold",
+        "def Size",
+        "def NestSize",
+        "theorem Size_rose",
+        "theorem NestSize_nest",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The same with Lean behind it: the nested container inductive, its auxiliary motive and the two
 /// laws build under the pin.
 #[test]

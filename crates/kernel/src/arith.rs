@@ -52,7 +52,8 @@ impl Scalar for i64 {
             | Term::OfFn(..)
             | Term::Filter(..)
             | Term::The(..)
-            | Term::Cond(..) => None,
+            | Term::Cond(..)
+            | Term::Fold(..) => None,
         }
     }
 

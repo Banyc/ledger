@@ -557,6 +557,25 @@ fn a_declaration_under_a_declared_container_checks_with_its_laws() {
     }
 }
 
+/// A fold term over a sequence field and over a declared container: the `rose` and `nest` arms
+/// fold their container fields, and the recursive calls on the fold entries are structural.
+#[test]
+fn a_fold_term_over_a_container_checks_in_a_definition_arm() {
+    let file = tree("data/nested_size.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Size",
+        "ok   fun    NestSize",
+        "ok   lemma Size_rose",
+        "ok   lemma Size_leaf",
+        "ok   lemma NestSize_nest",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// The nested step's hypothesis is the container's, so a given that omits it is not the given the
 /// principle reads: the refusal prints both the expected statement and the one the step wrote.
 #[test]
