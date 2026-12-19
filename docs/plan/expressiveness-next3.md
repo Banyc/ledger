@@ -1,8 +1,8 @@
 # The rest of first-order expressiveness, after 48 rules
 
 > Historical tally: the counts in this file are those at the end of next3 (1354 declarations, 1146
-> proved, 38 rules), superseded by `docs/plan/expressiveness-next4.md` §Final tally (1350
-> declarations, 1138 proved, 38 rules).
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §M1 measured (1348
+> declarations, 1136 proved, 38 rules).
 
 Every count in §1–§5 and in each `## Jn measured` section is the measurement at that stage. The
 counts of the tree are in `## Final tally` at the end, and that section is the one to read.

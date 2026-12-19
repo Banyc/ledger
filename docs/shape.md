@@ -125,13 +125,17 @@ parameter, and `?` for one the lemma never applied, so a body edit that retarget
 visible in the audit and a test can pin it. The print reads the table and mints nothing, so an audit
 changes no later line's index.
 
-One limitation stays after instantiations: the five set formers carry no universe parameter
-(`Power_set(A)`, `Union(A, B)`, `S_union(S)`, `Pair_set(A, B)` and `Empty_set` each draw the
-comprehension base from the keyword form they define), and the keyword `length(x)` and the
-definition `Length(x)` remain two normal forms — `Term::Length` and `Call("Length", …)` — so `length_nonneg_set` (the keyword spelling
-at `Seq (Set A)`, one statement over `carrier A`), `Length_nonneg_int` (the keyword spelling at `Seq
-Int`) and `Length_nonneg` (the definition spelling in `std/data/seq.ledger`) stay; one spelling for
-one statement is a notation change, not an instantiation one.
+The five set formers carry no universe parameter (`Power_set(A)`, `Union(A, B)`, `S_union(S)`,
+`Pair_set(A, B)` and `Empty_set` each draw the comprehension base from the keyword form they
+define). A keyword term and its definition are one term whenever the definition is in scope: in
+`crates/kernel/src/notations.rs`, `length(x)` elaborates to `Call("Length", …)` exactly as `nth`,
+`append`, `repeat` and the five set formers do, and `shorthand_term` rewrites the same keyword form
+during normalization. The keyword form survives only in a file that does not import the definition.
+So `Length_nonneg` in `std/data/seq.ledger` — one statement over `carrier A` — is the one
+non-negativity law at every element sort, `length(x)` and `Length(x)` are citable into each other,
+and the per-spelling copies `length_nonneg_set` and `Length_nonneg_int` are gone. The remaining
+keyword formers with no defining term function (`cond`, `gfold`, `of_fn`, `filter`, `powers`,
+`product`, `the`) stay as they are.
 
 One fact, one sort per proof. A lemma has one declaration, at the sort its elaboration resolved: `+`
 and `*` pin a number to `Int` and `<` to an ordered sort, so `Product_pos(a, b)` and
@@ -810,8 +814,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1350 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1138 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1348 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 259,
@@ -1265,20 +1269,20 @@ enumerations, and that one is a ledger proof: `append_length` counts the concate
 element sort and `Append_index` splits an index of it. `Card_append_at` is that count at every
 element sort: its `D`, `C` and two sequences take the sort their first use pins, and it carries the
 two counts' non-negativity, because a length is non-negative only at a sort a formula names
-(§ below); `Card_append` is its `Set Int` reading, where `length_nonneg_set` is the premise.
+(§ below); `Card_append` is its `Set Int` reading, where `Length_nonneg` is the premise.
 `Card_eq` reads the two counts of `Card` without naming an enumeration;
 `Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
 lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
 conjunct makes each enumeration distinct. The laws that induction reads are
-`std/seq/mod.ledger`'s: `length_nonneg_set` is `length(xs) >= 0` at `Seq (Set A)`, one statement
-every set element sort reads, and `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and
+`std/data/seq.ledger`'s: `Length_nonneg` is `length(l) >= 0` over `carrier A`, one statement every
+element sort reads, and `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and
 `Distinct_cons_tail` are the `cons` and `Distinct` laws a count reads below it, also at `Set A`. A
 length is non-negative only at a sort a formula names,
 because `data_induction` concludes `all xs in Seq T` over the sort's own set constant, so a count's
 non-negativity is a premise of every law stated at an unpinned sort: `Append_covers_at` and
-`Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `length_nonneg_set`.
+`Card_append_at` carry it, and `Append_covers` and `Card_append` read it off `Length_nonneg`.
 `Card_partition` is a ledger proof of the same statement, and it needs no former out of a bounded
 `forall ... some`: `Blocks_count` induces on the family's enumeration with the count at `m *` its
 length, eliminates one block's `Card` witness at the index that block occupies, and prepends it to
@@ -1287,7 +1291,7 @@ at a time, and the family's finiteness is the enumeration's own induction. The i
 block sequence's length non-negativity besides the count, for the reason the `Set Int` laws carry
 it: index `0` of a `cons` is in `Range(length(cons(a, ws)))` only where that length is not
 negative, and `data_induction` concludes over one element sort — so a lemma whose own sort is
-unpinned cannot name the element sort `length_nonneg_set` is stated at. That premise is now
+unpinned cannot name the element sort `Length_nonneg` is stated at. That premise is now
 dischargeable where the sort is written, since one statement reads at every set element sort; it is
 carried as a premise here because dropping it changes these laws' signatures and their callers
 (`docs/analysis/lean-minimality.md` §2.2).

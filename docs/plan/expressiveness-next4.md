@@ -403,7 +403,9 @@ Measured on the tree at the tip (the K4 commit `18557943` plus this record): `le
 std/main.ledger` checks **1350** declarations with **0** refused, `ledger report std/main.ledger`
 ends `tree: 1138 proved, 0 attributed`, and `ledger check --audit std/main.ledger` has **0**
 unbacked. Every count in `README.md`, `docs/` and `crates/cli/tests/tree.rs` is this tally or a
-historical tally stated as such and superseded here.
+historical tally stated as such and superseded here; the next plan's `## M1 measured` moves this
+tally to 1348 declarations and 1136 proved by deleting `length_nonneg_set` and
+`Length_nonneg_int`.
 
 ### The five items
 

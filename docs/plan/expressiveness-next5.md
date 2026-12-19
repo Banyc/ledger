@@ -85,3 +85,36 @@ If an item is blocked: do not stop and do not pause — take the smaller form th
 fold term over the narrower case, the mutual block for data only), keep the refusal, and write the
 statement it was meant to state, the obstruction, and the measurement into this file as the item's
 record.
+
+## M1 measured
+
+**Landed.** Every keyword term whose definition is a term function now elaborates to that
+definition's application whenever the definition is in scope: `crates/kernel/src/notations.rs` maps
+`Term::Length` to `Call("Length", [x])` in both `term` and `shorthand_term` (as it already did for
+`Nth`, `Append`, `Repeat` and the five set formers), `Env::notated` includes `Length`, and the Lean
+translator writes the definition's spelling for a residual keyword `length` when `Length` is in
+scope. `std/` files that write `length` now import `crate::data::seq::Length`, so keyword and
+definition spellings normalize to one term in statements, definition arms, citation arguments and
+comprehensions. The other keyword variants have no defining term function (`cond`, `gfold`,
+`of_fn`, `filter`, `powers`, `product`, `the`), so their keyword forms stay; `Inter` is defined but
+no file writes `&` with it in scope.
+
+**Deletions.** Two declarations, both proved lemmas, both from `std/seq/mod.ledger` (the plan
+named `std/data/seq.ledger`): `Length_nonneg_int` (Seq `Int`) and `length_nonneg_set` (Seq
+`(Set A)`). Their 18 citations now name `Length_nonneg` in `std/data/seq.ledger`, which is already
+stated in the definition spelling `0 < Length(l) || 0 = Length(l)` over `carrier A` and serves
+every element sort. `Length_in_Nonneg` keeps its membership statement and cites `Length_nonneg`.
+
+**Statement changes.** No surviving `std/` lemma changed its written statement or strength. The
+only statement removals are `Length_nonneg_int` and `length_nonneg_set` (whose law is `Length_nonneg`'s
+statement at the same sorts); all other edits are import lines and re-pointed citations.
+
+**Counts.** `ledger check std/main.ledger`: **1348** declarations, 0 refused (was 1350). `ledger
+report std/main.ledger`: **1136** proved, 0 attributed (was 1138). `ledger rules`: **38**.
+`ledger primitives`: **5**. `ledger check --audit std/main.ledger`: 0 unbacked. No `axiom`, no
+`source: lean:` or `from: lean:`. Fixture `tests/generic/one_spelling.ledger` (4 declarations,
+0 refused) mixes `length(append(xs, ys))` citing `Length_append`, `Length(Append(xs, ys))` citing
+`append_length`, and keyword `nth` citing an `Nth` definition law; pinned by
+`crates/cli/tests/instantiation.rs`. Emitted Lean keeps the same 60 modules and emits one
+`Length_nonneg` theorem (no per-spelling copy); `certify std/main.ledger` and the certify Lean gate
+are green.
