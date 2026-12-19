@@ -1,0 +1,87 @@
+# What is left of first-order expressiveness, after the carrier and the container
+
+The rule list is **38** and the rule pool is empty (36 core rules, `comprehend_in`/`comprehend_out`
+the base). The last plan closed the carrier-rigidity and nested-`data` limits; what it recorded as
+blocked is now the shortest list of real first-order gaps. Each item below has a measured site in the
+tree.
+
+## 1. One normal form per keyword/definition pair
+
+`length(x)` and `Length(x)` are two normal forms — the keyword is `Term::Length`, the definition is
+`Call("Length", …)` — so a law stated in one spelling cannot be cited into the other. The measured
+consequence: `Length_nonneg` serves both sorts, yet `length_nonneg_set` (keyword spelling) and
+`Length_nonneg_int` (definition spelling) stay as per-spelling copies. `std/data/seq.ledger` writes
+`length(` 33 times, `std/set/{cardinality,image}.ledger` and `std/algebra/power.ledger` mix both.
+The fix is the one every other keyword already takes: the keyword elaborates to the definition in
+*every* position — including the terms a lemma states and the arms of a definition — so both
+spellings normalize to the same term, and one statement speaks for both. Expected: the remaining
+per-spelling copies (`length_nonneg_set`, `Length_nonneg_int`) deleted, and no citation that mixes the
+two spellings refused.
+
+## 2. A term that folds a container field (a `match`/fold term)
+
+K3 and K4 both stopped here: `Size(rose(a, s)) = 1 + Σ_{x ∈ s} Size(x)` is **not writable** because
+an arm's body is a term and holds no fold and no `match`. The measure form needs no fold — the
+definition does. Two first-order ways to write it, in order of size:
+
+- a **fold term over a declared container** — `fold(s, e, step)` where `s : C(A)` for a declared
+  container `C` and `step` is a term former the kernel builds (the existing `Sum` in `std/data/seq`
+  is this form for `Seq` and `Z`, by a definition with equations; the general form is the term former
+  that a declared container's own recursion gives);
+- a **`match` term** on a declared sort, which is the term-level counterpart of a definition's
+  equations: `match t with c₁(x) => … | c₂(y, z) => …`.
+
+Either makes a fold-in-a-definition and a nested `Size` stateable; both keep the kernel's existing
+`Decl::Function` equation machinery. Take the smaller form that writes
+`Size(rose(a, s)) = 1 + Σ_{x ∈ s} Size(x)` and lands green; record which one is in the tree.
+
+## 3. Mutual recursion
+
+Refused today in both directions: between two `data` sorts (`tests/refusals/data_mutual_recursion.ledger`) and
+between two definitions. Both are standard first-order, and the mutual-`data` case already has the
+refusal pinned. Add mutual `data` recursion (`data Even(A) = … | data Odd(A) = …` one declaration
+block or a declaration that names the other), with the joint induction principle (both motives in
+one `rec`), and mutual definitions by equations (the equations checked together, the emission Lean's
+own `mutual … termination_by`). Unchanged: a non-structural cycle in a definition without a measure
+stays refused.
+
+## 4. The measure over a declared sort beyond sums
+
+K4's measure accepted only arms that are nonnegative sums of the recursive sort's own calls and only
+a single `Z` position. Two measured residues:
+
+- a **`Max`-valued arm** (`Depth(leaf) = 0`, `Depth(node(l, x, r)) = 1 + Max(Depth(l), Depth(r))`) —
+  the refusal says `ring`/`arith` do not read `Max`'s equation; the missing step is the
+  nonnegativity and decrease of a definition's call through another definition's equations (here
+  `Max`);
+- a **tuple measure with a declared-sort position** (`decreasing (Size(t), n)`) — the emission writes
+  the tuple as a `Nat` product and needs the nonnegativity theorem inside the pair's relation.
+
+Generalize the decrease checker from "sums of its own calls" to "a `Z` expression over the
+definition's equations whose nonnegativity and decrease follow by unfolding the definitions named in
+it"; the emission stays `termination_by` of the `Nat` image. Both fixtures above check afterwards; the
+two refusals that must stay are a non-measure (not a definition) and a call that does not decrease.
+
+## 5. The record and the boundary
+
+Each item reports landed / reduced / kept-refused with its measured effect (declarations deleted,
+fixtures added, statements changed — a statement change only where the spelling unification of item 1
+makes the keyword form the definition's own). The first-order boundary is unchanged and stays
+refused: a term-family parameter (`f/1`), lambdas, `funext`, a function sort, quantification over a
+function or a relation. `ledger rules` stays **38**; `primitives` 5; no axiom; `source: lean:`/
+`from: lean:` none; audit 0 unbacked.
+
+## Order and acceptance
+
+**M1** one normal form per keyword/definition pair → **M2** the fold/`match` term → **M3** mutual
+recursion (data and definitions) → **M4** the measure beyond sums → **M5** the record.
+
+Every item: a fixture that states the form, a pinned refusal for what stays refused, the emitted Lean
+builds under the pin (the release gate runs), no statement weakened, no per-name or per-file branch,
+and the item's effect measured — declarations removed or added, and each remaining refusal with its
+exact statement and obstruction recorded in this file if it cannot land.
+
+If an item is blocked: do not stop and do not pause — take the smaller form that lands green (the
+fold term over the narrower case, the mutual block for data only), keep the refusal, and write the
+statement it was meant to state, the obstruction, and the measurement into this file as the item's
+record.
