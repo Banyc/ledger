@@ -8,6 +8,7 @@ use crate::data::described::Filtered_nil;
 use crate::data::filter::Filter_distinct;
 use crate::data::filter::Filter_in;
 use crate::data::filter::Filter_out;
+use crate::data::seq::Length;
 use crate::data::seq::Nth;
 use crate::int::modular::Range;
 use crate::seq::Distinct;

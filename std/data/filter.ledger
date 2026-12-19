@@ -1,4 +1,6 @@
 use crate::data::seq::Nth;
+use crate::data::seq::Length;
+use crate::data::seq::Length_nonneg;
 use crate::set::terms::Power_set;
 # The filter's three laws over the described term: an entry `S` accepts is an entry of
 # `Filtered(xs, S)`, an entry of `Filtered(xs, S)` is an accepted entry of `xs`, and a sequence that
@@ -27,7 +29,6 @@ use crate::seq::Distinct;
 use crate::seq::Distinct_cons;
 use crate::seq::Distinct_cons_head;
 use crate::seq::Distinct_cons_tail;
-use crate::seq::length_nonneg_set;
 
 # The symmetry of an equality, which no rule states: the subject is `a = a` and the statement is the
 # flipped equality, so `eq_subst` reads the equality backwards.
@@ -144,7 +145,7 @@ lemma Filter_in_keep(f0 : Set A, f1 : Seq (Set A), S : Set (Set A), t : Set A, m
       11. 0 = m by suppose(8)
       12. nth(cons(f0, f1), m) = f0 by nth_cons_zero(t = f0, xs = f1, k = m, 11)
       13. f0 = t by eq_subst(12, 4)
-      14. 0 < length(Filtered(f1, S)) || 0 = length(Filtered(f1, S)) by length_nonneg_set(xs = Filtered(f1, S))
+      14. 0 < length(Filtered(f1, S)) || 0 = length(Filtered(f1, S)) by Length_nonneg(l = Filtered(f1, S))
       15. 0 in Range(1 + length(Filtered(f1, S))) by Zero_range(n = length(Filtered(f1, S)), 14)
       16. 0 in Range(length(Filtered(cons(f0, f1), S))) by eq_subst(9, 15)
       17. nth(Filtered(cons(f0, f1), S), 0) = f0 by Filtered_nth_zero(x = f0, xs = f1, S = S, 1)
@@ -332,7 +333,7 @@ lemma Filter_out_keep(f0 : Set A, f1 : Seq (Set A), S : Set (Set A), t : Set A, 
       15. f0 = t by eq_subst(14, 4)
       16. nth(cons(f0, f1), 0) = f0 by nth_cons_zero(t = f0, xs = f1, k = 0, 11)
       17. nth(cons(f0, f1), 0) = t by eq_subst(15, 16)
-      18. 0 < length(f1) || 0 = length(f1) by length_nonneg_set(xs = f1)
+      18. 0 < length(f1) || 0 = length(f1) by Length_nonneg(l = f1)
       19. 0 in Range(1 + length(f1)) by Zero_range(n = length(f1), 18)
       20. 0 in Range(length(cons(f0, f1))) by eq_subst(5, 19)
       21. t in S by eq_subst(15, 1)

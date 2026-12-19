@@ -1,4 +1,5 @@
 use crate::data::seq::Nth;
+use crate::data::seq::Length;
 use crate::set::terms::Power_set;
 use crate::set::terms::S_union;
 use crate::set::terms::s_union_in;

@@ -68,7 +68,7 @@ fn the_library_tree_checks() {
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
         "std/real/ring.ledger: 23 checked",
-        "std/seq/mod.ledger: 44 checked",
+        "std/seq/mod.ledger: 42 checked",
         "std/seq/perm.ledger: 6 checked",
         "std/set/cardinality.ledger: 110 checked",
         "std/set/subsets.ledger: 44 checked",
@@ -303,17 +303,17 @@ fn declaration(text: &str, name: &str) -> String {
 }
 
 /// The rule is generic in the element sort, so an induction over `Seq (Set Int)` is a ledger proof:
-/// `length_nonneg_set`, `Card_append_at`, `Distinct_bound`, `Card_subsets`, `Card_partition`,
+/// `Length_nonneg`, `Card_append_at`, `Distinct_bound`, `Card_subsets`, `Card_partition`,
 /// `Card_of_unique` and `Pigeonhole` carry a `proof:` and no attribution, so `std/` cites no theorem.
 #[test]
 fn the_rule_proves_the_length_of_a_sequence_of_sets() {
-    let sequence = std::fs::read_to_string(library("seq/mod.ledger")).expect("a library file");
-    let proved = declaration(&sequence, "length_nonneg_set");
+    let sequence = std::fs::read_to_string(library("data/seq.ledger")).expect("a library file");
+    let proved = declaration(&sequence, "Length_nonneg");
     assert!(proved.contains("  proof:"), "{proved}");
     assert!(proved.contains("by data_induction("), "{proved}");
     assert!(
-        proved.contains("Seq (Set A)"),
-        "the law is one statement at every set element: {proved}"
+        proved.contains("Seq(A)") && proved.contains("0 < Length(l) || 0 = Length(l)"),
+        "the law is one statement at every element sort: {proved}"
     );
     assert!(!proved.contains("source:"), "{proved}");
     let text = std::fs::read_to_string(library("set/cardinality.ledger")).expect("a library file");

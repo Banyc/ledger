@@ -1399,7 +1399,7 @@ fn a_carrier_set_in_a_statement_is_the_kernels_alone() {
 }
 
 /// The uses and the three-premise `Image_nth_at` citation a caller of the pair law writes.
-const IMAGE_CITATION: &str = "\nuse crate::data::seq::Nth;\nuse crate::int::modular::Range;\n\
+const IMAGE_CITATION: &str = "\nuse crate::data::seq::Length;\nuse crate::data::seq::Nth;\nuse crate::int::modular::Range;\n\
      use crate::set::image::Image;\nuse crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n";
 
 /// The image pair law cites the totality it needs: without it Lean refuses the emitted `exact`

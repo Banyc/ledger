@@ -1,4 +1,6 @@
 use crate::data::seq::Repeat;
+use crate::data::seq::Length;
+use crate::data::seq::Length_nonneg;
 use crate::set::terms::Power_set;
 use crate::set::terms::power_set_in;
 use crate::set::terms::power_set_out;
@@ -50,7 +52,6 @@ use crate::int::modular::Range_nonneg;
 use crate::set::cardinality::Card;
 use crate::set::cardinality::Card_of;
 use crate::set::cardinality::Card_length;
-use crate::seq::length_nonneg_set;
 use crate::seq::append_length;
 use crate::seq::nth_append_left;
 use crate::seq::nth_append_right;
@@ -1235,7 +1236,7 @@ lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
       8. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(6)
       9. xs in Seq (Set Int) by and_elim_l(8)
       10. Card_of(A, xs, n) by and_elim_r(8)
-      11. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
+      11. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
       12. length(xs) = n by Card_length(A = A, xs = xs, n = n, 10)
       13. 0 < n || 0 = n by or_elim(11)
         14. 0 < length(xs) by suppose(11)
@@ -2410,7 +2411,7 @@ lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int
             31. m in Nonneg by comprehend_in(6, 30)
             32. m in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = m, 31)
             33. length(xs) = n by Card_length(A = A, xs = xs, n = n, 15)
-            34. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
+            34. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
             35. 0 < n || 0 = n by or_elim(34)
               36. 0 < length(xs) by suppose(34)
               37. 0 < n by eq_subst(33, 36)

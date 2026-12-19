@@ -1,4 +1,5 @@
 use crate::data::seq::Nth;
+use crate::data::seq::Length;
 # `Perm` is equal multiplicity: the two sequences read every value with one count. `Count` supplies
 # the count, so `Perm` is a definition and the laws below are proofs. No `length` conjunct: no rule
 # carries `xs = ys` into `length`, and the counts fix the length anyway.

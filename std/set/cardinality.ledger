@@ -1,4 +1,6 @@
 use crate::data::seq::Append;
+use crate::data::seq::Length;
+use crate::data::seq::Length_nonneg;
 use crate::logic::conditional::cond_neg;
 use crate::logic::conditional::cond_pos;
 use crate::set::terms::Power_set;
@@ -54,7 +56,6 @@ use crate::seq::Distinct_cons_head;
 use crate::seq::Distinct_cons_tail;
 use crate::seq::Length_cons;
 use crate::seq::Length_in_Nonneg;
-use crate::seq::Length_nonneg_int;
 use crate::seq::Range_cons_zero;
 use crate::seq::Range_cons_succ;
 use crate::seq::Range_nonneg_bound;
@@ -80,7 +81,6 @@ use crate::set::subsets::Sub_enum_length;
 use crate::seq::nth_cons_ne;
 use crate::seq::nil_range_empty;
 use crate::seq::range_all;
-use crate::seq::length_nonneg_set;
 use crate::int::induction::Induction;
 use crate::int::order::Nonneg_self;
 
@@ -1140,7 +1140,7 @@ lemma Append_in(D : Set (Set Int), C : Set (Set Int), xs : Seq (Set Int), ys : S
 # non-negative only at a sort a formula names: `data_induction` concludes `all xs in Seq T` over the
 # sort's own constant, so `T` is written, never an unresolved parameter's. The two counts carry that
 # premise here, which is what leaves `D` and `C` unpinned; `Append_covers` reads the law where
-# `length_nonneg_set` supplies it.
+# `Length_nonneg` supplies it.
 lemma Append_covers_at(D : Set (Set Int), C : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, x : Set Int):
   given 1: Card_of(D, xs, m)
   given 2: Card_of(C, ys, n)
@@ -1191,7 +1191,7 @@ lemma Append_covers_at(D : Set (Set Int), C : Set (Set Int), xs : Seq (Set Int),
         end
       end
 
-# The same law at the `Set Int` element sort, where `length_nonneg_set` gives the two premises the
+# The same law at the `Set Int` element sort, where `Length_nonneg` gives the two premises the
 # generic reading carries: the statement a caller at that sort reads, and the one the sort's own
 # length law pins.
 lemma Append_covers(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : Seq (Set Int), m : Int, n : Int, x : Set Int):
@@ -1202,9 +1202,9 @@ lemma Append_covers(D : Set Set Int, C : Set Set Int, xs : Seq (Set Int), ys : S
   proof:
     4. length(xs) = m by Card_length(A = D, xs = xs, n = m, 1)
     5. length(ys) = n by Card_length(A = C, xs = ys, n = n, 2)
-    6. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
+    6. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
     7. 0 < m || 0 = m by eq_subst(4, 6)
-    8. 0 < length(ys) || 0 = length(ys) by length_nonneg_set(xs = ys)
+    8. 0 < length(ys) || 0 = length(ys) by Length_nonneg(l = ys)
     9. 0 < n || 0 = n by eq_subst(5, 8)
     10. some s in Range(m + n): nth(append(xs, ys), s) = x by Append_covers_at(D = D, C = C, xs = xs, ys = ys, m = m, n = n, x = x, 1, 2, 3, 7, 9)
 
@@ -1371,7 +1371,7 @@ lemma Card_append_at(D : Set (Set Int), C : Set (Set Int), xs : Seq (Set Int), y
     27. Card_of(D | C, append(xs, ys), m + k) by hypothesis(26)
 
 # The `Set Int` element sort, written out: the statement is the one a caller there reads, and
-# `length_nonneg_set` is the sort's own reading of the two premises the generic form carries.
+# `Length_nonneg` is the sort's own reading of the two premises the generic form carries.
 lemma Append_index_at_int(xs : Seq Int, ys : Seq Int, m : Int, n : Int, s : Int):
   given 1: length(xs) = m
   given 2: length(ys) = n
@@ -1460,7 +1460,7 @@ lemma Append_in_int(D : Set Int, C : Set Int, xs : Seq Int, ys : Seq Int, m : In
 # non-negative only at a sort a formula names: `data_induction` concludes `all xs in Seq T` over the
 # sort's own constant, so `T` is written, never an unresolved parameter's. The two counts carry that
 # premise here, which is what leaves `D` and `C` unpinned; `Append_covers` reads the law where
-# `length_nonneg_set` supplies it.
+# `Length_nonneg` supplies it.
 lemma Append_covers_at_int(D : Set Int, C : Set Int, xs : Seq Int, ys : Seq Int, m : Int, n : Int, x : Int):
   given 1: Card_of(D, xs, m)
   given 2: Card_of(C, ys, n)
@@ -1511,7 +1511,7 @@ lemma Append_covers_at_int(D : Set Int, C : Set Int, xs : Seq Int, ys : Seq Int,
         end
       end
 
-# The same law at the `Set Int` element sort, where `length_nonneg_set` gives the two premises the
+# The same law at the `Set Int` element sort, where `Length_nonneg` gives the two premises the
 # generic reading carries: the statement a caller at that sort reads, and the one the sort's own
 lemma Append_shift_eq_int(C : Set Int, xs : Seq Int, ys : Seq Int, n : Int, p : Int, r : Int):
   given 1: Card_of(C, ys, n)
@@ -1674,7 +1674,7 @@ lemma Card_append_at_int(D : Set Int, C : Set Int, xs : Seq Int, ys : Seq Int, m
     27. Card_of(D | C, append(xs, ys), m + k) by hypothesis(26)
 
 # The `Set Int` element sort, written out: the statement is the one a caller there reads, and
-# `length_nonneg_set` is the sort's own reading of the two premises the generic form carries.
+# `Length_nonneg` is the sort's own reading of the two premises the generic form carries.
 
 lemma Card_append:
   prove: all D in power_set(power_set(Z)): all C in power_set(power_set(Z)):
@@ -1716,10 +1716,10 @@ lemma Card_append:
                     16. Card_of(C, ys, k) by suppose
                     17. (all x in D: !(x in C)) => Card_of(D | C, append(xs, ys), m + k) by imply_intro
                       18. all x in D: !(x in C) by suppose
-                      19. 0 < length(xs) || 0 = length(xs) by length_nonneg_set(xs = xs)
+                      19. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
                       20. length(xs) = m by Card_length(A = D, xs = xs, n = m, 14)
                       21. 0 < m || 0 = m by eq_subst(20, 19)
-                      22. 0 < length(ys) || 0 = length(ys) by length_nonneg_set(xs = ys)
+                      22. 0 < length(ys) || 0 = length(ys) by Length_nonneg(l = ys)
                       23. length(ys) = k by Card_length(A = C, xs = ys, n = k, 16)
                       24. 0 < k || 0 = k by eq_subst(23, 22)
                       25. Card_of(D | C, append(xs, ys), m + k) by Card_append_at(D = D, C = C, xs = xs, ys = ys, m = m, k = k, 14, 16, 18, 21, 24)
@@ -2972,8 +2972,8 @@ lemma Card_of_unique_at(D : Set Int, xs : Seq Int, ys : Seq Int, n : Int, w : In
   given 2: Card_of(D, ys, w)
   prove: n = w
   proof:
-    3. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
-    4. 0 < length(ys) || 0 = length(ys) by Length_nonneg_int(ws = ys)
+    3. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
+    4. 0 < length(ys) || 0 = length(ys) by Length_nonneg(l = ys)
     5. Card_of(Singleton_members(D), Singleton_seq(xs), n) by Card_of_singleton(A = D, xs = xs, n = n, 1, 3)
     6. Card_of(Singleton_members(D), Singleton_seq(ys), w) by Card_of_singleton(A = D, xs = ys, n = w, 2, 4)
     7. all D in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: all w in Z: Card_of(D, xs, n) => Card_of(D, ys, w) => n = w by Card_of_unique()
@@ -3350,10 +3350,10 @@ lemma Rank_append(P : Set Int, Q : Set Int, m : Int, n : Int):
         10. Card_of(P, ps, m) by and_elim_r(7)
         11. Card_of(Q, qs, n) by and_elim_r(9)
         12. length(ps) = m by Card_length(A = P, xs = ps, n = m, 10)
-        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg_int(ws = ps)
+        13. 0 < length(ps) || 0 = length(ps) by Length_nonneg(l = ps)
         14. 0 < m || 0 = m by eq_subst(12, 13)
         15. length(qs) = n by Card_length(A = Q, xs = qs, n = n, 11)
-        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg_int(ws = qs)
+        16. 0 < length(qs) || 0 = length(qs) by Length_nonneg(l = qs)
         17. 0 < n || 0 = n by eq_subst(15, 16)
         18. Card_of(P | Q, append(ps, qs), m + n) by Card_append_at_int(D = P, C = Q, xs = ps, ys = qs, m = m, k = n, 10, 11, 3, 14, 17)
         19. append(ps, qs) in Seq Int by z_in
@@ -3373,7 +3373,7 @@ lemma Card_nonneg(D : Set Int, m : Int):
       4. xs in Seq Int && Card_of(D, xs, m) by witness(2)
       5. Card_of(D, xs, m) by and_elim_r(4)
       6. length(xs) = m by Card_length(A = D, xs = xs, n = m, 5)
-      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+      7. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
       8. 0 < m || 0 = m by eq_subst(6, 7)
       end
 
@@ -3412,7 +3412,7 @@ lemma Distinct_singletons(ws : Seq Int):
   proof:
     let sng = Singleton_seq(ws)
     2. all k in Range(length(ws)): all j in Range(length(ws)): nth(ws, k) = nth(ws, j) => k = j by hypothesis(1)
-    3. 0 < length(ws) || 0 = length(ws) by Length_nonneg_int(ws = ws)
+    3. 0 < length(ws) || 0 = length(ws) by Length_nonneg(l = ws)
     4. length(sng) = length(ws) by Singleton_seq_length(xs = ws)
     5. all k in Range(length(sng)): all j in Range(length(sng)): nth(sng, k) = nth(sng, j) => k = j by all_intro
       6. k in Range(length(sng)) by intro
@@ -3541,7 +3541,7 @@ lemma Card_proper_subset(D : Set Int, C : Set Int, n : Int, m : Int, c : Int):
         62. length(Singleton_seq(cons(c, ys))) = length(cons(c, ys)) by Singleton_seq_length(xs = cons(c, ys))
         63. all k in Range(length(cons(c, ys))): nth(Singleton_seq(cons(c, ys)), k) in Singleton_members(D) by Singleton_entries(ws = cons(c, ys), D = D, 28)
         64. all k in Range(length(Singleton_seq(cons(c, ys)))): nth(Singleton_seq(cons(c, ys)), k) in Singleton_members(D) by eq_subst(62, 63)
-        65. 0 < length(xs) || 0 = length(xs) by Length_nonneg_int(ws = xs)
+        65. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
         66. Card_of(Singleton_members(D), Singleton_seq(xs), n) by Card_of_singleton(A = D, xs = xs, n = n, 10, 65)
         67. length(Singleton_seq(cons(c, ys))) < n + 1 by Distinct_bound(D = Singleton_members(D), ws = Singleton_seq(cons(c, ys)), ys = Singleton_seq(xs), n = n, 61, 64, 66)
         68. length(Singleton_seq(cons(c, ys))) = 1 + m by eq_subst(26, 62)

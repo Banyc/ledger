@@ -1,5 +1,7 @@
 use crate::data::seq::Repeat;
 use crate::data::seq::Append;
+use crate::data::seq::Length;
+use crate::data::seq::Length_nonneg;
 use crate::data::seq::Nth;
 use crate::logic::conditional::cond_neg;
 use crate::logic::conditional::cond_pos;
@@ -199,52 +201,11 @@ def Distinct(xs) =
 lemma Length_in_Nonneg(ws : Seq (Set A)):
   prove: length(ws) in Nonneg
   proof:
-    1. 0 < length(ws) || 0 = length(ws) by length_nonneg_set(xs = ws)
+    1. 0 < length(ws) || 0 = length(ws) by Length_nonneg(l = ws)
     2. length(ws) in Z by z_in
     3. length(ws) in Nonneg by comprehend_in(2, 1)
 
 
-# The same law at the `Int` element sort: `data_induction` concludes over the sort's own constant, so
-# `length_nonneg_set` is the set element's reading of the law and this is `Int`'s. An address block's
-# count reads it, so the two readings are one law and not two: the element is the parameter each
-# caller instantiates, and the induction is written once per element.
-lemma Length_nonneg_int(ws : Seq Int):
-  prove: 0 < length(ws) || 0 = length(ws)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
-    4. 0 < 1 by arith
-    5. 0 < 1 || 0 = 1 by or_intro_l(4)
-    6. 1 in Z by z_in
-    7. 1 in Nonneg by comprehend_in(6, 5)
-    8. all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-      9. a in Z by intro
-      10. all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-        11. xs in Seq Int by intro
-        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
-          13. 0 < length(xs) || 0 = length(xs) by suppose
-          14. length(xs) in Z by z_in
-          15. length(xs) in Nonneg by or_elim(13)
-            16. 0 < length(xs) by suppose(13)
-            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
-            18. length(xs) in Nonneg by comprehend_in(14, 17)
-            end
-            19. 0 = length(xs) by suppose(13)
-            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
-            21. length(xs) in Nonneg by comprehend_in(14, 20)
-            end
-          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
-          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
-          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
-          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
-          end
-        end
-      end
-    26. (0 < length(nil) || 0 = length(nil)) && (all a in Z: all xs in Seq Int: (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs)))) by and_intro(3, 8)
-    27. all xs in Seq Int: 0 < length(xs) || 0 = length(xs) by data_induction(3, 8, P = 0 < length(z) || 0 = length(z))
-    28. ws in Seq Int by z_in
-    29. 0 < length(ws) || 0 = length(ws) by all_elim(27, 28) [ws]
 lemma Range_cons_zero(xx : Set A, ws : Seq (Set A)):
   prove: 0 in Range(length(cons(xx, ws)))
   proof:
@@ -552,43 +513,6 @@ lemma append_length_int(xs : Seq Int, ys : Seq Int):
     20. ys in Seq Int by z_in
     21. length(append(xs, ys)) = length(xs) + length(ys) by all_elim(19, 20) [ys]
 
-lemma length_nonneg_set(xs : Seq (Set A)):
-  prove: 0 < length(xs) || 0 = length(xs)
-  proof:
-    1. 0 = 0 by eq_refl
-    2. 0 < 0 || 0 = 0 by or_intro_r(1)
-    3. 0 < length(nil) || 0 = length(nil) by hypothesis(2)
-    4. 0 < 1 by arith
-    5. 0 < 1 || 0 = 1 by or_intro_l(4)
-    6. 1 in Z by z_in
-    7. 1 in Nonneg by comprehend_in(6, 5)
-    8. all a in power_set(A): all xs in Seq (Set A): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-      9. a in power_set(A) by intro
-      10. all xs in Seq (Set A): (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by all_intro
-        11. xs in Seq (Set A) by intro
-        12. (0 < length(xs) || 0 = length(xs)) => (0 < length(cons(a, xs)) || 0 = length(cons(a, xs))) by imply_intro
-          13. 0 < length(xs) || 0 = length(xs) by suppose
-          14. length(xs) in Z by z_in
-          15. length(xs) in Nonneg by or_elim(13)
-            16. 0 < length(xs) by suppose(13)
-            17. 0 < length(xs) || 0 = length(xs) by or_intro_l(16)
-            18. length(xs) in Nonneg by comprehend_in(14, 17)
-            end
-            19. 0 = length(xs) by suppose(13)
-            20. 0 < length(xs) || 0 = length(xs) by or_intro_r(19)
-            21. length(xs) in Nonneg by comprehend_in(14, 20)
-            end
-          22. 1 + length(xs) in Nonneg by Nonneg_add(7, 15, x = 1, y = length(xs))
-          23. (1 + length(xs)) in Z && (0 < 1 + length(xs) || 0 = 1 + length(xs)) by comprehend_out(22)
-          24. 0 < 1 + length(xs) || 0 = 1 + length(xs) by and_elim_r(23)
-          25. 0 < length(cons(a, xs)) || 0 = length(cons(a, xs)) by hypothesis(24)
-          end
-        end
-      end
-    26. all z in Seq (Set A): 0 < length(z) || 0 = length(z) by data_induction(3, 8, P = 0 < length(z) || 0 = length(z))
-    27. xs in Seq (Set A) by z_in
-    28. 0 < length(xs) || 0 = length(xs) by all_elim(26, 27) [xs]
-
 lemma nth_nil_offset(m, j : Int):
   prove: nth(append(nil, m), length(nil) + j) = nth(m, j)
   proof:
@@ -694,7 +618,7 @@ lemma nth_append_right(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
                 21. j in Z && ((0 < j || 0 = j) && j < length(m)) by comprehend_out(20)
                 22. (0 < j || 0 = j) && j < length(m) by and_elim_r(21)
                 23. 0 < j || 0 = j by and_elim_l(22)
-                24. 0 < length(f1) || 0 = length(f1) by length_nonneg_set(xs = f1)
+                24. 0 < length(f1) || 0 = length(f1) by Length_nonneg(l = f1)
                 25. 0 < length(f1) + j || 0 = length(f1) + j by Add_nonneg(a = length(f1), b = j, 24, 23)
                 26. 0 < 1 + (length(f1) + j) by Pos_one(a = length(f1) + j, 25)
                 27. !(0 = 1 + (length(f1) + j)) by Not_zero(k = 1 + (length(f1) + j), 26)
@@ -821,7 +745,7 @@ lemma nth_append_right_int(xs : Seq Int, ys : Seq Int, k : Int):
                 21. j in Z && ((0 < j || 0 = j) && j < length(m)) by comprehend_out(20)
                 22. (0 < j || 0 = j) && j < length(m) by and_elim_r(21)
                 23. 0 < j || 0 = j by and_elim_l(22)
-                24. 0 < length(f1) || 0 = length(f1) by Length_nonneg_int(ws = f1)
+                24. 0 < length(f1) || 0 = length(f1) by Length_nonneg(l = f1)
                 25. 0 < length(f1) + j || 0 = length(f1) + j by Add_nonneg(a = length(f1), b = j, 24, 23)
                 26. 0 < 1 + (length(f1) + j) by Pos_one(a = length(f1) + j, 25)
                 27. !(0 = 1 + (length(f1) + j)) by Not_zero(k = 1 + (length(f1) + j), 26)

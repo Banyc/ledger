@@ -18,6 +18,7 @@ use crate::set::terms::Power_set;
 # law are theorems in `std/data/filter.ledger`, retiring the three `filter_*` rules.
 carrier A
 use crate::data::seq::Nth;
+use crate::data::seq::Length;
 use crate::int::modular::Range;
 use crate::int::modular::Range_in;
 use crate::logic::excluded_middle::Excluded_middle;

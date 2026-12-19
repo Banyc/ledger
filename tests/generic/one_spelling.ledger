@@ -1,0 +1,32 @@
+# One normal form per keyword/definition pair: `length(append(xs, ys))` and
+# `Length(Append(xs, ys))` are one term here, so a law stated in either spelling is citable from the
+# other. `nth` elaborates to `Nth` with the element sort's default, so the same holds for the pair.
+use crate::data::seq::Append;
+use crate::data::seq::Length;
+use crate::data::seq::Length_append;
+use crate::data::seq::Nth;
+use crate::seq::append_length;
+
+# Keyword spelling in the statement, definition spelling in the cited law.
+lemma Keyword_states_definition_cites(xs : Seq (Set Int), ys : Seq (Set Int)):
+  prove: length(append(xs, ys)) = length(xs) + length(ys)
+  proof:
+    1. length(append(xs, ys)) = length(xs) + length(ys) by Length_append(l = xs, m = ys)
+
+# Definition spelling in the statement, keyword spelling in the cited law.
+lemma Definition_states_keyword_cites(xs : Seq (Set Int), ys : Seq (Set Int)):
+  prove: Length(Append(xs, ys)) = Length(xs) + Length(ys)
+  proof:
+    1. Length(Append(xs, ys)) = Length(xs) + Length(ys) by append_length(xs = xs, ys = ys)
+
+# Definition spelling of an index law, cited from the keyword spelling at the default.
+lemma Nth_states_zero(x : Set Int, xs : Seq (Set Int), d : Set Int):
+  prove: Nth(cons(x, xs), 0, d) = x
+  proof:
+    1. x = x by eq_refl
+
+# Keyword `nth` elaborates to the `Nth` definition with the element sort's default.
+lemma Keyword_nth_states_definition_cites(x : Set Int, xs : Seq (Set Int)):
+  prove: nth(cons(x, xs), 0) = x
+  proof:
+    1. nth(cons(x, xs), 0) = x by Nth_states_zero(x = x, xs = xs, d = {})

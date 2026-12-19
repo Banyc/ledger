@@ -1,6 +1,7 @@
 use crate::data::seq::Append;
 use crate::data::seq::Repeat;
 use crate::data::seq::Nth;
+use crate::data::seq::Length;
 use crate::set::terms::Power_set;
 use crate::set::terms::power_set_in;
 # Fermat's little theorem, from the finite-group layer. The nonzero residue classes modulo a prime

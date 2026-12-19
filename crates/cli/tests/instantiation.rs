@@ -170,6 +170,53 @@ fn one_length_theorem_serves_both_element_sorts() {
     }
 }
 
+/// One normal form per keyword/definition pair: `length(append(xs, ys))` and
+/// `Length(Append(xs, ys))` are the same term, so a statement in either spelling cites a law
+/// stated in the other; the emitted theorem text uses the definition spelling for both.
+#[test]
+fn one_spelling_serves_both_keyword_and_definition() {
+    let (scratch, main) = installed("generic/one_spelling.ledger", "one_spelling");
+    let (code, text) = run(&["check", &main]);
+    assert_eq!(code, 0, "{text}");
+    for lemma in [
+        "Keyword_states_definition_cites",
+        "Definition_states_keyword_cites",
+        "Keyword_nth_states_definition_cites",
+    ] {
+        assert!(
+            text.contains(&format!("ok   lemma {lemma}")),
+            "`{lemma}` is not checked: {text}"
+        );
+    }
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let file =
+        std::fs::read_to_string(emitted.join("one_spelling.lean")).expect("one_spelling.lean");
+    for theorem in [
+        "theorem Keyword_states_definition_cites",
+        "theorem Definition_states_keyword_cites",
+        "theorem Keyword_nth_states_definition_cites",
+    ] {
+        assert!(file.contains(theorem), "`{theorem}` is not emitted: {file}");
+    }
+    let seq = std::fs::read_to_string(emitted.join("data/seq.lean")).expect("data/seq.lean");
+    assert_eq!(
+        seq.matches("theorem Length_nonneg {").count(),
+        1,
+        "the one length non-negativity law is not emitted once: {seq}"
+    );
+    assert!(
+        !seq.contains("length_nonneg_set") && !seq.contains("Length_nonneg_int"),
+        "a per-spelling copy is emitted: {seq}"
+    );
+}
+
 /// The carrier's set in a statement is the sort's constant, which the kernel reads at the caller's
 /// sort: `x in A` at `Seq (Set Int)` is `x in power_set(Z)`, and the citation checks.
 #[test]
