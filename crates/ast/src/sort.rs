@@ -82,6 +82,11 @@ pub fn constant(sort: &SortName) -> Term {
         SortName::Applied(name, args) => {
             Term::Call(name.clone(), args.iter().map(as_set).collect())
         }
+        SortName::Indexed(name, args, terms) => {
+            let mut written: Vec<Term> = args.iter().map(as_set).collect();
+            written.extend(terms.iter().cloned());
+            Term::Call(name.clone(), written)
+        }
         named => row(named).expect("a named sort is one row").constant,
     }
 }
@@ -222,7 +227,8 @@ mod tests {
             | SortName::Seq(_)
             | SortName::Product(..)
             | SortName::Opaque(_)
-            | SortName::Applied(..) => {
+            | SortName::Applied(..)
+            | SortName::Indexed(..) => {
                 assert!(
                     row(sort).is_none(),
                     "{sort} is a family, a product or a carrier"

@@ -1,8 +1,8 @@
 use ast::{
     Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Decreasing, Def, Field, Formula,
-    Function, Given, Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate,
-    PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref, Relation, RelationClause,
-    RelationDecrease, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Function, Given, IndexConstraint, IndexParam, Justification, Lemma, LemmaBody, Measure, Opaque,
+    Param, Path, Predicate, PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref,
+    Relation, RelationClause, RelationDecrease, Rule, SortName, Source, Start, Step, Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -20,6 +20,7 @@ pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
     loop {
         let _ = ws(&mut input);
         if input.is_empty() {
+            ast::normalize_indexed(&mut declarations);
             return Ok(declarations);
         }
         let before = input;
@@ -33,6 +34,7 @@ pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
     }
     let _ = ws(&mut input);
     if input.is_empty() {
+        ast::normalize_indexed(&mut declarations);
         Ok(declarations)
     } else {
         Err(ParseError {
@@ -167,9 +169,23 @@ fn carrier_declaration(input: &mut &str) -> ModalResult<Carrier> {
 fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
     let name = declared_sort(input)?;
     let mut params: Vec<String> = Vec::new();
+    let mut indices: Vec<IndexParam> = Vec::new();
     if symbol(input, "(").is_ok() {
-        params = comma_list(ident)(input)?;
+        let raw = comma_list(|input: &mut &str| {
+            let param = ident(input)?;
+            let sort = match symbol(input, ":") {
+                Ok(()) => Some(sort_name(input)?),
+                Err(_) => None,
+            };
+            Ok((param, sort))
+        })(input)?;
         symbol(input, ")")?;
+        for (param, sort) in raw {
+            match sort {
+                Some(sort) => indices.push(IndexParam { name: param, sort }),
+                None => params.push(param),
+            }
+        }
     }
     symbol(input, "=")?;
     let mut constructors = Vec::new();
@@ -182,6 +198,7 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
     Ok(Data {
         name,
         params,
+        indices,
         constructors,
         from: backing(input, origin)?,
     })
@@ -204,9 +221,20 @@ fn constructor(input: &mut &str) -> ModalResult<Constructor> {
         fields = comma_list(|input: &mut &str| field(input))(input)?;
         symbol(input, ")")?;
     }
+    let constraint = if keyword(input, "at").is_ok() {
+        let index = ident(input)?;
+        symbol(input, "=")?;
+        Some(IndexConstraint {
+            name: index,
+            value: term_without_union(input)?,
+        })
+    } else {
+        None
+    };
     Ok(Constructor {
         name: called,
         fields,
+        constraint,
     })
 }
 
@@ -275,11 +303,60 @@ fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
         ident(input)?
     };
     if symbol(input, "(").is_ok() {
-        let arguments = comma_list(sort_name)(input)?;
+        let before = *input;
+        let sorts = comma_list(sort_name)(input);
+        if let Ok(arguments) = sorts
+            && symbol(input, ")").is_ok()
+        {
+            return Ok(SortName::Applied(name, arguments));
+        }
+        *input = before;
+        let terms = comma_list(term_without_union)(input)?;
         symbol(input, ")")?;
-        return Ok(SortName::Applied(name, arguments));
+        let mut sort_arguments = Vec::new();
+        let mut index_arguments = Vec::new();
+        let mut in_terms = false;
+        for argument in terms {
+            if !in_terms && let Some(sort) = term_as_sort(&argument) {
+                sort_arguments.push(sort);
+                continue;
+            }
+            in_terms = true;
+            index_arguments.push(argument);
+        }
+        if index_arguments.is_empty() {
+            return Ok(SortName::Applied(name, sort_arguments));
+        }
+        return Ok(SortName::Indexed(name, sort_arguments, index_arguments));
     }
     Ok(SortName::Opaque(name))
+}
+
+/// A term written in a sort argument's leading position, read as a sort: a parameter name, a row or
+/// a nested sort former.
+fn term_as_sort(term: &ast::Term) -> Option<SortName> {
+    match term {
+        ast::Term::Var(name) => match name.as_str() {
+            "Int" => Some(SortName::Int),
+            "Rat" => Some(SortName::Rat),
+            "Real" => Some(SortName::Real),
+            "Complex" => Some(SortName::Complex),
+            "Any" => Some(SortName::Any),
+            _ => Some(SortName::Opaque(name.clone())),
+        },
+        ast::Term::Seq(inner) => Some(SortName::Seq(inner.clone())),
+        ast::Term::Power(inner) => Some(SortName::Set(Box::new(ast::sort::constant_sort(inner)?))),
+        ast::Term::Ints => Some(SortName::Int),
+        ast::Term::Rats => Some(SortName::Rat),
+        ast::Term::Reals => Some(SortName::Real),
+        ast::Term::Complexes => Some(SortName::Complex),
+        ast::Term::Any => Some(SortName::Any),
+        ast::Term::Call(name, args) => {
+            let sorts = args.iter().map(term_as_sort).collect::<Option<Vec<_>>>()?;
+            Some(SortName::Applied(name.clone(), sorts))
+        }
+        _ => None,
+    }
 }
 
 /// `relation Reachable(R/2, a : List, b : List) =` and one clause per line. A clause is an

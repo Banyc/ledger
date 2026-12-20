@@ -630,6 +630,26 @@ fn the_nested_step_refuses_a_given_without_the_container_s_hypothesis() {
     );
 }
 
+/// A value-indexed family: `Vec(A, n)` at an `Int` index, its constructors constrained by `at`,
+/// `data_inj`/`data_disjoint` at the constrained constructors, and a structural definition over the
+/// indexed sort whose recursive call descends on the field at the tail index.
+#[test]
+fn an_indexed_family_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/indexed_vec.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Vec",
+        "ok   lemma Vec_vcons_inj",
+        "ok   lemma Vec_apart",
+        "ok   fun    Length",
+        "ok   lemma Length_vcons",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A `match` term on a declared sort: a nested match in a definition arm, a match in a lemma
 /// statement, and a recursion through a match on a recursive field, all definitional.
 #[test]

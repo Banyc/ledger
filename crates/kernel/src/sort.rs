@@ -1,12 +1,10 @@
 use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 
-use ast::Name;
-use ast::SortName;
 use ast::sort::{self, Row};
+use ast::{Name, SortName, Term};
 
-/// A sort. There is no sort of sorts: `Set`, `Seq` and `Product` nest, and nothing quantifies over
-/// the stack. `Rat` is exact, `Real` is opaque, `Opaque` is a carrier, and `Product` is `A * B`.
+/// A sort: a row, a carrier, a former, a declared indexed family or an unsolved variable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sort {
     Int,
@@ -15,6 +13,8 @@ pub enum Sort {
     Complex,
     Any,
     Opaque(Name),
+    /// A declared indexed family at its value index: `Vec(A, n)` with `n` a term.
+    Indexed(Name, Box<Term>),
     Set(Box<Sort>),
     Seq(Box<Sort>),
     Product(Box<Sort>, Box<Sort>),
@@ -32,7 +32,12 @@ impl Sort {
             Sort::Real => SortName::Real,
             Sort::Complex => SortName::Complex,
             Sort::Any => SortName::Any,
-            Sort::Set(_) | Sort::Seq(_) | Sort::Product(..) | Sort::Opaque(_) | Sort::Var(_) => {
+            Sort::Set(_)
+            | Sort::Seq(_)
+            | Sort::Product(..)
+            | Sort::Opaque(_)
+            | Sort::Indexed(..)
+            | Sort::Var(_) => {
                 return None;
             }
         };
@@ -52,9 +57,13 @@ impl Sort {
             Sort::Real => true,
             Sort::Set(inner) | Sort::Seq(inner) => inner.has_real(),
             Sort::Product(left, right) => left.has_real() || right.has_real(),
-            Sort::Int | Sort::Rat | Sort::Complex | Sort::Any | Sort::Opaque(_) | Sort::Var(_) => {
-                false
-            }
+            Sort::Int
+            | Sort::Rat
+            | Sort::Complex
+            | Sort::Any
+            | Sort::Opaque(_)
+            | Sort::Indexed(..)
+            | Sort::Var(_) => false,
         }
     }
 
@@ -116,6 +125,7 @@ impl Display for Sort {
                 f.pad(self.row().expect("a named sort is one row").name)
             }
             Sort::Opaque(name) => write!(f, "{name}"),
+            Sort::Indexed(name, index) => write!(f, "{name}[{index}]"),
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Seq(inner) => write!(f, "Seq<{inner}>"),
             Sort::Product(left, right) => {
@@ -242,6 +252,7 @@ impl Sorts {
             (Sort::Product(a, b), Sort::Product(c, d)) => {
                 self.compatible(&a, &c) && self.compatible(&b, &d)
             }
+            (Sort::Indexed(a, x), Sort::Indexed(b, y)) => a == b && index_equal(&x, &y),
             (a, b) => a == b,
         }
     }
@@ -257,6 +268,7 @@ impl Sorts {
                 self.unify(&a, &c)?;
                 self.unify(&b, &d)
             }
+            (Sort::Indexed(a, x), Sort::Indexed(b, y)) if a == b && index_equal(&x, &y) => Ok(()),
             (a, b) if a == b => Ok(()),
             (a, b) => Err(format!("{a} is not {b}")),
         }
@@ -307,6 +319,31 @@ impl Sorts {
                 Ok(())
             }
         }
+    }
+}
+
+/// Whether two index terms are the same index: constant arithmetic over integer literals folds, so
+/// `0 + 1` and `1` are one index and a `match`-free constructor application unifies with a literal.
+pub fn index_equal(left: &Term, right: &Term) -> bool {
+    normalize_index(left) == normalize_index(right)
+}
+
+/// Fold integer `+`, `-` and `*` on literals in an index term, leaving variables and other terms.
+pub fn normalize_index(term: &Term) -> Term {
+    match term {
+        Term::Add(a, b) => match (normalize_index(a), normalize_index(b)) {
+            (Term::Int(x), Term::Int(y)) => Term::Int(x.saturating_add(y)),
+            (x, y) => Term::Add(Box::new(x), Box::new(y)),
+        },
+        Term::Sub(a, b) => match (normalize_index(a), normalize_index(b)) {
+            (Term::Int(x), Term::Int(y)) => Term::Int(x.saturating_sub(y)),
+            (x, y) => Term::Sub(Box::new(x), Box::new(y)),
+        },
+        Term::Mul(a, b) => match (normalize_index(a), normalize_index(b)) {
+            (Term::Int(x), Term::Int(y)) => Term::Int(x.saturating_mul(y)),
+            (x, y) => Term::Mul(Box::new(x), Box::new(y)),
+        },
+        other => other.clone(),
     }
 }
 

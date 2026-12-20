@@ -356,6 +356,19 @@ fn lemma_text_of(
     let recorded = Recorded::default();
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
     ctx.qualify(file.named);
+    let mut index_names = BTreeSet::new();
+    for param in &lemma.params {
+        if let Param::Value {
+            sort: Some(sort), ..
+        } = param
+        {
+            collect_index_vars_from_sort(sort, env, &mut index_names);
+        }
+    }
+    let index_binders: Vec<String> = index_names
+        .into_iter()
+        .map(|name| format!("{{{name} : ℤ}}"))
+        .collect();
     let mut binders = Vec::new();
     for param in &lemma.params {
         match param {
@@ -400,6 +413,7 @@ fn lemma_text_of(
         .collect();
     let parts: Vec<String> = types
         .into_iter()
+        .chain(index_binders)
         .chain(binders)
         .chain(condition_binders)
         .chain(givens)
@@ -433,6 +447,47 @@ fn lemma_text_of(
         ),
         (_, None) => format!("{marker}axiom {}{header}: {conclusion}\n\n", lemma.name),
     })
+}
+
+fn collect_index_vars_from_sort(sort: &ast::SortName, env: &Env, into: &mut BTreeSet<Name>) {
+    match sort {
+        ast::SortName::Indexed(_, arguments, terms) => {
+            for argument in arguments {
+                collect_index_vars_from_sort(argument, env, into);
+            }
+            for term in terms {
+                collect_index_vars_from_term(term, env, into);
+            }
+        }
+        ast::SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                collect_index_vars_from_sort(argument, env, into);
+            }
+        }
+        ast::SortName::Seq(inner) | ast::SortName::Set(inner) => {
+            collect_index_vars_from_sort(inner, env, into)
+        }
+        ast::SortName::Product(a, b) => {
+            collect_index_vars_from_sort(a, env, into);
+            collect_index_vars_from_sort(b, env, into);
+        }
+        _ => {}
+    }
+}
+
+fn collect_index_vars_from_term(term: &ast::Term, env: &Env, into: &mut BTreeSet<Name>) {
+    match term {
+        ast::Term::Var(name) => {
+            if !env.datatypes().parameter(name) {
+                into.insert(name.clone());
+            }
+        }
+        ast::Term::Add(a, b) | ast::Term::Sub(a, b) | ast::Term::Mul(a, b) => {
+            collect_index_vars_from_term(a, env, into);
+            collect_index_vars_from_term(b, env, into);
+        }
+        _ => {}
+    }
 }
 
 /// The attribute a lemma's theorem carries: an equation whose one end is a conditional is one of
@@ -483,14 +538,19 @@ struct Walk<'a> {
 
 /// The two sides of a constructor equality: the sort both construct, and each side's clause and
 /// fields, which the injectivity and the apartness law are applied to.
+/// The sort, whether built-in, clause, fields and optional index of one constructor application.
+type ApplicationText = (Name, bool, Name, Vec<String>, Option<Term>);
+
 struct Pairing {
     sort: Name,
     /// Whether the declaration is the sequence family's, whose four laws are the prelude's `List` ones.
     builtin: bool,
     before: Name,
     before_fields: Vec<String>,
+    before_index: Option<Term>,
     after: Name,
     after_fields: Vec<String>,
+    after_index: Option<Term>,
 }
 
 impl Walk<'_> {
@@ -1531,11 +1591,7 @@ impl Walk<'_> {
     /// One side of a constructor equality, as the `inductive` writes it: the sort it constructs, whether
     /// that sort is the sequence family's, the clause, and the fields' text in the order the declaration
     /// writes them.
-    fn application(
-        &mut self,
-        number: u32,
-        term: &Term,
-    ) -> Result<(Name, bool, Name, Vec<String>), String> {
+    fn application(&mut self, number: u32, term: &Term) -> Result<ApplicationText, String> {
         let Some((data, index, fields)) = self.env.datatypes().application(term) else {
             return Err(match term {
                 Term::Call(name, _) | Term::Var(name) => format!(
@@ -1565,7 +1621,12 @@ impl Walk<'_> {
                 written.len()
             ));
         }
-        Ok((sort, builtin, clause, written))
+        let (_, result_sort) = self.sorted(number, term)?;
+        let index = match self.sorts.find(&result_sort) {
+            Sort::Indexed(_, index) => Some((*index).clone()),
+            _ => None,
+        };
+        Ok((sort, builtin, clause, written, index))
     }
 
     /// The two sides of a constructor equality: the statement's premise, and the two applications.
@@ -1577,8 +1638,9 @@ impl Walk<'_> {
                  `{premise}`"
             ));
         };
-        let (sort, builtin, before, before_fields) = self.application(number, left)?;
-        let (other, _, after, after_fields) = self.application(number, right)?;
+        let (sort, builtin, before, before_fields, before_index) =
+            self.application(number, left)?;
+        let (other, _, after, after_fields, after_index) = self.application(number, right)?;
         if sort != other {
             return Err(format!(
                 "{before} constructs {sort} and {after} constructs {other}, and two declared sorts \
@@ -1590,8 +1652,10 @@ impl Walk<'_> {
             builtin,
             before,
             before_fields,
+            before_index,
             after,
             after_fields,
+            after_index,
         })
     }
 
@@ -1605,6 +1669,7 @@ impl Walk<'_> {
             before_fields,
             after,
             after_fields,
+            ..
         } = self.pairing(number, refs)?;
         if before != after {
             return Err(format!(
@@ -1639,14 +1704,22 @@ impl Walk<'_> {
             builtin,
             before,
             before_fields,
+            before_index,
             after,
             after_fields,
+            after_index,
         } = self.pairing(number, refs)?;
         if before == after {
             return Err(format!(
                 "{before} and {after} are one constructor of {sort}, and `data_inj` is the rule that \
                  reads one"
             ));
+        }
+        let held = self.name(refs, 0)?;
+        if let (Some(left_index), Some(right_index)) = (&before_index, &after_index)
+            && !kernel::sort::index_equal(left_index, right_index)
+        {
+            return Ok(lines_at(depth, &[format!("exact {held}")]));
         }
         let data = self
             .env
@@ -1659,7 +1732,7 @@ impl Walk<'_> {
                 .position(|constructor| constructor.name == name)
                 .expect("the clause is one the declaration writes")
         };
-        let held = self.name(refs, 0)?;
+        let indexed = data.indexed();
         let (first, second, first_fields, second_fields, held) = if order(&before) < order(&after) {
             (before, after, before_fields, after_fields, held)
         } else {
@@ -1679,6 +1752,9 @@ impl Walk<'_> {
         );
         let mut arguments = first_fields;
         arguments.extend(second_fields);
+        if indexed {
+            arguments.push("(by omega)".to_owned());
+        }
         arguments.push(held);
         Ok(lines_at(
             depth,

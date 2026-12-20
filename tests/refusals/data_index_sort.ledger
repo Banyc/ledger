@@ -1,0 +1,3 @@
+# An index that is itself a sort (`Seq Int`), not an Int value: a sort-indexed family stays out of
+# scope.
+data Bad(A, n : Seq Int) = c at n = 0

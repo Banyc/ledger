@@ -93,3 +93,47 @@ sort position, recognised structurally), and the effect measured. If an item res
 smaller sound form (the index over `Int` only before a declared sort index; constructor constraints
 only at the index itself before a computed index; fibre induction before `match` refinement) and
 record the exact statement, the obstruction and the measurement in this file.
+
+## O1 measured
+
+**Landed.** A `data` declaration may take one value index written at the parameter list as
+`name : Int`, and each constructor writes its result index with an `at index = term` clause:
+`data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1`. The surface accepts
+`Vec(A, 3)` and `Vec(A, k + 1)` as sorts (`SortName::Indexed`); a recursive field is written at a
+local index variable (`Vec(A, k)`), which the constraint must both mention and put in the result
+index (`k` appears in `k + 1`). Constructor application infers the result index from its recursive
+fields (`vcons(x, xs) : Vec(A, k + 1)` for `xs : Vec(A, k)`) and refuses a mismatched index at
+sort unification. `tests/data/indexed_vec.ledger` checks `5 checked, 0 refused` (`data Vec`,
+`Vec_vcons_inj`, `Vec_apart`, `Length`, `Length_vcons`) and certifies under the pin.
+
+**Laws and emission.** `data_inj` and `data_disjoint` read indexed constructors from the declaration
+as before. Lean emission writes `inductive Vec (A : Type) : ℤ → Type` with
+`| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, `Vec_vcons_injective`,
+`Vec_vnil_vcons_apart` (with the index-equality hypothesis and `HEq` premise, proved by solving the
+linear index equation and eliminating the constructor equality), `Vec_cases` (fibre disjunction with
+`HEq`), and `Vec_principle` as `Vec.rec` over the full index motive
+`P : (n : ℤ) → Vec A n → Prop`. A structural definition `Length(v : Vec(A, n)) : Int` emits with
+`{n : ℤ}` and recurses on the constrained tail index; `the_indexed_family_builds_in_lean` and the
+release gate build it.
+
+**Refusals pinned.** `tests/refusals/data_index_undetermined.ledger` (constraint mentions an index
+no field binds), `data_index_field_outside.ledger` (recursive field index absent from the
+constraint), `data_index_sort.ledger` (index written at `Seq Int` rather than `Int`) and
+`data_index_malformed.ledger` (recursive field index is not a local index variable), with exact
+messages in `crates/cli/tests/refusals.rs`. `tests/refusals/data_indexed_family.ledger` (`Pair(A, B)`
+with `Pair(B, A)`) stays the pinned refusal: the landed surface reindexes an `Int` term on fixed sort
+parameters and does not reinterpret parameter reordering as an index.
+
+**Reduced.** The index is over `Int` only; an index over a declared sort value is refused with the
+same sort-index message, so the index over a declared sort is the recorded next step. `data_induction`
+in the kernel and the emitter's structure rule do not yet thread the fibre constraint and motive
+through the rule-formula interface (the declaration's recursor principle is emitted and builds, but
+the O2 rule-level fibre induction is not landed). `match` refinement at the fibre is not landed
+(O2). Cross-index equality of one family is translated as `False` in Lean, matching the kernel's
+`data_disjoint` reading of disjoint fibres; same-index equality emits ordinary Lean equality.
+
+**Measured.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0 refused, `report`
+1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no axiom, no
+`source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_vec.ledger` (5 checked) and the
+four refusal fixtures above; tests added in `crates/cli/tests/data.rs`,
+`crates/certify/tests/data.rs` and `crates/cli/tests/refusals.rs`.

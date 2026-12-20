@@ -1,0 +1,33 @@
+# `Vec(A, n)` is a value-indexed family: the index is an `Int` term and each constructor writes
+# its result index with `at n = …`. `vnil` sits at index zero and `vcons` steps a tail's index by
+# one. `docs/shape.md` §2.4 states the indexed declaration, its laws and its emission.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+# The constructor is injective at its own result index: two `vcons` values are one exactly where
+# the payload and the tail are.
+lemma Vec_vcons_inj(x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)):
+  given 1: Vec_vcons(x, xs) = Vec_vcons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+# The two constructors constrain disjoint fibres: a `vnil` at index zero is not a `vcons` at a
+# successor index.
+lemma Vec_apart(x : A, xs : Vec(A, k)):
+  given 1: Vec_vnil = Vec_vcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition over the indexed sort: the recursive field `xs` is at the constrained
+# tail index `k`, so the recursion descends on it.
+def Length(v : Vec(A, n)) : Int =
+  match v with
+  | vnil => 0
+  | vcons(x, xs) => 1 + Length(xs)
+
+# The definition's `vcons` equation holds by reduction, the arm being what the left side reads.
+lemma Length_vcons(x : A, xs : Vec(A, k)):
+  prove: Length(Vec_vcons(x, xs)) = 1 + Length(xs)
+  proof:
+    1. Length(Vec_vcons(x, xs)) = 1 + Length(xs) by eq_refl

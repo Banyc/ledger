@@ -867,6 +867,55 @@ fn a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition() {
     );
 }
 
+/// A value-indexed family emits Lean's indexed `inductive Vec (A : Type) : ℤ → Type`, its
+/// constructors with the `at` index equations, the injectivity/apartness/cases laws, the fibre
+/// recursor principle, and the structural definition over the indexed sort.
+#[test]
+fn an_indexed_family_emits_its_indexed_inductive_and_laws() {
+    let scratch = Scratch::new("indexed-vec-emit");
+    let main = installed_as(&scratch, "indexed_vec.ledger", "indexed_vec");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the indexed fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("indexed_vec.lean")).expect("the module is written");
+    for line in [
+        "inductive Vec (A : Type) : ℤ → Type where\n",
+        "  | vnil : Vec A 0\n",
+        "  | vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)\n",
+        "theorem Vec_vcons_injective",
+        "theorem Vec_vnil_vcons_apart",
+        "theorem Vec_cases",
+        "theorem Vec_principle",
+        "def Length {α",
+        "| Datatype.Vec.vnil => (0 : ℤ)",
+        "| Datatype.Vec.vcons x xs => ((1 : ℤ) + Length xs)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the indexed inductive, its recursor principle, its laws and the
+/// structural definition over the indexed sort build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_family_builds_in_lean() {
+    let scratch = Scratch::new("indexed-vec-lean");
+    let (_, module) = certified(&scratch, "indexed_vec.ledger", "indexed_vec");
+    for line in [
+        "inductive Vec (A : Type) : ℤ → Type where",
+        "theorem Vec_vcons_injective",
+        "theorem Vec_vnil_vcons_apart",
+        "theorem Vec_cases",
+        "theorem Vec_principle",
+        "def Length",
+        "theorem Length_vcons",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A `match` term emits Lean's own `match`, with each arm's constructor pattern naming the declared
 /// sort's constructor and its binders, so the nested match in a definition arm is Lean's.
 #[test]

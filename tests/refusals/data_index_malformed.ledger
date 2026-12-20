@@ -1,0 +1,3 @@
+# A recursive field's index is not written as a local index variable: the index position is
+# malformed.
+data Bad(A, n : Int) = c(A, Bad(A, k + 1)) at n = k + 1

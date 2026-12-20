@@ -617,12 +617,49 @@ carries them, and `tests/data/generated_tern.ledger` is the four-field instance 
 | fork(Tern(A), A, Tern(A), Tern(A))` — checked and certified through the emitted `inductive`.
 
 A declaration is refused at the line, with the clause and the reason named: a recursive field that is
-the declared sort at other parameters (an indexed family: `data Pair(A, B) = stop | step(Pair(B, A),
-A, B)`); a field whose sort no line declares, or which the file declares below it one way (a field
-that cites a later declaration back in a cycle is a mutual block, below); a field of a declared sort applied to names
-that are not the declaration's own, or to a count the sort does not take; and a parameter written
-with arguments. Each message is pinned in `crates/cli/tests/refusals.rs` beside its fixture under
-`tests/refusals/`.
+the declared sort at other parameters (a parameter-reordered family such as `data Pair(A, B) = stop
+| step(Pair(B, A), A, B)` stays this refusal); a field whose sort no line declares, or which the file
+declares below it one way (a field that cites a later declaration back in a cycle is a mutual block,
+below); a field of a declared sort applied to names that are not the declaration's own, or to a count
+the sort does not take; and a parameter written with arguments. Each message is pinned in
+`crates/cli/tests/refusals.rs` beside its fixture under `tests/refusals/`.
+
+#### A value-indexed family
+
+A `data` declaration may take one value index written at the parameter list as `name : Int`, and
+its constructors write their result index with `at index = term`:
+
+```
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+```
+
+The index is an `Int` term; `SortName::Indexed` carries the sort parameters and the index term, so
+`Vec(A, 3)` and `Vec(A, k + 1)` are sorts, and `vcons(A, Vec(A, k))` names the local index variable
+`k` its recursive field determines. A recursive field must be at a local index variable, the
+constraint must mention every such variable (so the constructor determines its result index), and
+the index sort must be `Int` — a sort index such as `Seq Int` is refused, so an indexed family over
+sorts stays out. `tests/refusals/data_index_undetermined.ledger`,
+`data_index_field_outside.ledger`, `data_index_sort.ledger` and `data_index_malformed.ledger` pin the
+four messages; `tests/refusals/data_indexed_family.ledger` stays refused because the surface indexes
+an `Int` term on fixed sort parameters and does not reinterpret parameter reordering as an index.
+
+A constructor application infers its result index from its recursive fields: `vcons(x, xs)` has
+sort `Vec(A, k + 1)` when `xs : Vec(A, k)`, and a term whose index does not match a constructor's
+constraint is refused at sort unification. `tests/data/indexed_vec.ledger` states the `Vec` family,
+`data_inj` at `vcons`, `data_disjoint` between `vnil` and `vcons`, and the structural definition
+`Length(v : Vec(A, n)) : Int` recursing on the tail at its constrained index; `crates/cli/tests/data.rs`
+pins its `5 checked, 0 refused` and `crates/certify/tests/data.rs` pins its emission and Lean build.
+
+Lean emission writes the indexed `inductive Vec (A : Type) : ℤ → Type` with
+`| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, the injectivity law at the
+constructor's shared index, the apartness law with the index-equality hypothesis and the `HEq`
+premise (the proof solves the linear index equation and eliminates the constructor equality), a
+fibre `Vec_cases` disjunction over `HEq`, and `Vec_principle` as `Vec.rec` at the full index motive
+`P : (n : ℤ) → Vec A n → Prop`; `Length` emits with `{n : ℤ}` and recurses on the constrained field.
+The kernel's `data_induction` rule and `match` refinement do not yet thread the fibre constraint and
+motive — that is O2, recorded in `docs/plan/expressiveness-next7.md` `## O1 measured`. Cross-index
+equality of one family is emitted as `False` (the kernel reads it only through `data_disjoint` on
+disjoint fibres); same-index equality is ordinary Lean equality.
 
 A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, under any depth of
 them, and under a declared container: a declared `data` sort with one parameter applied to the

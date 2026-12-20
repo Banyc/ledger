@@ -298,7 +298,7 @@ impl<'a> Ctx<'a> {
                 format!("((↑{lean} : ℤ))")
             }
             Term::Var(name) if self.env.constructor(name).is_some() => {
-                self.constructor(name, &[])?
+                self.constructor(name, &[], Some(&at))?
             }
             Term::Var(name) if self.env.datatype(name).is_some() => {
                 let set = self.sort(&Sort::Set(Box::new(Sort::Opaque(name.clone()))))?;
@@ -312,7 +312,7 @@ impl<'a> Ctx<'a> {
             }
             Term::Var(name) => name.clone(),
             Term::Call(name, fields) if self.env.constructor(name).is_some() => {
-                self.constructor(name, fields)?
+                self.constructor(name, fields, Some(&at))?
             }
             Term::Call(name, fields)
                 if name == "Nth" && self.env.function(name).is_some() && fields.len() == 3 =>
@@ -822,20 +822,44 @@ impl<'a> Ctx<'a> {
 
     /// A constructor application as the `inductive`'s term: the emitted sort name, the clause, and
     /// each field at the sort its declaration writes, annotated by the sort when it takes parameters.
-    fn constructor(&mut self, name: &Name, fields: &[Term]) -> Result<String, String> {
+    fn constructor(
+        &mut self,
+        name: &Name,
+        fields: &[Term],
+        expected: Option<&Sort>,
+    ) -> Result<String, String> {
         let (data_name, head, clause, declared, sort) = {
             let (data, index) = self
                 .env
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
+            let result = if data.indexed() {
+                match expected.map(|sort| self.sorts.find(sort)) {
+                    Some(Sort::Indexed(other, index)) if other == data.name => {
+                        Some(Sort::Indexed(data.name.clone(), index))
+                    }
+                    _ if constructor.fields.is_empty() => {
+                        let index = constructor
+                            .constraint
+                            .as_ref()
+                            .map(|constraint| constraint.value.clone())
+                            .unwrap_or(Term::Int(0));
+                        Some(Sort::Indexed(data.name.clone(), Box::new(index)))
+                    }
+                    _ => None,
+                }
+            } else if !data.params.is_empty() {
+                Some(Sort::Opaque(data.name.clone()))
+            } else {
+                None
+            };
             (
                 data.name.clone(),
                 data.emitted_name().to_owned(),
                 constructor.name.clone(),
                 constructor.fields.clone(),
-                // A parameterised sort types its constructors at the declaration's parameters.
-                (!data.params.is_empty()).then(|| Sort::Opaque(data.name.clone())),
+                result,
             )
         };
         let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
@@ -1002,7 +1026,7 @@ impl<'a> Ctx<'a> {
                     }
                 ))
             }
-            Sort::Any | Sort::Var(_) => Err(format!(
+            Sort::Indexed(..) | Sort::Any | Sort::Var(_) => Err(format!(
                 "a description at {} has no default value for its fallback arm",
                 self.sorts.find(sort)
             )),
@@ -1024,6 +1048,11 @@ impl<'a> Ctx<'a> {
                 row.lean.to_owned()
             }
             Sort::Opaque(name) => self.opaque(&name)?,
+            Sort::Indexed(name, index) => {
+                let head = self.opaque(&name)?;
+                let index = lean_index_term(&index);
+                format!("{head} ({index})")
+            }
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
             Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
             Sort::Product(left, right) => format!(
@@ -1089,6 +1118,7 @@ impl<'a> Ctx<'a> {
             {
                 format!("({text})")
             }
+            Sort::Indexed(..) => format!("({text})"),
             _ => text,
         })
     }
@@ -1148,6 +1178,15 @@ impl<'a> Ctx<'a> {
     fn atom(&mut self, atom: &Atom) -> Result<String, String> {
         match atom {
             Atom::Eq(a, b) => {
+                let sa = self.own(a)?;
+                let sb = self.own(b)?;
+                if let (Sort::Indexed(la, ia), Sort::Indexed(lb, ib)) =
+                    (self.sorts.find(&sa), self.sorts.find(&sb))
+                    && la == lb
+                    && !kernel::sort::index_equal(&ia, &ib)
+                {
+                    return Ok("False".to_owned());
+                }
                 let at = self.relation(atom)?;
                 Ok(format!("{} = {}", self.term(a, &at)?, self.term(b, &at)?))
             }
@@ -1356,6 +1395,19 @@ pub(crate) fn typed_binder(sort: &Sort) -> bool {
     matches!(sort, Sort::Seq(_))
 }
 
+/// An index term as Lean's `ℤ` expression: variables and the arithmetic operators the index
+/// surface writes.
+fn lean_index_term(term: &Term) -> String {
+    match term {
+        Term::Var(name) => name.clone(),
+        Term::Int(value) => value.to_string(),
+        Term::Add(a, b) => format!("({} + {})", lean_index_term(a), lean_index_term(b)),
+        Term::Sub(a, b) => format!("({} - {})", lean_index_term(a), lean_index_term(b)),
+        Term::Mul(a, b) => format!("({} * {})", lean_index_term(a), lean_index_term(b)),
+        other => other.to_string(),
+    }
+}
+
 pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
     Ok(match name {
         SortName::Int => Sort::Int,
@@ -1370,6 +1422,10 @@ pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
         SortName::Applied(name, _) => Sort::Opaque(name.clone()),
+        SortName::Indexed(name, _, terms) => Sort::Indexed(
+            name.clone(),
+            Box::new(terms.first().cloned().unwrap_or(Term::Int(0))),
+        ),
     })
 }
 

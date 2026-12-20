@@ -356,6 +356,26 @@ fn each_refusal_names_its_reason() {
              between the declaration and its recursive field",
         ),
         (
+            "data_index_undetermined",
+            "c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not \
+             determine the constructor's result index",
+        ),
+        (
+            "data_index_field_outside",
+            "c's recursive field is at index k, and its constraint `n = 0` puts the result index \
+             outside that field's index",
+        ),
+        (
+            "data_index_sort",
+            "Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort \
+             index (a family indexed by types) stays out of scope",
+        ),
+        (
+            "data_index_malformed",
+            "c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index \
+             variable",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -612,6 +632,10 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_two_instantiations", "Two"),
         ("data_field_sort", "D"),
         ("data_indexed_family", "Pair"),
+        ("data_index_undetermined", "Bad"),
+        ("data_index_field_outside", "Bad"),
+        ("data_index_sort", "Bad"),
+        ("data_index_malformed", "Bad"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

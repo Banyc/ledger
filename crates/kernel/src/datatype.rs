@@ -24,10 +24,12 @@ pub fn sequence() -> Data {
     Data {
         name: ast::SEQUENCE.to_owned(),
         params: vec!["A".to_owned()],
+        indices: Vec::new(),
         constructors: vec![
             Constructor {
                 name: "nil".to_owned(),
                 fields: Vec::new(),
+                constraint: None,
             },
             Constructor {
                 name: "cons".to_owned(),
@@ -41,6 +43,7 @@ pub fn sequence() -> Data {
                         arguments: Vec::new(),
                     },
                 ],
+                constraint: None,
             },
         ],
         from: None,
@@ -119,7 +122,7 @@ impl Datatypes {
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
         match sort {
             // A declared sort is written bare or at its parameters, and both are the declaration.
-            SortName::Opaque(name) | SortName::Applied(name, _) => {
+            SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
                 self.sorts.get(name).map(Clauses::declared)
             }
             SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
@@ -170,7 +173,9 @@ impl Datatypes {
     /// `data` may recurse into that field as it recurses into one of its own sort.
     pub fn mutual_field(&self, data: &Data, field: &ast::Field) -> bool {
         let target = match &field.sort {
-            SortName::Opaque(name) | SortName::Applied(name, _) => name,
+            SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
+                name
+            }
             _ => return false,
         };
         target != &data.name && self.mutual_group(&data.name).contains(target)
@@ -236,7 +241,11 @@ impl Datatypes {
             }
             Term::Call(name, args) => {
                 let data = self.sorts.get(name)?;
-                let sorts: Vec<SortName> = args
+                let count = data.params.len() + usize::from(data.index().is_some());
+                if args.len() != count {
+                    return None;
+                }
+                let sorts: Vec<SortName> = args[..data.params.len()]
                     .iter()
                     .map(crate::datatype::sort_of_term)
                     .collect::<Option<_>>()?;
@@ -264,6 +273,12 @@ fn sort_names(sort: &SortName, named: &mut BTreeSet<Name>) {
             named.insert(name.clone());
         }
         SortName::Applied(name, arguments) => {
+            named.insert(name.clone());
+            for argument in arguments {
+                sort_names(argument, named);
+            }
+        }
+        SortName::Indexed(name, arguments, _) => {
             named.insert(name.clone());
             for argument in arguments {
                 sort_names(argument, named);
@@ -329,6 +344,14 @@ fn substituted(sort: &SortName, substitute: &impl Fn(&SortName) -> SortName) -> 
                 .map(|argument| substituted(argument, substitute))
                 .collect(),
         ),
+        SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substituted(argument, substitute))
+                .collect(),
+            terms.clone(),
+        ),
         named => substitute(named),
     }
 }
@@ -351,6 +374,11 @@ pub fn constructor_term(data: &Data, index: usize, fields: Vec<Term>) -> Term {
 pub fn field_set(field: &Field) -> Term {
     match &field.sort {
         SortName::Opaque(name) | SortName::Applied(name, _) => Term::Var(name.clone()),
+        SortName::Indexed(name, arguments, terms) => {
+            let mut written: Vec<Term> = arguments.iter().map(ast::sort::constant).collect();
+            written.extend(terms.iter().cloned());
+            Term::Call(name.clone(), written)
+        }
         other => ast::sort::constant(other),
     }
 }
@@ -359,7 +387,7 @@ pub fn field_set(field: &Field) -> Term {
 /// `data Seq(A)` that writes `Seq(A)` is the sort being declared. The kernel and the emitter both read
 /// this, so a field's sort is one fact; a field already written as that name stays as it is.
 pub fn shadowed(data: &Data) -> Data {
-    if data.builtin() {
+    if data.builtin() || data.indexed() {
         return data.clone();
     }
     rewritten(data, &|field| {
@@ -372,4 +400,87 @@ pub fn shadowed(data: &Data) -> Data {
         };
         (SortName::Opaque(data.name.clone()), arguments)
     })
+}
+
+/// Substitute the local index variables of a constructor arm into its constraint expression.
+pub fn substitute_index(term: &Term, bindings: &BTreeMap<Name, Term>) -> Result<Term, String> {
+    Ok(match term {
+        Term::Var(name) => bindings
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("{name} is unbound in an index constraint"))?,
+        Term::Add(a, b) => Term::Add(
+            Box::new(substitute_index(a, bindings)?),
+            Box::new(substitute_index(b, bindings)?),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(substitute_index(a, bindings)?),
+            Box::new(substitute_index(b, bindings)?),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            Box::new(substitute_index(a, bindings)?),
+            Box::new(substitute_index(b, bindings)?),
+        ),
+        other => other.clone(),
+    })
+}
+
+/// Bind a field's index pattern against the actual index term its argument carries: a local index
+/// variable binds to the actual term, and an expression must have the same normal form.
+pub fn bind_index_pattern(
+    pattern: &Term,
+    actual: &Term,
+    bindings: &mut BTreeMap<Name, Term>,
+) -> Result<(), String> {
+    match pattern {
+        Term::Var(variable)
+            if !matches!(actual, Term::Var(name) if name == variable)
+                || !bindings.contains_key(variable) =>
+        {
+            match bindings.get(variable) {
+                Some(held) if crate::sort::index_equal(held, actual) => Ok(()),
+                Some(_) => Err(format!(
+                    "index variable {variable} is bound to two different indices"
+                )),
+                None => {
+                    bindings.insert(variable.clone(), actual.clone());
+                    Ok(())
+                }
+            }
+        }
+        _ => {
+            let left = crate::sort::normalize_index(pattern);
+            let right = crate::sort::normalize_index(actual);
+            if left == right {
+                Ok(())
+            } else {
+                Err(format!(
+                    "index {actual} does not match the constructor's index {pattern}"
+                ))
+            }
+        }
+    }
+}
+
+/// A constructor's result index: its constraint substituted by the local index bindings its fields
+/// supplied. `None` for a family with no index.
+pub fn constructor_result_index(
+    data: &Data,
+    index: usize,
+    bindings: &BTreeMap<Name, Term>,
+) -> Result<Option<Term>, String> {
+    if data.index().is_none() {
+        return Ok(None);
+    }
+    let constraint = data.constructors[index]
+        .constraint
+        .as_ref()
+        .ok_or_else(|| {
+            format!(
+                "{} writes no index constraint",
+                data.constructors[index].name
+            )
+        })?;
+    let term = substitute_index(&constraint.value, bindings)?;
+    Ok(Some(crate::sort::normalize_index(&term)))
 }

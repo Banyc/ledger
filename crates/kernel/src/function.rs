@@ -121,6 +121,10 @@ pub fn match_formal(
             }
             other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
+        Sort::Indexed(left_name, _) => match found {
+            Sort::Indexed(right_name, _) if *left_name == right_name => Ok(()),
+            other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
+        },
         other => unify_or_embed(other, &found, sorts),
     }
 }

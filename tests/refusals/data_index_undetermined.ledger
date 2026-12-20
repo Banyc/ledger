@@ -1,0 +1,3 @@
+# A constructor's index constraint that mentions a variable no field's index binds: the constraint
+# does not determine the constructor's result index.
+data Bad(A, n : Int) = c(A) at n = k + 1

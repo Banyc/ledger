@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
@@ -42,15 +42,31 @@ impl Decl {
     }
 }
 
-/// A datatype: a name, the sort parameters it takes, and its constructors. It declares a sort and one
-/// constructor per clause: nothing is expanded, since the sort is the declaration.
+/// A datatype declaration: a sort, its parameters, its value indices and its constructors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub name: Name,
     pub params: Vec<Name>,
+    /// The value indices the declaration takes; one `Int` index makes an indexed family.
+    pub indices: Vec<IndexParam>,
     pub constructors: Vec<Constructor>,
     /// The Lean `inductive` that is the type, when a `from:` clause names one.
     pub from: Option<Source>,
+}
+
+/// One index parameter of a `data` declaration: `data Vec(A, n : Int)` writes `n : Int`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexParam {
+    pub name: Name,
+    pub sort: SortName,
+}
+
+/// One constructor's index constraint: `at n = k + 1` names the declaration's index `n` and the
+/// expression the constructor's result index is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexConstraint {
+    pub name: Name,
+    pub value: Term,
 }
 
 /// One constructor: a name and the fields it carries, in the order they are written.
@@ -58,6 +74,8 @@ pub struct Data {
 pub struct Constructor {
     pub name: Name,
     pub fields: Vec<Field>,
+    /// The index constraint an indexed constructor writes; `None` for a family with no index.
+    pub constraint: Option<IndexConstraint>,
 }
 
 /// One field of a constructor: the sort the values it carries have, and the names that sort is written
@@ -78,6 +96,7 @@ impl Field {
             return matches!(self.sort, SortName::Seq(_));
         }
         self.sort == SortName::Opaque(data.name.clone())
+            || matches!(&self.sort, SortName::Indexed(name, _, _) if name == &data.name)
     }
 
     /// The names the field writes the declared sort at: the field's own arguments, or — for the
@@ -142,10 +161,14 @@ impl Field {
 
 impl Display for Data {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        if self.params.is_empty() {
+        let mut written_params: Vec<String> = self.params.clone();
+        for index in &self.indices {
+            written_params.push(format!("{} : {}", index.name, index.sort));
+        }
+        if written_params.is_empty() {
             write!(f, "data {}", self.name)?;
         } else {
-            write!(f, "data {}({})", self.name, self.params.join(", "))?;
+            write!(f, "data {}({})", self.name, written_params.join(", "))?;
         }
         let written: Vec<String> = self
             .constructors
@@ -259,19 +282,41 @@ impl Data {
     /// One constructor as the surface writes it: each field is the sort it carries, so the line reads
     /// back to the same declaration.
     pub fn constructor_text(&self, constructor: &Constructor) -> String {
-        if constructor.fields.is_empty() {
-            return constructor.name.clone();
+        let mut text = if constructor.fields.is_empty() {
+            constructor.name.clone()
+        } else {
+            let fields: Vec<String> = constructor.fields.iter().map(Field::text).collect();
+            format!("{}({})", constructor.name, fields.join(", "))
+        };
+        if let Some(constraint) = &constructor.constraint {
+            text.push_str(&format!(" at {} = {}", constraint.name, constraint.value));
         }
-        let fields: Vec<String> = constructor.fields.iter().map(Field::text).collect();
-        format!("{}({})", constructor.name, fields.join(", "))
+        text
     }
 
     /// The sort the declaration declares, as the surface writes it.
     pub fn sort_text(&self) -> String {
-        if self.params.is_empty() {
+        let mut written: Vec<String> = self.params.clone();
+        for index in &self.indices {
+            written.push(format!("{} : {}", index.name, index.sort));
+        }
+        if written.is_empty() {
             return self.name.clone();
         }
-        format!("{}({})", self.name, self.params.join(", "))
+        format!("{}({})", self.name, written.join(", "))
+    }
+
+    /// The one index a family declares, when it declares exactly one.
+    pub fn index(&self) -> Option<&IndexParam> {
+        match self.indices.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        }
+    }
+
+    /// Whether the declaration is an indexed family: one index parameter and arithmetic constraints.
+    pub fn indexed(&self) -> bool {
+        !self.indices.is_empty()
     }
 
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
@@ -282,6 +327,96 @@ impl Data {
     /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
     /// declared container or refused as what it is not.
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
+        if self.indices.len() > 1 {
+            return Err(format!(
+                "{} declares {} index parameters, and a family takes one value index",
+                self.name,
+                self.indices.len()
+            ));
+        }
+        if let Some(index) = self.index() {
+            if index.sort != SortName::Int {
+                return Err(format!(
+                    "{}'s index {} is written at {}, and an indexed family's index is an Int: a \
+                     sort index (a family indexed by types) stays out of scope",
+                    self.name, index.name, index.sort
+                ));
+            }
+            for constructor in &self.constructors {
+                let Some(constraint) = &constructor.constraint else {
+                    return Err(format!(
+                        "{} writes no `at {} = …` constraint, so its result index is undetermined",
+                        constructor.name, index.name
+                    ));
+                };
+                if constraint.name != index.name {
+                    return Err(format!(
+                        "{} constrains `{}`, and {}'s index is {}",
+                        constructor.name, constraint.name, self.name, index.name
+                    ));
+                }
+                let mut bound = Vec::new();
+                for field in &constructor.fields {
+                    if let SortName::Indexed(name, _, terms) = &field.sort {
+                        if name != &self.name {
+                            return Err(format!(
+                                "{}'s field writes {}, and an indexed field of another family is \
+                                 outside this declaration",
+                                constructor.name,
+                                field.text()
+                            ));
+                        }
+                        if let Some(Term::Var(variable)) = terms.first() {
+                            bound.push(variable.clone());
+                        } else {
+                            return Err(format!(
+                                "{}'s recursive field writes {}, and a recursive field is at a \
+                                 local index variable",
+                                constructor.name,
+                                field.text()
+                            ));
+                        }
+                    }
+                }
+                let mut value_vars = BTreeSet::new();
+                index_vars(&constraint.value, &mut value_vars);
+                for variable in &value_vars {
+                    if !bound.contains(variable) {
+                        return Err(format!(
+                            "{}'s constraint `{} = {}` mentions {variable}, which no field's index \
+                             binds, so it does not determine the constructor's result index",
+                            constructor.name, constraint.name, constraint.value
+                        ));
+                    }
+                }
+                for variable in &bound {
+                    if !value_vars.contains(variable) {
+                        return Err(format!(
+                            "{}'s recursive field is at index {variable}, and its constraint `{} = {}` \
+                             puts the result index outside that field's index",
+                            constructor.name, constraint.name, constraint.value
+                        ));
+                    }
+                }
+            }
+            for constructor in &self.constructors {
+                for field in &constructor.fields {
+                    if field.recurs(self) {
+                        continue;
+                    }
+                    if field.mentions(self) {
+                        return Err(format!(
+                            "{}'s field writes {} and {} is an indexed family, whose recursive \
+                             field is written at a local index variable",
+                            constructor.name,
+                            field.text(),
+                            self.name
+                        ));
+                    }
+                }
+            }
+            return Ok(());
+        }
         for constructor in &self.constructors {
             for field in &constructor.fields {
                 if field.recurs(self) && field.recursion_arguments(self) != self.params {
@@ -377,6 +512,7 @@ fn occurrence(
             Some(arguments)
         }
         SortName::Applied(name, args) if name == &data.name => Some(args.clone()),
+        SortName::Indexed(name, args, _) if name == &data.name => Some(args.clone()),
         SortName::Opaque(name) if !data.builtin() && name == &data.name => Some(Vec::new()),
         SortName::Applied(name, args) if name != &data.name && args.len() == 1 => {
             let container = containers_in_scope.get(name)?;
@@ -397,6 +533,11 @@ fn mentions(sort: &SortName, name: &str) -> bool {
         SortName::Opaque(written) => written == name,
         SortName::Applied(written, args) => {
             written == name || args.iter().any(|arg| mentions(arg, name))
+        }
+        SortName::Indexed(written, args, terms) => {
+            written == name
+                || args.iter().any(|arg| mentions(arg, name))
+                || terms.iter().any(|term| term_mentions(term, name))
         }
         SortName::Seq(inner) | SortName::Set(inner) => mentions(inner, name),
         SortName::Product(first, second) => mentions(first, name) || mentions(second, name),
@@ -983,8 +1124,7 @@ impl Display for Relation {
     }
 }
 
-/// The name of a sort in a signature: `Any` the anonymous opaque sort, `Opaque` a declared one,
-/// `Seq`, `Set` and `Product` the formers each nests in, and `Applied` a declared sort at arguments.
+/// A sort in a signature: a row, a former, a declared carrier or a declared sort at its arguments.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SortName {
     Int,
@@ -998,6 +1138,8 @@ pub enum SortName {
     Opaque(Name),
     /// A declared sort at the sorts it is written at: `Rose(A)`, and `Bag(Rose(A))` inside it.
     Applied(Name, Vec<SortName>),
+    /// An indexed family at its sort parameters and value index: `Vec(A, n)`.
+    Indexed(Name, Vec<SortName>, Vec<Term>),
 }
 
 /// The word the sequence family is written with: `Seq T` is one sort, and the word is its name.
@@ -1015,7 +1157,9 @@ impl SortName {
             SortName::Seq(_) => Some(SEQUENCE),
             SortName::Set(_) => Some(POWER),
             SortName::Product(..) => None,
-            SortName::Opaque(name) | SortName::Applied(name, _) => Some(name),
+            SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
+                Some(name)
+            }
             named => Some(
                 crate::sort::row(named)
                     .expect("a named sort is one row")
@@ -1038,6 +1182,11 @@ impl Display for SortName {
             SortName::Opaque(name) => f.pad(name),
             SortName::Applied(name, args) => {
                 let written: Vec<String> = args.iter().map(ToString::to_string).collect();
+                write!(f, "{name}({})", written.join(", "))
+            }
+            SortName::Indexed(name, args, terms) => {
+                let mut written: Vec<String> = args.iter().map(ToString::to_string).collect();
+                written.extend(terms.iter().map(ToString::to_string));
                 write!(f, "{name}({})", written.join(", "))
             }
         }
@@ -1904,6 +2053,435 @@ impl Display for Path {
             write!(f, "::{segment}")?;
         }
         Ok(())
+    }
+}
+
+fn term_mentions(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Var(named) | Term::Opaque(named) => named == name,
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().any(|arg| term_mentions(arg, name))
+        }
+        Term::Add(a, b)
+        | Term::Mul(a, b)
+        | Term::Sub(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b)
+        | Term::Cons(a, b)
+        | Term::Nth(a, b)
+        | Term::Append(a, b)
+        | Term::Repeat(a, b) => term_mentions(a, name) || term_mentions(b, name),
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => term_mentions(inner, name),
+        Term::Seq(sort) => sort_mentions(sort, name),
+        Term::Gfold(a, b, c, d) => [a, b, c, d].iter().any(|term| term_mentions(term, name)),
+        Term::Powers(a, b, c, d, e) => [a, b, c, d, e].iter().any(|term| term_mentions(term, name)),
+        Term::OfFn(count, index) => term_mentions(count, name) || term_mentions(&index.body, name),
+        Term::Filter(sequence, entry) => {
+            term_mentions(sequence, name) || formula_mentions(&entry.body, name)
+        }
+        Term::The(described) => formula_mentions(&described.body, name),
+        Term::Cond(condition, first, second) => {
+            formula_mentions(condition, name)
+                || term_mentions(first, name)
+                || term_mentions(second, name)
+        }
+        Term::Fold(sequence, identity, bind) => {
+            term_mentions(sequence, name)
+                || term_mentions(identity, name)
+                || term_mentions(&bind.body, name)
+        }
+        Term::Match(scrutinee, arms) => {
+            term_mentions(scrutinee, name) || arms.iter().any(|arm| term_mentions(&arm.term, name))
+        }
+        Term::Comprehend(bind) => {
+            term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
+        }
+        _ => false,
+    }
+}
+
+fn sort_mentions(sort: &SortName, name: &str) -> bool {
+    match sort {
+        SortName::Opaque(written) => written == name,
+        SortName::Applied(written, args) => {
+            written == name || args.iter().any(|arg| sort_mentions(arg, name))
+        }
+        SortName::Indexed(written, args, terms) => {
+            written == name
+                || args.iter().any(|arg| sort_mentions(arg, name))
+                || terms.iter().any(|term| term_mentions(term, name))
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => sort_mentions(inner, name),
+        SortName::Product(a, b) => sort_mentions(a, name) || sort_mentions(b, name),
+        _ => false,
+    }
+}
+
+fn formula_mentions(formula: &Formula, name: &str) -> bool {
+    match formula {
+        Formula::Atom(atom) => match atom {
+            Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+                term_mentions(a, name) || term_mentions(b, name)
+            }
+            Atom::Call(_, args) => args.iter().any(|arg| term_mentions(arg, name)),
+            Atom::Falsum => false,
+        },
+        Formula::Not(inner) => formula_mentions(inner, name),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            formula_mentions(a, name) || formula_mentions(b, name)
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
+        }
+    }
+}
+
+fn index_vars(term: &Term, into: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            into.insert(name.clone());
+        }
+        Term::Add(a, b) | Term::Mul(a, b) | Term::Sub(a, b) => {
+            index_vars(a, into);
+            index_vars(b, into);
+        }
+        _ => {}
+    }
+}
+
+/// Rewrite every applied sort whose head is a declared indexed family into `SortName::Indexed`, so
+/// the kernel and the emitter read one shape for a family at its index: `Vec(A, n)` written with a
+/// bare variable becomes the same `Indexed` node as `Vec(A, n + 1)`.
+pub fn normalize_indexed(declarations: &mut [Decl]) {
+    let mut shape: BTreeMap<Name, usize> = BTreeMap::new();
+    for declaration in declarations.iter() {
+        if let Decl::Data(data) = declaration
+            && data.indices.len() == 1
+        {
+            shape.insert(data.name.clone(), data.params.len());
+        }
+    }
+    if shape.is_empty() {
+        return;
+    }
+    for declaration in declarations.iter_mut() {
+        normalize_declaration(declaration, &shape);
+    }
+}
+
+fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, usize>) {
+    match declaration {
+        Decl::Def(def) => {
+            for param in &mut def.params {
+                normalize_param(param, shape);
+            }
+            if let Some(result) = &mut def.result {
+                normalize_sort(result, shape);
+            }
+            normalize_body(&mut def.body, shape);
+        }
+        Decl::Lemma(lemma) => {
+            for param in &mut lemma.params {
+                normalize_param(param, shape);
+            }
+            for given in &mut lemma.given {
+                normalize_formula(&mut given.formula, shape);
+            }
+            normalize_formula(&mut lemma.prove, shape);
+            match &mut lemma.body {
+                LemmaBody::Proof(proof) | LemmaBody::Both { proof, .. } => {
+                    normalize_proof(proof, shape);
+                }
+                _ => {}
+            }
+        }
+        Decl::Symbol(symbol) => {
+            for sort in &mut symbol.arguments {
+                normalize_sort(sort, shape);
+            }
+            normalize_sort(&mut symbol.result, shape);
+        }
+        Decl::Predicate(predicate) => {
+            for sort in &mut predicate.arguments {
+                normalize_sort(sort, shape);
+            }
+        }
+        Decl::Data(data) => {
+            for index in &mut data.indices {
+                normalize_sort(&mut index.sort, shape);
+            }
+            let self_params = data.params.len();
+            let self_indexed = data.indices.len() == 1 && shape.contains_key(&data.name);
+            for constructor in &mut data.constructors {
+                if let Some(constraint) = &mut constructor.constraint {
+                    normalize_term(&mut constraint.value, shape);
+                }
+                for field in &mut constructor.fields {
+                    normalize_field(field, shape);
+                    if self_indexed
+                        && field.sort == SortName::Opaque(data.name.clone())
+                        && field.arguments.len() == self_params + 1
+                    {
+                        let arguments: Vec<SortName> = field.arguments[..self_params]
+                            .iter()
+                            .cloned()
+                            .map(SortName::Opaque)
+                            .collect();
+                        let index = field.arguments[self_params].clone();
+                        *field = Field {
+                            sort: SortName::Indexed(
+                                data.name.clone(),
+                                arguments,
+                                vec![Term::Var(index)],
+                            ),
+                            arguments: Vec::new(),
+                        };
+                    }
+                }
+            }
+        }
+        Decl::Function(function) => {
+            for param in &mut function.params {
+                normalize_param(param, shape);
+            }
+            if let Some(result) = &mut function.result {
+                normalize_sort(result, shape);
+            }
+            for arm in &mut function.arms {
+                normalize_body(&mut arm.body, shape);
+            }
+        }
+        Decl::Relation(relation) => {
+            for param in &mut relation.params {
+                normalize_param(param, shape);
+            }
+            for clause in &mut relation.clauses {
+                for premise in &mut clause.premises {
+                    normalize_formula(premise, shape);
+                }
+                for argument in &mut clause.args {
+                    normalize_term(argument, shape);
+                }
+            }
+        }
+        Decl::Quotient(quotient) => {
+            normalize_formula(&mut quotient.refl.statement, shape);
+            normalize_formula(&mut quotient.symm.statement, shape);
+            normalize_formula(&mut quotient.trans.statement, shape);
+        }
+        Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
+    }
+}
+
+fn normalize_param(param: &mut Param, shape: &BTreeMap<Name, usize>) {
+    if let Param::Value {
+        sort: Some(sort), ..
+    } = param
+    {
+        normalize_sort(sort, shape);
+    }
+}
+
+fn normalize_field(field: &mut Field, shape: &BTreeMap<Name, usize>) {
+    normalize_sort(&mut field.sort, shape);
+}
+
+fn normalize_sort(sort: &mut SortName, shape: &BTreeMap<Name, usize>) {
+    match sort {
+        SortName::Seq(inner) | SortName::Set(inner) => normalize_sort(inner, shape),
+        SortName::Product(left, right) => {
+            normalize_sort(left, shape);
+            normalize_sort(right, shape);
+        }
+        SortName::Applied(name, arguments) => {
+            for argument in arguments.iter_mut() {
+                normalize_sort(argument, shape);
+            }
+            if let Some(&params) = shape.get(name)
+                && arguments.len() == params + 1
+            {
+                let trailing = arguments.pop().expect("the index argument is present");
+                let index = match trailing {
+                    SortName::Opaque(variable) => Term::Var(variable),
+                    other => crate::sort::constant(&other),
+                };
+                *sort = SortName::Indexed(name.clone(), arguments.clone(), vec![index]);
+            }
+        }
+        SortName::Indexed(name, arguments, terms) => {
+            for argument in arguments.iter_mut() {
+                normalize_sort(argument, shape);
+            }
+            for term in terms.iter_mut() {
+                normalize_term(term, shape);
+            }
+            let _ = name;
+        }
+        _ => {}
+    }
+}
+
+fn normalize_body(body: &mut Body, shape: &BTreeMap<Name, usize>) {
+    match body {
+        Body::Formula(formula) => normalize_formula(formula, shape),
+        Body::Term(term) => normalize_term(term, shape),
+    }
+}
+
+fn normalize_formula(formula: &mut Formula, shape: &BTreeMap<Name, usize>) {
+    match formula {
+        Formula::Atom(atom) => match atom {
+            Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+                normalize_term(a, shape);
+                normalize_term(b, shape);
+            }
+            Atom::Call(_, args) => {
+                for arg in args {
+                    normalize_term(arg, shape);
+                }
+            }
+            Atom::Falsum => {}
+        },
+        Formula::Not(inner) => normalize_formula(inner, shape),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            normalize_formula(a, shape);
+            normalize_formula(b, shape);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            normalize_term(&mut bind.set, shape);
+            normalize_formula(&mut bind.body, shape);
+        }
+    }
+}
+
+fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, usize>) {
+    match term {
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for arg in args {
+                normalize_term(arg, shape);
+            }
+        }
+        Term::Add(a, b)
+        | Term::Mul(a, b)
+        | Term::Sub(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b)
+        | Term::Cons(a, b)
+        | Term::Nth(a, b)
+        | Term::Append(a, b)
+        | Term::Repeat(a, b) => {
+            normalize_term(a, shape);
+            normalize_term(b, shape);
+        }
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => normalize_term(inner, shape),
+        Term::Seq(sort) => normalize_sort(sort, shape),
+        Term::Gfold(a, b, c, d) => {
+            normalize_term(a, shape);
+            normalize_term(b, shape);
+            normalize_term(c, shape);
+            normalize_term(d, shape);
+        }
+        Term::Powers(a, b, c, d, e) => {
+            normalize_term(a, shape);
+            normalize_term(b, shape);
+            normalize_term(c, shape);
+            normalize_term(d, shape);
+            normalize_term(e, shape);
+        }
+        Term::OfFn(count, index) => {
+            normalize_term(count, shape);
+            normalize_term(&mut index.body, shape);
+        }
+        Term::Filter(sequence, entry) => {
+            normalize_term(sequence, shape);
+            normalize_formula(&mut entry.body, shape);
+        }
+        Term::The(described) => normalize_formula(&mut described.body, shape),
+        Term::Cond(condition, first, second) => {
+            normalize_formula(condition, shape);
+            normalize_term(first, shape);
+            normalize_term(second, shape);
+        }
+        Term::Fold(sequence, identity, bind) => {
+            normalize_term(sequence, shape);
+            normalize_term(identity, shape);
+            normalize_term(&mut bind.body, shape);
+        }
+        Term::Match(scrutinee, arms) => {
+            normalize_term(scrutinee, shape);
+            for arm in arms {
+                normalize_term(&mut arm.term, shape);
+            }
+        }
+        Term::Comprehend(bind) => {
+            normalize_term(&mut bind.set, shape);
+            normalize_formula(&mut bind.body, shape);
+        }
+        _ => {}
+    }
+}
+
+fn normalize_proof(proof: &mut Proof, shape: &BTreeMap<Name, usize>) {
+    for local in &mut proof.locals {
+        for param in &mut local.params {
+            normalize_param(param, shape);
+        }
+        if let Some(result) = &mut local.result {
+            normalize_sort(result, shape);
+        }
+        normalize_body(&mut local.body, shape);
+    }
+    for step in &mut proof.steps {
+        normalize_formula(&mut step.statement, shape);
+        match &mut step.justification {
+            Justification::Rule {
+                terms, arguments, ..
+            } => {
+                for term in terms {
+                    normalize_term(term, shape);
+                }
+                for argument in arguments {
+                    match &mut argument.value {
+                        Value::Term(term) => normalize_term(term, shape),
+                        Value::Formula(formula) => normalize_formula(formula, shape),
+                    }
+                }
+            }
+            Justification::Cite { arguments, .. } => {
+                for argument in arguments {
+                    match &mut argument.value {
+                        Value::Term(term) => normalize_term(term, shape),
+                        Value::Formula(formula) => normalize_formula(formula, shape),
+                    }
+                }
+            }
+            Justification::Block {
+                blocks, arguments, ..
+            } => {
+                for argument in arguments {
+                    match &mut argument.value {
+                        Value::Term(term) => normalize_term(term, shape),
+                        Value::Formula(formula) => normalize_formula(formula, shape),
+                    }
+                }
+                for block in blocks {
+                    normalize_proof(block, shape);
+                }
+            }
+            Justification::Invoked { .. } => {}
+        }
     }
 }
 

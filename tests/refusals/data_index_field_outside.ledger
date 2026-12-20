@@ -1,0 +1,2 @@
+# A recursive field at an index the constructor's constraint leaves out of the result index.
+data Bad(A, n : Int) = c(A, Bad(A, k)) at n = 0

@@ -102,7 +102,13 @@ fn names(
                 }
             }
             Decl::Data(data) => {
+                for index in &mut data.indices {
+                    sort_name(&mut index.sort, replace)?;
+                }
                 for constructor in &mut data.constructors {
+                    if let Some(constraint) = &mut constructor.constraint {
+                        term(&mut constraint.value, replace)?;
+                    }
                     for field in &mut constructor.fields {
                         sort_name(&mut field.sort, replace)?;
                     }
@@ -154,6 +160,16 @@ fn sort_name(
             named(name, replace)?;
             for argument in arguments {
                 sort_name(argument, replace)?;
+            }
+            Ok(())
+        }
+        SortName::Indexed(name, arguments, terms) => {
+            named(name, replace)?;
+            for argument in arguments {
+                sort_name(argument, replace)?;
+            }
+            for index in terms {
+                term(index, replace)?;
             }
             Ok(())
         }
