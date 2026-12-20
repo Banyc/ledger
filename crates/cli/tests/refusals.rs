@@ -613,7 +613,7 @@ fn each_refusal_names_its_reason() {
              constructor's index constraint is Flag_on, so the arm does not refine the fibre index",
         ),
         (
-            "head_positive_index",
+            "head_int_positive_index",
             "the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the \
              constructor's index constraint is 0, so the arm does not refine the fibre index",
         ),
