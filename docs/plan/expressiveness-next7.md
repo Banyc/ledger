@@ -132,6 +132,20 @@ the O2 rule-level fibre induction is not landed). `match` refinement at the fibr
 (O2). Cross-index equality of one family is translated as `False` in Lean, matching the kernel's
 `data_disjoint` reading of disjoint fibres; same-index equality emits ordinary Lean equality.
 
+**Head at the positive index: kept refused, recorded.** The attempted statement is
+`def Head(v : Vec(A, k + 1)) : A = match v with | vnil => … | vcons(x, xs) => x` (written with
+the arm body `Vec_vnil` because no absurd term exists). `ledger check
+tests/refusals/head_positive_index.ledger` refuses it with exactly `the vnil arm of match on Vec
+has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so the arm does
+not refine the fibre index`. The obstruction is both the arm result sort and the index equation:
+`match` checks every arm at the function's result sort, the `vnil` arm binds no field of `A`, and
+`0 = k + 1` is **not** a contradiction over the `Int` index — `k = -1` satisfies it, and `vnil`
+inhabits `Vec(A, k + 1) = Vec(A, 0)` there. The arm is therefore reachable and no absurd-arm
+exemption can be sound; Lean's dependent `match` at an indexed fibre also rejects the impossible
+`Vec.vnil` pattern (`Vec.vnil` has type `Vec ?m 0`, not `Vec A (k + 1)`), and a `Vec.rec`
+emission would need a noncomputable body carrying an equality premise the statement cannot supply.
+Pinned in `crates/cli/tests/refusals.rs` as `head_positive_index`; no `std/` declaration moves.
+
 **Measured at `0f55671d`.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0
 refused, `report` 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
 axiom, no `source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_vec.ledger` (5 checked) and the
@@ -169,12 +183,31 @@ constraint in a step) and `tests/refusals/match_index_refinement.ledger` (unrefi
 Fold at the fibre is not refused; its step's surface binders do not include the varying index.
 `rules` stays 38, no rule added, no `axiom`, no `source: lean:`/`from: lean:`.
 
+**Dependent-pair match: kept refused, recorded.** The attempted definition matches two indexed
+values whose indices are the same variable:
+
+```
+def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))
+  | vcons(x, xs) => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))
+```
+
+`ledger check` on this definition refuses it with exactly `the vcons arm of
+match on Vec has sort Vec[k + 1], and the constructor's index constraint is k + 1, so the arm does
+not refine the fibre index` (`exit 1`, `1 checked, 1 refused`). The outer `vnil` arm refines `n` to
+`0`; the inner match's `vcons` arm keeps its own constraint `k + 1` in place instead of conjoining
+`n = 0` with `n = k + 1`, so its result sort `Vec[k + 1]` does not fit the fibre `Vec[n]` refined to
+`Vec[0]`. Pinned inline by `crates/cli/tests/refusals.rs::a_dependent_pair_match_is_refused`;
+`tests/refusals/match_index_refinement.ledger` keeps its own pinned refusal (an arm refining to
+neither `Vec[n]` nor the constructor's constraint), and no dependent-pair fixture is added.
+
 **Reduced.** The index remains over `Int` only (an index over a declared sort value stays O1's
 refusal). A nested match whose scrutinee index is a variable already refined by an enclosing arm
-keeps the inner constraint in place rather than conjoining the equations; no dependent-pair fixture
-is added. `Sort::Indexed` still carries the index term without the declaration's sort-parameter
-arguments (O1's shape), so a fold over a family instantiated at a concrete element sort is read at
-the declaration's parameter.
+keeps the inner constraint in place rather than conjoining the equations; no dependent-pair data
+fixture is added. `Sort::Indexed` still carries the index term without the declaration's
+sort-parameter arguments (O1's shape), so a fold over a family instantiated at a concrete element
+sort is read at the declaration's parameter.
 
 **Measured at `ea4ab6d1`.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0
 refused, `report` 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
@@ -184,8 +217,8 @@ two refusal files above; tests added in `crates/cli/tests/data.rs`,
 
 ## Final tally
 
-Measured at the tip, `ea4ab6d1` plus this docs-only record (O4 changes no `std/` file and adds no
-rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations and
+Measured at the tip, `ea4ab6d1` plus this docs-and-refusal-pin record (O4 changes no `std/` file and
+adds no rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations and
 0 refused; `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`; `ledger rules`
 lists **38**; `ledger primitives` lists **5**; `ledger check --audit std/main.ledger` has **0**
 unbacked; no `axiom`, no `source: lean:` and no `from: lean:`.
@@ -194,10 +227,10 @@ unbacked; no `axiom`, no `source: lean:` and no `from: lean:`.
 
 | item | state | measured effect |
 | --- | --- | --- |
-| O1 | landed, with one recorded reduction | The surface is as written: `data Vec(A, n : Int) = vnil at n = 0 \| vcons(A, Vec(A, k)) at n = k + 1`, `Vec(A, 3)` and `Vec(A, k + 1)` are `SortName::Indexed` sorts, and constructor application infers the result index from its recursive fields. `tests/data/indexed_vec.ledger` checks `5 checked, 0 refused` (`data Vec`, `Vec_vcons_inj`, `Vec_apart`, `Length`, `Length_vcons`). Emission writes the indexed `inductive`, `Vec_vcons_injective`, `Vec_vnil_vcons_apart`, `Vec_cases`, `Vec_principle` at the full index motive, and `Length` with `{n : ℤ}`, and `the_indexed_family_builds_in_lean` builds it under the pin. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`), and `data_indexed_family` stays refused (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). **Reduced:** the index is over `Int` only (an index over a declared sort value is refused with the same sort-index message), parameter reordering is not reinterpreted as an index, and the fibre elimination below is O2. |
-| O2 | landed, with the recorded reductions | `data_induction` over an indexed family builds the fibre principle: local index variables are bound over `Int`, each hypothesis and conclusion sits at the constructor's constraint, and the emitted step applies `Vec_principle` at the index motive and supplies the conclusion's index. `match` on an indexed scrutinee refines the index variable from each constructor's constraint in sort unification and returns the scrutinee's fibre; an arm outside the refinement is refused. A fibre description `the(v, R(…))` sorts at the fibre and its fallback is that fibre's constructor. `fold` over the indexed family checks; its helper `Vec_fold` takes `{n : ℤ}`, recurses on the constrained tail, and its step binds only payload and accumulator. `tests/data/indexed_fibre.ledger` checks `8 checked, 0 refused` (`data Vec`, `Length`, `Vec_length`, `Reindex`, `Reindex_vnil`, `SumCount`, `SumCount_self`, `Desc_at_fibre`), with `the_indexed_fibre_builds_in_lean` building it under the pin. Refusals pinned: `data_fibre_step` (`the given for Vec_vnil is `0 = 0`, and the step says `0 = n``) and `match_index_refinement` (`the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine the fibre index`). **Reduced:** the index remains over `Int`; a nested match on an already refined index keeps the inner constraint rather than conjoining equations, no dependent-pair fixture is added, and `Sort::Indexed` carries the index term without the declaration's sort-parameter arguments. |
+| O1 | landed, with the Int-only reduction and the recorded positive-index refusal | The surface is as written: `data Vec(A, n : Int) = vnil at n = 0 \| vcons(A, Vec(A, k)) at n = k + 1`, `Vec(A, 3)` and `Vec(A, k + 1)` are `SortName::Indexed` sorts, and constructor application infers the result index from its recursive fields. `tests/data/indexed_vec.ledger` checks `5 checked, 0 refused` (`data Vec`, `Vec_vcons_inj`, `Vec_apart`, `Length`, `Length_vcons`). Emission writes the indexed `inductive`, `Vec_vcons_injective`, `Vec_vnil_vcons_apart`, `Vec_cases`, `Vec_principle` at the full index motive, and `Length` with `{n : ℤ}`, and `the_indexed_family_builds_in_lean` builds it under the pin. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`), and `data_indexed_family` stays refused (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). **Reduced:** the index is over `Int` only (an index over a declared sort value is refused with the same sort-index message), parameter reordering is not reinterpreted as an index, and the fibre elimination below is O2. **Head kept refused, recorded:** the attempted `def Head(v : Vec(A, k + 1)) : A = match v with | vnil => … | vcons(x, xs) => x` (written with `Vec_vnil` for the `vnil` arm) refuses with `the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so the arm does not refine the fibre index`; the obstruction is that the arm must have the result sort `A`, and `0 = k + 1` is not false for `Int` (`k = -1` gives the inhabited fibre `Vec(A, 0)`), so the arm is reachable and no absurd-arm exemption is sound; pinned as `tests/refusals/head_positive_index.ledger` in `crates/cli/tests/refusals.rs`, with no `std/` declaration moved (`ledger check` 1348 declarations / 0 refused). |
+| O2 | landed, with the recorded reductions | `data_induction` over an indexed family builds the fibre principle: local index variables are bound over `Int`, each hypothesis and conclusion sits at the constructor's constraint, and the emitted step applies `Vec_principle` at the index motive and supplies the conclusion's index. `match` on an indexed scrutinee refines the index variable from each constructor's constraint in sort unification and returns the scrutinee's fibre; an arm outside the refinement is refused. A fibre description `the(v, R(…))` sorts at the fibre and its fallback is that fibre's constructor. `fold` over the indexed family checks; its helper `Vec_fold` takes `{n : ℤ}`, recurses on the constrained tail, and its step binds only payload and accumulator. `tests/data/indexed_fibre.ledger` checks `8 checked, 0 refused` (`data Vec`, `Length`, `Vec_length`, `Reindex`, `Reindex_vnil`, `SumCount`, `SumCount_self`, `Desc_at_fibre`), with `the_indexed_fibre_builds_in_lean` building it under the pin. Refusals pinned: `data_fibre_step` (`the given for Vec_vnil is `0 = 0`, and the step says `0 = n``) and `match_index_refinement` (`the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine the fibre index`). **Reduced:** the index remains over `Int`; a nested match on an already refined index keeps the inner constraint rather than conjoining equations, and `Sort::Indexed` carries the index term without the declaration's sort-parameter arguments. **Dependent-pair match kept refused, recorded:** `def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) = match v with | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys)) | vcons(x, xs) => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))` refuses with `the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index constraint is k + 1, so the arm does not refine the fibre index` (the outer `vnil` refinement `n = 0` is not conjoined with the inner `vcons` constraint); pinned inline by `crates/cli/tests/refusals.rs::a_dependent_pair_match_is_refused`, no dependent-pair fixture added, `std/` unchanged at 1348 / 0 refused. |
 | O3 | kept-refused, unchanged | The boundary fixtures all refuse at exit 1: `tests/refusals/boundary_term_family.ledger` (`f is not a set`), `boundary_funext.ledger` (`funext is not a lemma`), `boundary_quantified_function.ledger` (`f is a Int, not a statement`) and `boundary_quantified_relation.ledger` (`R is a Int, not a statement`); `data_field_set.ledger` (`Set Bad(A) is no container the elimination descends into`), `data_field_non_container.ledger` (`Pair is no declared container the elimination descends into`), `data_index_sort.ledger` (an index over sorts stays out) and `data_indexed_family.ledger` (parameter reordering stays the old refusal). The inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` remains and requires parser exit 2 with `a declaration was expected`. |
-| O4 | landed | This record: the counts measured against the tip binary, the O1/O2 stage labels at `0f55671d`/`ea4ab6d1`, the shape refusal rows corrected and extended to the indexed refusals, the per-file `N checked` lines verified against `ledger check std/main.ledger`, and the next6 tally bannered historical. No declaration, rule, primitive or `std/` statement moved. |
+| O4 | landed | This record: the counts measured against the tip binary, the O1/O2 stage labels at `0f55671d`/`ea4ab6d1`, the shape refusal rows corrected and extended to the indexed refusals, the per-file `N checked` lines verified against `ledger check std/main.ledger`, and the next6 tally bannered historical. The positive-index projection and dependent-pair match are recorded as refused with their exact statements, messages and obstructions, pinned by `tests/refusals/head_positive_index.ledger` and `crates/cli/tests/refusals.rs::a_dependent_pair_match_is_refused`. No declaration, rule, primitive or `std/` statement moved. |
 
 ### Exact Lean emission of the indexed inductive and recursor
 

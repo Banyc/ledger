@@ -675,7 +675,18 @@ keeps working. An arm whose result does not fit the refinement is refused (`the 
 Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the
 arm does not refine the fibre index`). Emission is Lean's indexed `match`, whose own dependent pattern
 matching refines the index; a constructor with a constant constraint carries its own annotation while
-one constrained by a field's index infers it from the fields.
+one constrained by a field's index infers it from the fields. A positive-index projection over `Vec`
+stays refused: `def Head(v : Vec(A, k + 1)) : A = match v with | vnil => … | vcons(x, xs) => x`
+fails at its `vnil` arm (`the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the
+constructor's index constraint is 0, so the arm does not refine the fibre index`), because the arm
+must have the function's result sort `A` while `vnil` binds no field of it, and `0 = k + 1` is not
+contradictory over `Int` (`k = -1` gives `Vec(A, 0)`, inhabited by `vnil`), so the arm is reachable
+and no absurd-arm marker is sound. `tests/refusals/head_positive_index.ledger` pins it. Matching two
+indexed values at the same index variable (`Swap(a, v : Vec(A, n), w : Vec(A, n))` with nested
+matches) is refused at the inner `vcons` arm (`the vcons arm of match on Vec has sort Vec[k + 1], and
+the constructor's index constraint is k + 1, so the arm does not refine the fibre index`) because
+the outer `vnil` refinement `n = 0` is not conjoined with the inner constraint;
+`crates/cli/tests/refusals.rs::a_dependent_pair_match_is_refused` pins it.
 
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
@@ -2106,7 +2117,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
-| a match arm that does not refine the fibre index (`match_index_refinement`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
+| a match arm that does not refine the fibre index (`match_index_refinement`, `head_positive_index`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
+| a match term whose arm does not refine the scrutinee's fibre (`a_dependent_pair_match_is_refused`) | `the <c> arm of match on <X> has sort <arm>, and the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
