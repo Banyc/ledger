@@ -974,12 +974,12 @@ fn an_indexed_nat_vec_emits_its_indexed_inductive_and_laws() {
     let module =
         std::fs::read_to_string(out.join("indexed_nat_vec.lean")).expect("the module is written");
     for line in [
-        "inductive Vec (A : Type) : Flag → Type where\n",
-        "  | vnil : Vec A Flag.on\n",
-        "  | vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)\n",
+        "inductive Vec (A : Type) : Nat → Type where\n",
+        "  | vnil : Vec A Nat.zero\n",
+        "  | vcons : {k : Nat} → A → Vec A k → Vec A (Nat.succ k)\n",
         "theorem Vec_vcons_injective",
         "theorem Vec_vnil_vcons_apart",
-        "exact Flag_on_off_apart k hn",
+        "exact Nat_zero_succ_apart k hn",
         "theorem Vec_cases",
         "theorem Vec_principle",
         "def Length {α",
@@ -1064,7 +1064,7 @@ fn the_indexed_nat_vec_builds_in_lean() {
     let scratch = Scratch::new("indexed-nat-vec-lean");
     let (_, module) = certified(&scratch, "indexed_nat_vec.ledger", "indexed_nat_vec");
     for line in [
-        "inductive Vec (A : Type) : Flag → Type where",
+        "inductive Vec (A : Type) : Nat → Type where",
         "theorem Vec_vcons_injective",
         "theorem Vec_vnil_vcons_apart",
         "theorem Vec_cases",

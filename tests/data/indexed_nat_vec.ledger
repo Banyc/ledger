@@ -1,9 +1,9 @@
-# A value-indexed family at a declared sort: the index is a `Flag` value, not an `Int`, and each
+# A value-indexed family at a declared sort: the index is a `Nat` value, not an `Int`, and each
 # constructor writes its result index with a constructor application of that sort. `docs/shape.md`
 # §2.4 states the declared-sort index form, its laws and its emission.
-data Flag = on | off(Flag)
+data Nat = zero | succ(Nat)
 
-data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
 
 # The constructor is injective at its own result index.
 lemma Vec_vcons_inj(x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)):
@@ -31,21 +31,21 @@ lemma Length_vcons(x : A, xs : Vec(A, k)):
     1. Length(Vec_vcons(x, xs)) = 1 + Length(xs) by eq_refl
 
 # The code of a vector is its index: the same structural recursion at the declared index sort.
-def Code(v : Vec(A, n)) : Flag =
+def Code(v : Vec(A, n)) : Nat =
   match v with
-  | vnil => Flag_on
-  | vcons(x, xs) => Flag_off(Code(xs))
+  | vnil => Nat_zero
+  | vcons(x, xs) => Nat_succ(Code(xs))
 
 lemma Code_vcons(x : A, xs : Vec(A, k)):
-  prove: Code(Vec_vcons(x, xs)) = Flag_off(Code(xs))
+  prove: Code(Vec_vcons(x, xs)) = Nat_succ(Code(xs))
   proof:
-    1. Code(Vec_vcons(x, xs)) = Flag_off(Code(xs)) by eq_refl
+    1. Code(Vec_vcons(x, xs)) = Nat_succ(Code(xs)) by eq_refl
 
 # Fibre induction: the motive mentions the index `n`, each step discharges its constructor
 # constraint, and the recursive hypothesis sits at the tail's index.
-lemma Vec_code(n : Flag):
-  given 1: Code(Vec_vnil) = Flag_on
-  given 2: all k in Flag: all x in A: all xs in Vec(A, k): Code(xs) = k => Code(Vec_vcons(x, xs)) = Flag_off(k)
+lemma Vec_code(n : Nat):
+  given 1: Code(Vec_vnil) = Nat_zero
+  given 2: all k in Nat: all x in A: all xs in Vec(A, k): Code(xs) = k => Code(Vec_vcons(x, xs)) = Nat_succ(k)
   prove: all v in Vec(A, n): Code(v) = n
   proof:
     3. all v in Vec(A, n): Code(v) = n by data_induction(1, 2, P = Code(v) = n)

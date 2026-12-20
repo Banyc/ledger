@@ -650,7 +650,7 @@ fn an_indexed_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
-/// A value-indexed family at a declared sort: `Vec(A, n)` at a `Flag` index, its constructors
+/// A value-indexed family at a declared sort: `Vec(A, n)` at a `Nat` index, its constructors
 /// comparing the index sort's own constructors, its laws, a structural definition, and a lemma by
 /// fibre induction.
 #[test]
@@ -659,7 +659,7 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     let (code, text) = run(&["check", &file]);
     assert_eq!(code, 0, "{text}");
     for line in [
-        "ok   data   Flag",
+        "ok   data   Nat",
         "ok   data   Vec",
         "ok   lemma Vec_vcons_inj",
         "ok   lemma Vec_apart",
