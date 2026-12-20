@@ -990,7 +990,11 @@ impl Display for Function {
             } else {
                 format!("{}({})", arm.constructor, arm.binders.join(", "))
             };
-            writeln!(f, "  | {head} => {}", arm.body)?;
+            let body = match &arm.body {
+                Body::Term(term) if matches!(term, Term::Match(..)) => format!("({term})"),
+                _ => arm.body.to_string(),
+            };
+            writeln!(f, "  | {head} => {body}")?;
         }
         Ok(())
     }

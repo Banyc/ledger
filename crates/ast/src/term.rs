@@ -491,14 +491,18 @@ impl Term {
             Term::Match(scrutinee, arms) => {
                 let mut text = format!("match {} with", scrutinee.text());
                 for arm in arms {
+                    let yielded = if matches!(&*arm.term, Term::Match(..)) {
+                        format!("({})", arm.term.text())
+                    } else {
+                        arm.term.text()
+                    };
                     if arm.binders.is_empty() {
-                        text.push_str(&format!(" | {} => {}", arm.constructor, arm.term.text()));
+                        text.push_str(&format!(" | {} => {yielded}", arm.constructor));
                     } else {
                         text.push_str(&format!(
-                            " | {}({}) => {}",
+                            " | {}({}) => {yielded}",
                             arm.constructor,
-                            arm.binders.join(", "),
-                            arm.term.text()
+                            arm.binders.join(", ")
                         ));
                     }
                 }

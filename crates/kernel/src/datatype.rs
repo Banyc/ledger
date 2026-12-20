@@ -585,6 +585,82 @@ pub fn index_apartness(
     apartness(datatypes, sort, index, constraint)
 }
 
+/// The index variable an index term writes, when it is a variable and not a constructor of a
+/// declared sort (a nullary constructor is spelled as a variable term).
+fn index_variable(datatypes: &Datatypes, term: &Term) -> Option<Name> {
+    match crate::sort::normalize_index(term) {
+        Term::Var(name) if datatypes.constructor(&name).is_none() => Some(name),
+        _ => None,
+    }
+}
+
+/// Bind the index variables a constructor constraint writes against the scrutinee's refined index:
+/// equal terms need no binding, a same-constructor application recurses into its fields, and a
+/// constraint variable binds to the structural subterm it meets.
+fn conjoin_constraint(
+    datatypes: &Datatypes,
+    constraint: &Term,
+    actual: &Term,
+    bindings: &mut BTreeMap<Name, Term>,
+) -> bool {
+    let constraint = crate::sort::normalize_index(constraint);
+    let actual = crate::sort::normalize_index(actual);
+    if crate::sort::index_equal(&constraint, &actual) {
+        return true;
+    }
+    match (&constraint, &actual) {
+        (Term::Var(name), _) if datatypes.constructor(name).is_none() => match bindings.get(name) {
+            Some(held) => crate::sort::index_equal(held, &actual),
+            None => {
+                bindings.insert(name.clone(), actual);
+                true
+            }
+        },
+        (Term::Call(left, left_args), Term::Call(right, right_args))
+            if left == right && left_args.len() == right_args.len() =>
+        {
+            left_args
+                .iter()
+                .zip(right_args)
+                .all(|(left, right)| conjoin_constraint(datatypes, left, right, bindings))
+        }
+        _ => false,
+    }
+}
+
+/// Refine one arm at an indexed family: the constraint is read against the scrutinee's index with
+/// every enclosing arm's substitution, an apart arm is unreachable, and the rest is conjoined field
+/// by field. The expected fibre index is that conjunction.
+pub fn refine_index_arm(
+    datatypes: &Datatypes,
+    family: &str,
+    sorts: &mut crate::sort::Sorts,
+    index: &Term,
+    constraint: &Term,
+) -> (Option<Apartness>, Term) {
+    let refined = sorts.refine_index(index);
+    let constraint = crate::sort::normalize_index(constraint);
+    let apartness = index_apartness(datatypes, family, &refined, &constraint);
+    match index_variable(datatypes, &refined) {
+        Some(variable) => {
+            let same = matches!(&constraint, Term::Var(name) if name == &variable);
+            if !same {
+                sorts.refine(variable, constraint);
+            }
+        }
+        None if apartness.is_none() => {
+            let mut bindings = BTreeMap::new();
+            if conjoin_constraint(datatypes, &constraint, &refined, &mut bindings) {
+                for (name, to) in bindings {
+                    sorts.refine(name, to);
+                }
+            }
+        }
+        None => {}
+    }
+    (apartness, sorts.refine_index(index))
+}
+
 /// The refusal for an `absurd` arm whose index constraint does not contradict the scrutinee's index.
 pub fn non_absurd_arm(constructor: &str, family: &str, constraint: &str, index: &str) -> String {
     format!(

@@ -3257,38 +3257,40 @@ fn function_body(
         } else {
             arm.clone()
         };
-        let body = match (&body_arm.body, &result_sort) {
-            (ast::Body::Term(term), Some(result)) => {
-                let term = env.normalize_term(term)?;
-                let mut recorded = Recorded::default();
-                kernel::env::sort_of(&term, &scope, env, sorts, &mut recorded)?;
-                let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
-                ctx.qualify(named);
-                ctx.function_body();
-                ctx.term(&term, result)?
-            }
-            (ast::Body::Formula(formula), None) => {
-                let formula = env.normalize(formula)?;
-                let mut recorded = Recorded::default();
-                kernel::env::well_sorted(&formula, &scope, env, sorts, &mut recorded)?;
-                let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
-                ctx.qualify(named);
-                ctx.function_body();
-                ctx.formula(&formula)?
-            }
-            (ast::Body::Term(_), None) => {
-                return Err(format!(
+        let saved = sorts.refinements().to_vec();
+        check::enter_arm_refinement(env, sorts, matched, clause);
+        let body = (|| -> Result<String, String> {
+            match (&body_arm.body, &result_sort) {
+                (ast::Body::Term(term), Some(result)) => {
+                    let term = env.normalize_term(term)?;
+                    let mut recorded = Recorded::default();
+                    kernel::env::sort_of(&term, &scope, env, sorts, &mut recorded)?;
+                    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                    ctx.qualify(named);
+                    ctx.function_body();
+                    ctx.term(&term, result)
+                }
+                (ast::Body::Formula(formula), None) => {
+                    let formula = env.normalize(formula)?;
+                    let mut recorded = Recorded::default();
+                    kernel::env::well_sorted(&formula, &scope, env, sorts, &mut recorded)?;
+                    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+                    ctx.qualify(named);
+                    ctx.function_body();
+                    ctx.formula(&formula)
+                }
+                (ast::Body::Term(_), None) => Err(format!(
                     "{} is a defined predicate, and an arm is a term",
                     function.name
-                ));
-            }
-            (ast::Body::Formula(_), Some(_)) => {
-                return Err(format!(
+                )),
+                (ast::Body::Formula(_), Some(_)) => Err(format!(
                     "{}'s arm is a statement, and its result is a sort",
                     function.name
-                ));
+                )),
             }
-        };
+        })();
+        sorts.restore_refinements(saved);
+        let body = body?;
         if clauses.integer() {
             let ast::Body::Term(term) = &arm.body else {
                 return Err(format!(

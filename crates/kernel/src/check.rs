@@ -562,6 +562,29 @@ fn declare_opened(
     Ok(held.clone())
 }
 
+/// Enter an arm's refinement at an indexed matched sort, returning its apartness, constraint and
+/// expected fibre index; `None` when the matched sort is not indexed.
+pub fn enter_arm_refinement(
+    env: &Env,
+    sorts: &mut Sorts,
+    matched: &ast::SortName,
+    clause: usize,
+) -> Option<(Option<crate::datatype::Apartness>, Term, Term)> {
+    let matched_sort = sorts.find(&sort_of_name(matched));
+    let crate::sort::Sort::Indexed(family, index) = &matched_sort else {
+        return None;
+    };
+    let data = env.datatype(family)?;
+    let value = data.constructors[clause]
+        .constraint
+        .as_ref()
+        .map(|constraint| crate::sort::normalize_index(&constraint.value))
+        .unwrap_or(Term::Int(0));
+    let (apartness, refined) =
+        crate::datatype::refine_index_arm(env.datatypes(), family, sorts, index, &value);
+    Some((apartness, refined, value))
+}
+
 /// Every arm's term at the sort the definition returns, or — for a defined predicate — every arm's
 /// statement well sorted, under the parameters and the arm's own field binders.
 fn arms_at_the_result(
@@ -596,23 +619,17 @@ fn arms_at_the_result(
             continue;
         };
         let saved = sorts.refinements().to_vec();
-        let mut constraint = None;
-        let mut apartness = None;
-        if let Some((family, index)) = &indexed
-            && let Some(data) = env.datatype(family)
-        {
-            let value = data.constructors[clause]
-                .constraint
-                .as_ref()
-                .map(|constraint| crate::sort::normalize_index(&constraint.value))
-                .unwrap_or(Term::Int(0));
-            if let Term::Var(variable) = crate::sort::normalize_index(index) {
-                sorts.refine(variable, value.clone());
-            }
-            let refined = sorts.refine_index(index);
-            apartness = crate::datatype::index_apartness(env.datatypes(), family, &refined, &value);
-            constraint = Some(value);
-        }
+        let (apartness, refined, constraint) =
+            match enter_arm_refinement(env, sorts, matched, clause) {
+                Some((apartness, refined, constraint)) => {
+                    (apartness, Some(refined), Some(constraint))
+                }
+                None => (
+                    None,
+                    indexed.as_ref().map(|(_, index)| sorts.refine_index(index)),
+                    None,
+                ),
+            };
         let mut scope = parameters.clone();
         for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), sort_of_name(&field.sort));
@@ -645,7 +662,10 @@ fn arms_at_the_result(
                             &arm.constructor,
                             family,
                             &constraint,
-                            &sorts.refine_index(index).to_string(),
+                            &refined
+                                .clone()
+                                .unwrap_or_else(|| sorts.refine_index(index))
+                                .to_string(),
                         ))
                     } else {
                         Err(crate::datatype::unindexed_absurd_arm(

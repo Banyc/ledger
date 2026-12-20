@@ -2192,6 +2192,7 @@ fn sort_of_unrecorded(
                 let saved = sorts.refinements().to_vec();
                 let mut constraint = None;
                 let mut apartness = None;
+                let mut refined = indexed.as_ref().map(|(_, index)| sorts.refine_index(index));
                 if let Some((family, index)) = &indexed
                     && let Some(data) = env.datatype(family)
                 {
@@ -2200,12 +2201,15 @@ fn sort_of_unrecorded(
                         .as_ref()
                         .map(|constraint| crate::sort::normalize_index(&constraint.value))
                         .unwrap_or(Term::Int(0));
-                    if let Term::Var(variable) = crate::sort::normalize_index(index) {
-                        sorts.refine(variable, value.clone());
-                    }
-                    let refined = sorts.refine_index(index);
-                    apartness =
-                        crate::datatype::index_apartness(env.datatypes(), family, &refined, &value);
+                    let (arm_apartness, expected) = crate::datatype::refine_index_arm(
+                        env.datatypes(),
+                        family,
+                        sorts,
+                        index,
+                        &value,
+                    );
+                    apartness = arm_apartness;
+                    refined = Some(expected);
                     constraint = Some(value);
                 }
                 let mut inner = scope.clone();
@@ -2232,7 +2236,10 @@ fn sort_of_unrecorded(
                                 &arm.constructor,
                                 family,
                                 &constraint,
-                                &sorts.refine_index(index).to_string(),
+                                &refined
+                                    .clone()
+                                    .unwrap_or_else(|| sorts.refine_index(index))
+                                    .to_string(),
                             )
                         } else {
                             crate::datatype::unindexed_absurd_arm(&arm.constructor, clauses.name())
@@ -2244,7 +2251,7 @@ fn sort_of_unrecorded(
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
                 let arm_sort = sorts.find(&arm_sort);
                 let is_fibre = if let Some((family, index)) = &indexed {
-                    let expected = sorts.refine_index(index);
+                    let expected = refined.clone().unwrap_or_else(|| sorts.refine_index(index));
                     matches!(&arm_sort, Sort::Indexed(name, actual)
                         if name == family
                             && crate::sort::index_equal(&sorts.refine_index(actual), &expected))
