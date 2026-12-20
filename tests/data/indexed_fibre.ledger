@@ -1,0 +1,50 @@
+# Elimination at the fibre of a value-indexed family. The index is a term (`Int`), each
+# constructor constrains it with `at n = …`, and `data_induction`, `match`, `the` and `fold` read
+# that constraint. `docs/shape.md` §2.4 states the fibre rules.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+# The structural length over the indexed sort: its `vcons` arm recurses on the field at the tail
+# index the declaration constrains.
+def Length(v : Vec(A, n)) : Int =
+  match v with
+  | vnil => 0
+  | vcons(x, xs) => 1 + Length(xs)
+
+# The fibre induction: the motive mentions the index `n`. The `vnil` step discharges the constraint
+# `n = 0`, the `vcons` step binds the tail index `k` and assumes the motive at `k`.
+lemma Vec_length(n : Int):
+  given 1: Length(Vec_vnil) = 0
+  given 2: all k in Z: all x in A: all xs in Vec(A, k): Length(xs) = k => Length(Vec_vcons(x, xs)) = k + 1
+  prove: all v in Vec(A, n): Length(v) = n
+  proof:
+    3. all v in Vec(A, n): Length(v) = n by data_induction(1, 2, P = Length(v) = n)
+
+# A `match` whose arms need the index refinement: `vnil` refines `n` to `0`, `vcons` refines it to
+# the tail's index plus one, so `Vec_vnil` and `Vec_vcons(a, xs)` are both at the scrutinee's fibre.
+def Reindex(a : A, v : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => Vec_vnil
+  | vcons(x, xs) => Vec_vcons(a, xs)
+
+lemma Reindex_vnil(a : A):
+  prove: Reindex(a, Vec_vnil) = Vec_vnil
+  proof:
+    1. Reindex(a, Vec_vnil) = Vec_vnil by eq_refl
+
+# `fold` over an indexed family whose step uses neither the varying index nor a fibre-dependent
+# operation: the fold helper takes the index as an implicit parameter and recurses on the tail.
+def SumCount(v : Vec(A, n)) : Int =
+  fold(v, 0, x, acc, 1 + acc)
+
+lemma SumCount_self(v : Vec(A, n)):
+  prove: SumCount(v) = SumCount(v)
+  proof:
+    1. SumCount(v) = SumCount(v) by eq_refl
+
+# A description at the fibre: the described value is at the indexed sort at index zero, and its
+# fallback is that fibre's constructor.
+lemma Desc_at_fibre:
+  given 1: some x in Vec(A, 0): x = Vec_vnil && all y in Vec(A, 0): y = Vec_vnil => y = x
+  prove: the(v, v = Vec_vnil) = Vec_vnil
+  proof:
+    2. the(v, v = Vec_vnil) = Vec_vnil by the_intro(1)

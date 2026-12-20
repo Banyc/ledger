@@ -385,6 +385,22 @@ impl<'a> Ctx<'a> {
                 }
                 text
             }
+            Term::Call(name, fields) if self.env.datatype(name).is_some_and(ast::Data::indexed) => {
+                let data = self
+                    .env
+                    .datatype(name)
+                    .expect("the branch read a declared sort");
+                if fields.len() != data.params.len() + 1 {
+                    return Err(format!(
+                        "{name} is applied to {} argument(s), and it takes {}",
+                        fields.len(),
+                        data.params.len() + 1
+                    ));
+                }
+                let index = fields[data.params.len()].clone();
+                let element = self.sort_argument(&Sort::Indexed(name.clone(), Box::new(index)))?;
+                format!("(Set.univ : Set {element})")
+            }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }
@@ -697,7 +713,7 @@ impl<'a> Ctx<'a> {
                                 ));
                             }
                         },
-                        Sort::Opaque(name) => {
+                        Sort::Opaque(name) | Sort::Indexed(name, _) => {
                             let data = self.env.datatype(name).ok_or_else(|| {
                                 format!("match reads {found}, and {found} is no declared sort")
                             })?;
@@ -753,7 +769,8 @@ impl<'a> Ctx<'a> {
                         let sequence = self.term(sequence, &container)?;
                         format!("(List.foldr (fun {entry} {acc} => {body}) {identity} {sequence})")
                     }
-                    Sort::Opaque(ref name) => {
+                    Sort::Opaque(ref name) | Sort::Indexed(ref name, _) => {
+                        let indexed = matches!(container, Sort::Indexed(..));
                         let data = self.env.datatype(name).cloned().ok_or_else(|| {
                             format!("fold reads {container}, which is no declaration")
                         })?;
@@ -765,7 +782,7 @@ impl<'a> Ctx<'a> {
                         let block = self.datatypes(&data.name);
                         let head = data.emitted_name().to_owned();
                         let constructor = &data.constructors[shape.step];
-                        if self.in_function {
+                        if self.in_function && !indexed {
                             let container_type = self.sort(&container)?;
                             let result = self.sort(&at)?;
                             let tag = self.collected.folds;
@@ -826,7 +843,7 @@ impl<'a> Ctx<'a> {
         &mut self,
         name: &Name,
         fields: &[Term],
-        expected: Option<&Sort>,
+        _expected: Option<&Sort>,
     ) -> Result<String, String> {
         let (data_name, head, clause, declared, sort) = {
             let (data, index) = self
@@ -835,18 +852,10 @@ impl<'a> Ctx<'a> {
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
             let result = if data.indexed() {
-                match expected.map(|sort| self.sorts.find(sort)) {
-                    Some(Sort::Indexed(other, index)) if other == data.name => {
-                        Some(Sort::Indexed(data.name.clone(), index))
-                    }
-                    _ if constructor.fields.is_empty() => {
-                        let index = constructor
-                            .constraint
-                            .as_ref()
-                            .map(|constraint| constraint.value.clone())
-                            .unwrap_or(Term::Int(0));
-                        Some(Sort::Indexed(data.name.clone(), Box::new(index)))
-                    }
+                match &constructor.constraint {
+                    Some(constraint) if !index_term_has_var(&constraint.value) => Some(
+                        Sort::Indexed(data.name.clone(), Box::new(constraint.value.clone())),
+                    ),
                     _ => None,
                 }
             } else if !data.params.is_empty() {
@@ -990,6 +999,35 @@ impl<'a> Ctx<'a> {
                 let second = self.default_of(&right)?;
                 Ok(format!("({first}, {second})"))
             }
+            Sort::Indexed(name, index) => {
+                let Some(data) = self.env.datatype(&name) else {
+                    return Err(format!(
+                        "a description at {name} has no default value for its fallback arm"
+                    ));
+                };
+                let index = kernel::sort::normalize_index(&index);
+                let constructor = data
+                    .constructors
+                    .iter()
+                    .find(|constructor| {
+                        constructor.fields.is_empty()
+                            && constructor.constraint.as_ref().is_some_and(|constraint| {
+                                kernel::sort::index_equal(
+                                    &kernel::sort::normalize_index(&constraint.value),
+                                    &index,
+                                )
+                            })
+                    })
+                    .ok_or_else(|| {
+                        format!(
+                            "a description at {name} has no default value at index {index} for its \
+                             fallback arm"
+                        )
+                    })?;
+                let block = self.datatypes(&data.name);
+                let head = data.emitted_name();
+                Ok(format!("{block}.{head}.{}", constructor.name))
+            }
             Sort::Opaque(name) => {
                 let Some(data) = self.env.datatype(&name) else {
                     return Err(format!(
@@ -1026,7 +1064,7 @@ impl<'a> Ctx<'a> {
                     }
                 ))
             }
-            Sort::Indexed(..) | Sort::Any | Sort::Var(_) => Err(format!(
+            Sort::Any | Sort::Var(_) => Err(format!(
                 "a description at {} has no default value for its fallback arm",
                 self.sorts.find(sort)
             )),
@@ -1393,6 +1431,18 @@ fn is_sequence_constant(set: &Term) -> bool {
 /// typed binder and no membership, so a rule whose conclusion binds the sort passes none.
 pub(crate) fn typed_binder(sort: &Sort) -> bool {
     matches!(sort, Sort::Seq(_))
+}
+
+/// Whether an index term mentions a local index variable, so a constructor whose result index is
+/// constant can carry its own sort annotation while one constrained by a field's index infers it.
+fn index_term_has_var(term: &Term) -> bool {
+    match term {
+        Term::Var(_) => true,
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            index_term_has_var(a) || index_term_has_var(b)
+        }
+        _ => false,
+    }
 }
 
 /// An index term as Lean's `ℤ` expression: variables and the arithmetic operators the index

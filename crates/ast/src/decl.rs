@@ -214,7 +214,19 @@ impl Data {
             return None;
         }
         let recursive = fields.iter().position(|field| {
-            field.recurs(self) && field.recursion_arguments(self) == self.params
+            if !field.recurs(self) {
+                return false;
+            }
+            match &field.sort {
+                SortName::Indexed(name, arguments, _) if self.indexed() && name == &self.name => {
+                    arguments.len() == self.params.len()
+                        && arguments
+                            .iter()
+                            .zip(&self.params)
+                            .all(|(argument, param)| argument == &SortName::Opaque(param.clone()))
+                }
+                _ => field.recursion_arguments(self) == self.params,
+            }
         })?;
         let payload = fields
             .iter()

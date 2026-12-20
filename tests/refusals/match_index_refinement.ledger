@@ -1,0 +1,8 @@
+# A `match` arm that needs the index to be zero in the constructor whose constraint is a successor:
+# the refinement the constructor gives is `n = k + 1`, so the arm does not discharge the fibre.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+def Bad(v : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => Vec_vnil
+  | vcons(x, xs) => Vec_vnil

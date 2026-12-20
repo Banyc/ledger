@@ -6,7 +6,8 @@ use ast::{Atom, Bind, Data, FBind, Formula, Name, SortName, Term};
 
 use super::{Facts, same};
 use crate::datatype::{Datatypes, at, constructor_term, field_set};
-use crate::subst::{Fresh, Holes, at_site, free_vars, predicate_holes};
+use crate::sort::normalize_index;
+use crate::subst::{Fresh, Holes, at_site, free_vars, predicate_holes, substitute};
 
 /// A written term as a constructor application: the declaration it constructs, the clause that writes
 /// it, and the fields it carries. A constructor of no fields is the name alone, which the surface
@@ -195,6 +196,136 @@ fn given(
     Ok(stated)
 }
 
+/// Every index variable a constructor's constraint mentions: the declaration's local variables
+/// (`k` in `at n = k + 1`), which the given binds over the integers.
+fn constraint_vars(term: &Term, into: &mut std::collections::BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            into.insert(name.clone());
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            constraint_vars(a, into);
+            constraint_vars(b, into);
+        }
+        _ => {}
+    }
+}
+
+/// An index term with the declaration's local index variables renamed to the names the given binds.
+fn rename_index(term: &Term, names: &std::collections::BTreeMap<Name, Name>) -> Term {
+    match term {
+        Term::Var(name) => names
+            .get(name)
+            .map(|held| Term::Var(held.clone()))
+            .unwrap_or_else(|| term.clone()),
+        Term::Add(a, b) => Term::Add(
+            rename_index(a, names).boxed(),
+            rename_index(b, names).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            rename_index(a, names).boxed(),
+            rename_index(b, names).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            rename_index(a, names).boxed(),
+            rename_index(b, names).boxed(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(|arg| rename_index(arg, names)).collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// One clause's given at a fibre: the declaration's index variables are bound over `Int`, the motive
+/// is written at the constructor's constraint for the conclusion and at the recursive field's index
+/// for each induction hypothesis.
+#[allow(clippy::too_many_arguments)]
+fn fibre_given(
+    data: &Data,
+    index: usize,
+    names: &[Name],
+    body: &Formula,
+    holes: &Holes,
+    index_var: &Name,
+    fresh: &mut Fresh,
+    datatypes: &Datatypes,
+) -> Result<Formula, String> {
+    let constructor = &data.constructors[index];
+    let constraint = constructor
+        .constraint
+        .as_ref()
+        .ok_or_else(|| format!("{} writes no index constraint", constructor.name))?;
+    let mut local = std::collections::BTreeSet::new();
+    constraint_vars(&constraint.value, &mut local);
+    let mut renamed = std::collections::BTreeMap::new();
+    for variable in local {
+        renamed.insert(variable, fresh.next("i"));
+    }
+    let result_index = normalize_index(&rename_index(&constraint.value, &renamed));
+    let conclusion_body = substitute(body, index_var, &result_index, &mut Fresh::default());
+    let applied: Vec<Term> = names.iter().cloned().map(Term::Var).collect();
+    let mut stated = at_site(
+        "P",
+        &conclusion_body,
+        holes,
+        &[constructor_term(data, index, applied)],
+    )?;
+    for (position, field) in constructor.fields.iter().enumerate().rev() {
+        if field.recurs(data) {
+            let tail_index = match &field.sort {
+                SortName::Indexed(_, _, terms) if !terms.is_empty() => {
+                    normalize_index(&rename_index(&terms[0], &renamed))
+                }
+                _ => {
+                    return Err(format!(
+                        "{}'s recursive field writes no index to induct at",
+                        constructor.name
+                    ));
+                }
+            };
+            let assumed_body = substitute(body, index_var, &tail_index, &mut Fresh::default());
+            let assumed = at_site(
+                "P",
+                &assumed_body,
+                holes,
+                &[Term::Var(names[position].clone())],
+            )?;
+            stated = Formula::Imply(assumed.boxed(), stated.boxed());
+        } else if let Some(nesting) = field
+            .recursion_with(data, datatypes.all())
+            .filter(|nesting| !nesting.containers.is_empty())
+        {
+            let assumed = entries(
+                &nesting.containers,
+                &names[position],
+                body,
+                holes,
+                fresh,
+                datatypes,
+            )?;
+            stated = Formula::Imply(assumed.boxed(), stated.boxed());
+        }
+    }
+    for (field, name) in constructor.fields.iter().zip(names).rev() {
+        let set = rename_index(&field_set(field), &renamed);
+        stated = Formula::All(Bind {
+            var: name.clone(),
+            set,
+            body: stated.boxed(),
+        });
+    }
+    for name in renamed.values().rev() {
+        stated = Formula::All(Bind {
+            var: name.clone(),
+            set: Term::Ints,
+            body: stated.boxed(),
+        });
+    }
+    Ok(stated)
+}
+
 /// "Every entry of the container satisfies `P`": a sequence's is its filter; a declared container's
 /// is the least set its constructors generate under that predicate, the container's own induction.
 fn entries(
@@ -334,6 +465,25 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
     }
     let body = facts.predicate("P")?.clone();
     let holes = holes(facts)?;
+    let fibre_index = if data.indexed() {
+        let (_, index_term) = facts.datatypes().indexed_instance(&set).ok_or_else(|| {
+            format!(
+                "data_induction over {name} binds a fibre `{name}(…, n)`, and `{}` is no fibre",
+                bind.set
+            )
+        })?;
+        match normalize_index(&index_term) {
+            Term::Var(variable) => Some(variable),
+            other => {
+                return Err(format!(
+                    "data_induction over {name} concludes at a variable index, and `{other}` is no \
+                     variable"
+                ));
+            }
+        }
+    } else {
+        None
+    };
     let mut fresh = Fresh::default();
     fresh.seed(free_vars(&body));
     fresh.seed(free_vars(written));
@@ -344,15 +494,27 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         let names: Vec<Name> = (0..constructor.fields.len())
             .map(|position| fresh.next(&format!("f{position}")))
             .collect();
-        let expected = given(
-            &data,
-            index,
-            &names,
-            &body,
-            &holes,
-            &mut fresh,
-            facts.datatypes(),
-        )?;
+        let expected = match &fibre_index {
+            Some(index_var) => fibre_given(
+                &data,
+                index,
+                &names,
+                &body,
+                &holes,
+                index_var,
+                &mut fresh,
+                facts.datatypes(),
+            )?,
+            None => given(
+                &data,
+                index,
+                &names,
+                &body,
+                &holes,
+                &mut fresh,
+                facts.datatypes(),
+            )?,
+        };
         same(
             facts,
             &expected,

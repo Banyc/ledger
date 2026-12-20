@@ -650,6 +650,28 @@ fn an_indexed_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// Elimination at the fibre: fibre induction at the index motive, a `match` whose arms use the
+/// index refinement, a `fold` over the indexed family, and a description at the fibre.
+#[test]
+fn an_indexed_family_eliminates_at_the_fibre() {
+    let file = tree("data/indexed_fibre.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Vec",
+        "ok   fun    Length",
+        "ok   lemma Vec_length",
+        "ok   fun    Reindex",
+        "ok   lemma Reindex_vnil",
+        "ok   def   SumCount",
+        "ok   lemma SumCount_self",
+        "ok   lemma Desc_at_fibre",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A `match` term on a declared sort: a nested match in a definition arm, a match in a lemma
 /// statement, and a recursion through a match on a recursive field, all definitional.
 #[test]

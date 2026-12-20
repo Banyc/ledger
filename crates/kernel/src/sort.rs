@@ -137,13 +137,14 @@ impl Display for Sort {
 }
 
 /// Union-find over sorts, so a parameter's sort is decided by its first use, and the applications a
-/// predicate parameter was applied at. A clone is a snapshot one comparison reads without minting a
-/// sort the enclosing elaboration keeps.
+/// predicate parameter was applied at.
 #[derive(Clone, Default)]
 pub struct Sorts {
     bindings: Vec<Option<Sort>>,
     applied: Vec<(Name, Vec<Sort>)>,
     containers: std::collections::BTreeMap<Name, SortName>,
+    /// Arm refinements, restored after each arm.
+    refinements: Vec<(Name, Term)>,
 }
 
 impl Sorts {
@@ -152,6 +153,28 @@ impl Sorts {
     /// instantiation in a statement.
     pub fn set_containers(&mut self, containers: std::collections::BTreeMap<Name, SortName>) {
         self.containers = containers;
+    }
+
+    pub fn refinements(&self) -> &[(Name, Term)] {
+        &self.refinements
+    }
+
+    pub fn restore_refinements(&mut self, held: Vec<(Name, Term)>) {
+        self.refinements = held;
+    }
+
+    pub fn refine(&mut self, name: Name, to: Term) {
+        self.refinements.push((name, to));
+    }
+
+    /// An index term with every arm refinement substituted, normalized so the constraint equation
+    /// is read as the declaration states it.
+    pub fn refine_index(&self, term: &Term) -> Term {
+        let mut held = term.clone();
+        for (name, to) in &self.refinements {
+            held = replace_index_var(&held, name, to);
+        }
+        normalize_index(&held)
     }
 
     pub fn container(&self, name: &str) -> Option<&SortName> {
@@ -252,7 +275,9 @@ impl Sorts {
             (Sort::Product(a, b), Sort::Product(c, d)) => {
                 self.compatible(&a, &c) && self.compatible(&b, &d)
             }
-            (Sort::Indexed(a, x), Sort::Indexed(b, y)) => a == b && index_equal(&x, &y),
+            (Sort::Indexed(a, x), Sort::Indexed(b, y)) => {
+                a == b && index_equal(&self.refine_index(&x), &self.refine_index(&y))
+            }
             (a, b) => a == b,
         }
     }
@@ -268,7 +293,11 @@ impl Sorts {
                 self.unify(&a, &c)?;
                 self.unify(&b, &d)
             }
-            (Sort::Indexed(a, x), Sort::Indexed(b, y)) if a == b && index_equal(&x, &y) => Ok(()),
+            (Sort::Indexed(a, x), Sort::Indexed(b, y))
+                if a == b && index_equal(&self.refine_index(&x), &self.refine_index(&y)) =>
+            {
+                Ok(())
+            }
             (a, b) if a == b => Ok(()),
             (a, b) => Err(format!("{a} is not {b}")),
         }
@@ -326,6 +355,39 @@ impl Sorts {
 /// `0 + 1` and `1` are one index and a `match`-free constructor application unifies with a literal.
 pub fn index_equal(left: &Term, right: &Term) -> bool {
     normalize_index(left) == normalize_index(right)
+}
+
+/// One variable in an index term replaced by a term, for an arm's refinement.
+fn replace_index_var(term: &Term, hole: &str, to: &Term) -> Term {
+    match term {
+        Term::Var(name) if name == hole => to.clone(),
+        Term::Var(_) => term.clone(),
+        Term::Add(a, b) => Term::Add(
+            replace_index_var(a, hole, to).boxed(),
+            replace_index_var(b, hole, to).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            replace_index_var(a, hole, to).boxed(),
+            replace_index_var(b, hole, to).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            replace_index_var(a, hole, to).boxed(),
+            replace_index_var(b, hole, to).boxed(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| replace_index_var(arg, hole, to))
+                .collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| replace_index_var(arg, hole, to))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 /// Fold integer `+`, `-` and `*` on literals in an index term, leaving variables and other terms.

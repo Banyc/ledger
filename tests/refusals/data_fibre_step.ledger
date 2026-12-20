@@ -1,0 +1,15 @@
+# A fibre induction step that states the motive at the variable index instead of discharging the
+# constructor's index constraint `n = 0` at `vnil`.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+def Length(v : Vec(A, n)) : Int =
+  match v with
+  | vnil => 0
+  | vcons(x, xs) => 1 + Length(xs)
+
+lemma Vec_length(n : Int):
+  given 1: Length(Vec_vnil) = n
+  given 2: all k in Z: all x in A: all xs in Vec(A, k): Length(xs) = k => Length(Vec_vcons(x, xs)) = k + 1
+  prove: all v in Vec(A, n): Length(v) = n
+  proof:
+    3. all v in Vec(A, n): Length(v) = n by data_induction(1, 2, P = Length(v) = n)

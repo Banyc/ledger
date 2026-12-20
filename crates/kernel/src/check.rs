@@ -584,47 +584,81 @@ fn arms_at_the_result(
         return Ok(());
     };
     let result = function.result.as_ref().map(sort_of_name);
+    let matched_sort = sorts.find(&sort_of_name(matched));
+    let indexed = match &matched_sort {
+        crate::sort::Sort::Indexed(name, index) => Some((name.clone(), (**index).clone())),
+        _ => None,
+    };
     let mut parameters = Scope::default();
     bind_params(&mut parameters, &function.params, sorts);
     for arm in &function.arms {
         let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
         };
+        let saved = sorts.refinements().to_vec();
+        let mut constraint = None;
+        if let Some((family, index)) = &indexed
+            && let Some(data) = env.datatype(family)
+        {
+            let value = data.constructors[clause]
+                .constraint
+                .as_ref()
+                .map(|constraint| crate::sort::normalize_index(&constraint.value))
+                .unwrap_or(Term::Int(0));
+            if let Term::Var(variable) = crate::sort::normalize_index(index) {
+                sorts.refine(variable, value.clone());
+            }
+            constraint = Some(value);
+        }
         let mut scope = parameters.clone();
         for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), sort_of_name(&field.sort));
         }
-        match (&arm.body, &result) {
-            (Body::Formula(body), None) => {
-                env.open_parameters(&function.params);
-                let checked = well_sorted(body, &scope, env, sorts, recorded);
-                env.close_parameters();
-                checked?;
-            }
-            (Body::Formula(_), Some(_)) => {
-                return Err(format!(
+        let checked = (|| -> Result<(), String> {
+            match (&arm.body, &result) {
+                (Body::Formula(body), None) => {
+                    env.open_parameters(&function.params);
+                    let checked = well_sorted(body, &scope, env, sorts, recorded);
+                    env.close_parameters();
+                    checked
+                }
+                (Body::Formula(_), Some(_)) => Err(format!(
                     "{}'s arm is a statement, and {}'s result is a sort",
                     arm.constructor, function.name
-                ));
-            }
-            (Body::Term(_), None) => {
-                return Err(format!(
+                )),
+                (Body::Term(_), None) => Err(format!(
                     "{} is a defined predicate, and its arm {} is a term",
                     function.name, arm.constructor
-                ));
+                )),
+                (Body::Term(body), Some(result)) => {
+                    let found = sort_of(body, &scope, env, sorts, recorded)?;
+                    let found = sorts.find(&found);
+                    let wanted = sorts.find(result);
+                    sorts.unify(&found, &wanted).map_err(|_| {
+                        if let Some((family, _)) = &indexed {
+                            let constraint = constraint
+                                .as_ref()
+                                .map(ToString::to_string)
+                                .unwrap_or_else(|| "0".to_owned());
+                            format!(
+                                "the {} arm of match on {family} has sort {found}, and {}'s \
+                                 result is {wanted}: the constructor's index constraint is \
+                                 {constraint}, so the arm does not refine the fibre index",
+                                arm.constructor, function.name
+                            )
+                        } else {
+                            format!(
+                                "{}'s arm is a {found}, and {}'s result is {wanted}",
+                                arm.constructor, function.name
+                            )
+                        }
+                    })?;
+                    Ok(())
+                }
             }
-            (Body::Term(body), Some(result)) => {
-                let found = sort_of(body, &scope, env, sorts, recorded)?;
-                let found = sorts.find(&found);
-                let wanted = sorts.find(result);
-                sorts.unify(&found, &wanted).map_err(|_| {
-                    format!(
-                        "{}'s arm is a {found}, and {}'s result is {wanted}",
-                        arm.constructor, function.name
-                    )
-                })?;
-            }
-        }
+        })();
+        sorts.restore_refinements(saved);
+        checked?;
     }
     Ok(())
 }
@@ -1685,6 +1719,21 @@ impl Checker {
                             .is_some() =>
                     {
                         self.sorts.fresh()
+                    }
+                    Sort::Indexed(sort, _)
+                        if self
+                            .env
+                            .datatype(&sort)
+                            .and_then(ast::Data::fold_shape)
+                            .is_some() =>
+                    {
+                        let parameter = self
+                            .env
+                            .datatype(&sort)
+                            .and_then(ast::Data::fold_shape)
+                            .expect("the branch read the shape")
+                            .parameter;
+                        Sort::Opaque(parameter)
                     }
                     found => {
                         return Err(format!(

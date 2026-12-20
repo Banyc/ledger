@@ -1589,6 +1589,16 @@ fn fold_helper_text(data: &ast::Data, name: &str) -> String {
     let payload = fields[shape.payload].clone();
     let recursive = fields[shape.recursive].clone();
     let base_pattern = format!("{name}.{}", base.name);
+    if data.indexed() {
+        return format!(
+            "def {name}_fold {{{parameter} : Type}} {{{result} : Type}} (e : {result}) \
+             (f : {parameter} → {result} → {result}) : \
+             {{n : ℤ}} → {name} {parameter} n → {result}\n  | _, {base_pattern} => e\n  | _, {name}.{} {} => \
+             f {payload} ({name}_fold e f {recursive})\n\n",
+            step.name,
+            fields.join(" "),
+        );
+    }
     format!(
         "def {name}_fold {{{parameter} : Type}} {{{result} : Type}} (e : {result}) \
          (f : {parameter} → {result} → {result}) : \

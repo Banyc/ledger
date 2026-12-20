@@ -1186,6 +1186,14 @@ impl Env {
             },
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
+                    if data.indexed() && args.len() == data.params.len() + 1 {
+                        return Ok(Term::Call(
+                            name.clone(),
+                            args.iter()
+                                .map(|arg| self.unfold_term(arg))
+                                .collect::<Result<_, _>>()?,
+                        ));
+                    }
                     return Ok(Term::Opaque(self.applied_set(data, args)?));
                 }
                 if self.quotient_of_map(name).is_some() || self.quotient_of_rep(name).is_some() {
@@ -1755,7 +1763,28 @@ fn sort_of_unrecorded(
                 })?;
                 return Ok(Sort::Opaque(quotient.base.clone()));
             }
-            if env.datatype(name).is_some() {
+            if let Some(data) = env.datatype(name) {
+                if data.indexed() {
+                    if args.len() != data.params.len() + 1 {
+                        return Err(format!(
+                            "{name} is applied to {} argument(s), and it takes {}",
+                            args.len(),
+                            data.params.len() + 1
+                        ));
+                    }
+                    let index_term = args[data.params.len()].clone();
+                    let found = sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
+                    sorts.unify(&found, &Sort::Int).map_err(|_| {
+                        format!(
+                            "{name}'s index `{index_term}` is {found}, and an indexed family's \
+                             index is an Int"
+                        )
+                    })?;
+                    return Ok(Sort::Set(Box::new(Sort::Indexed(
+                        data.name.clone(),
+                        Box::new(index_term),
+                    ))));
+                }
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
             }
             let Some((data, index)) = env.constructor(name) else {
@@ -2119,9 +2148,14 @@ fn sort_of_unrecorded(
         Term::Match(scrutinee, arms) => {
             let found = sort_of_shadowed(scrutinee, scope, env, sorts, recorded, shadow)?;
             let found = sorts.find(&found);
+            let indexed = match &found {
+                Sort::Indexed(name, index) => Some((name.clone(), (**index).clone())),
+                _ => None,
+            };
             let clauses = env.match_clauses(&found, sorts)?;
             let mut seen = BTreeSet::new();
-            let mut result: Option<Sort> = None;
+            let mut fixed: Option<Sort> = None;
+            let mut fibre: Option<(Name, Term)> = None;
             for arm in arms {
                 let Some(constructor) = clauses.position(&arm.constructor) else {
                     return Err(format!(
@@ -2146,6 +2180,21 @@ fn sort_of_unrecorded(
                         arm.binders.len()
                     ));
                 }
+                let saved = sorts.refinements().to_vec();
+                let mut constraint = None;
+                if let Some((family, index)) = &indexed
+                    && let Some(data) = env.datatype(family)
+                {
+                    let value = data.constructors[constructor]
+                        .constraint
+                        .as_ref()
+                        .map(|constraint| crate::sort::normalize_index(&constraint.value))
+                        .unwrap_or(Term::Int(0));
+                    if let Term::Var(variable) = crate::sort::normalize_index(index) {
+                        sorts.refine(variable, value.clone());
+                    }
+                    constraint = Some(value);
+                }
                 let mut inner = scope.clone();
                 let mut deeper = shadow.clone();
                 let mut bound = BTreeSet::new();
@@ -2161,17 +2210,50 @@ fn sort_of_unrecorded(
                 }
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
                 let arm_sort = sorts.find(&arm_sort);
-                match &result {
-                    Some(held) => {
-                        let held = sorts.find(held);
-                        sorts.unify(&held, &arm_sort).map_err(|_| {
-                            format!(
-                                "match arms have one sort, and the arms are {held} and {arm_sort}"
-                            )
-                        })?;
+                let is_fibre = if let Some((family, index)) = &indexed {
+                    let expected = sorts.refine_index(index);
+                    matches!(&arm_sort, Sort::Indexed(name, actual)
+                        if name == family
+                            && crate::sort::index_equal(&sorts.refine_index(actual), &expected))
+                } else {
+                    false
+                };
+                if is_fibre {
+                    let (family, index) = indexed.clone().expect("an indexed scrutinee");
+                    if let Some(held) = &fixed {
+                        return Err(format!(
+                            "match arms have one sort, and the arms are {held} and {arm_sort}"
+                        ));
                     }
-                    None => result = Some(arm_sort),
+                    if fibre.is_none() {
+                        fibre = Some((family, index));
+                    }
+                } else {
+                    if let Some((family, _)) = &fibre {
+                        let constraint = constraint
+                            .map(|value| value.to_string())
+                            .unwrap_or_else(|| "0".to_owned());
+                        return Err(format!(
+                            "the {} arm of match on {family} has sort {arm_sort}, and the \
+                             constructor's index constraint is {constraint}, so the arm does not \
+                             refine the fibre index",
+                            arm.constructor
+                        ));
+                    }
+                    match &fixed {
+                        Some(held) => {
+                            let held = sorts.find(held);
+                            sorts.unify(&held, &arm_sort).map_err(|_| {
+                                format!(
+                                    "match arms have one sort, and the arms are {held} and \
+                                     {arm_sort}"
+                                )
+                            })?;
+                        }
+                        None => fixed = Some(arm_sort),
+                    }
                 }
+                sorts.restore_refinements(saved);
             }
             if seen.len() != clauses.count() {
                 return Err(format!(
@@ -2181,12 +2263,16 @@ fn sort_of_unrecorded(
                     clauses.count()
                 ));
             }
-            result.ok_or_else(|| {
-                format!(
-                    "match on {} writes no arm, and a match needs one per constructor",
-                    clauses.name()
-                )
-            })?
+            if let Some((family, index)) = fibre {
+                Sort::Indexed(family, Box::new(index))
+            } else {
+                fixed.ok_or_else(|| {
+                    format!(
+                        "match on {} writes no arm, and a match needs one per constructor",
+                        clauses.name()
+                    )
+                })?
+            }
         }
     })
 }
@@ -2211,6 +2297,13 @@ fn fold_element(container: &Sort, env: &Env, sorts: &mut Sorts) -> Result<Sort, 
         }
         Sort::Opaque(name) => match env.datatype(&name).and_then(Data::fold_shape) {
             Some(_) => Ok(sorts.fresh()),
+            None => Err(format!(
+                "fold reads {container}, and {container} is no declared container: a fold folds a \
+                 sequence or a declared sort with one base constructor and one payload constructor"
+            )),
+        },
+        Sort::Indexed(name, _) => match env.datatype(&name).and_then(Data::fold_shape) {
+            Some(shape) => Ok(Sort::Opaque(shape.parameter)),
             None => Err(format!(
                 "fold reads {container}, and {container} is no declared container: a fold folds a \
                  sequence or a declared sort with one base constructor and one payload constructor"

@@ -916,6 +916,53 @@ fn the_indexed_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// Elimination at the fibre emits the index motive through the recursor, the refined `match`, the
+/// indexed fold helper, and the fibre description's fallback.
+#[test]
+fn an_indexed_family_emits_its_fibre_elimination() {
+    let scratch = Scratch::new("indexed-fibre-emit");
+    let main = installed_as(&scratch, "indexed_fibre.ledger", "indexed_fibre");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the fibre fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("indexed_fibre.lean")).expect("the module is written");
+    for line in [
+        "Datatype.Vec_principle (P := fun (\u{ab}fibre.index\u{bb} : \u{2124}) (v : Datatype.Vec α",
+        "def Reindex {α",
+        "def Vec_fold {A : Type} {R : Type} (e : R) (f : A → R → R) : {n : \u{2124}} → Vec A n → R",
+        "Datatype.Vec_fold (0 : \u{2124})",
+        "else Datatype.Vec.vnil",
+        "theorem Vec_length",
+        "theorem Desc_at_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The fibre elimination with Lean behind it: fibre induction, the refined match, the indexed fold
+/// helper and the description at the fibre all build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_fibre_builds_in_lean() {
+    let scratch = Scratch::new("indexed-fibre-lean");
+    let (_, module) = certified(&scratch, "indexed_fibre.ledger", "indexed_fibre");
+    for line in [
+        "inductive Vec (A : Type) : \u{2124} → Type where",
+        "theorem Vec_principle",
+        "def Vec_fold",
+        "def Length",
+        "def Reindex",
+        "theorem Vec_length",
+        "theorem Reindex_vnil",
+        "theorem SumCount_self",
+        "theorem Desc_at_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A `match` term emits Lean's own `match`, with each arm's constructor pattern naming the declared
 /// sort's constructor and its binders, so the nested match in a definition arm is Lean's.
 #[test]

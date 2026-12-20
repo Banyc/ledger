@@ -587,6 +587,15 @@ fn each_refusal_names_its_reason() {
             "match_duplicate_arm",
             "on is written twice, and one constructor of Flag is one arm",
         ),
+        (
+            "data_fibre_step",
+            "the given for Vec_vnil is `0 = 0`, and the step says `0 = n`",
+        ),
+        (
+            "match_index_refinement",
+            "the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the \
+             constructor's index constraint is k + 1, so the arm does not refine the fibre index",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

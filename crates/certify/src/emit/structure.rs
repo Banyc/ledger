@@ -1806,13 +1806,43 @@ impl Walk<'_> {
             return Err(format!("`{}` is {set}, and not a set", bind.set));
         };
         let over_sequences = matches!(self.sorts.find(&element), Sort::Seq(_));
-        let predicate = self.predicate_text(
-            number,
-            "P",
-            &[Some((*element).clone())],
-            &predicate.clone(),
-            &named,
-        )?;
+        let fibre = if data.indexed() {
+            let (_, index_term) = self
+                .env
+                .datatypes()
+                .indexed_instance(&bind.set)
+                .ok_or_else(|| {
+                    format!(
+                        "data_induction over {name} binds a fibre `{name}(…, n)`, and `{}` is no \
+                         fibre",
+                        bind.set
+                    )
+                })?;
+            let index_term = self.env.normalize_term(&index_term)?;
+            match kernel::sort::normalize_index(&index_term) {
+                Term::Var(variable) => Some((variable, index_term)),
+                other => {
+                    return Err(format!(
+                        "data_induction over {name} concludes at a variable index, and `{other}` is \
+                         no variable"
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        let predicate = match &fibre {
+            Some((index_var, _)) => {
+                self.fibre_predicate_text(number, &data, index_var, &predicate.clone(), &named)?
+            }
+            None => self.predicate_text(
+                number,
+                "P",
+                &[Some((*element).clone())],
+                &predicate.clone(),
+                &named,
+            )?,
+        };
         let memberships: Vec<Vec<bool>> = data
             .constructors
             .iter()
@@ -1830,6 +1860,38 @@ impl Walk<'_> {
             let Some(fields) = memberships.get(index) else {
                 return Err(format!("{name} declares no constructor {index}"));
             };
+            if data.indexed() {
+                let constructor = &data.constructors[index];
+                let index_vars = super::constructor_index_vars(&data, constructor);
+                if index_vars.is_empty() && fields.is_empty() {
+                    givens.push(held);
+                    continue;
+                }
+                let mut binders = Vec::new();
+                let mut applied = vec![held];
+                for (position, _) in index_vars.iter().enumerate() {
+                    let name = format!("i{position}");
+                    binders.push(format!("{{{name}}}"));
+                    applied.push(name);
+                    applied.push("(by simp)".to_owned());
+                }
+                let names: Vec<String> = (0..fields.len())
+                    .map(|position| format!("x{position}"))
+                    .collect();
+                for (name, member) in names.iter().zip(fields) {
+                    binders.push(name.clone());
+                    applied.push(name.clone());
+                    if *member {
+                        applied.push("(by simp)".to_owned());
+                    }
+                }
+                givens.push(format!(
+                    "(fun {} => {})",
+                    binders.join(" "),
+                    applied.join(" ")
+                ));
+                continue;
+            }
             if fields.is_empty() {
                 givens.push(held);
                 continue;
@@ -1860,12 +1922,69 @@ impl Walk<'_> {
         } else {
             format!("{binder} _")
         };
+        let applied = match &fibre {
+            Some((_, index_term)) => {
+                let (recorded, _) = self.positioned(number, &Sort::Int, index_term)?;
+                let index_text = self.render(&recorded, index_term, &Sort::Int)?;
+                format!("{} {binder}", index_text)
+            }
+            None => binder.clone(),
+        };
         Ok(lines_at(
             depth,
             &[format!(
-                "exact fun {armed} => {law} (P := {predicate}) {} {binder}",
+                "exact fun {armed} => {law} (P := {predicate}) {} {applied}",
                 givens.join(" "),
             )],
+        ))
+    }
+
+    /// The fibre motive of an indexed family: `fun (m : ℤ) (v : Vec A m) => body` with the
+    /// conclusion's index variable read as the motive's own.
+    fn fibre_predicate_text(
+        &mut self,
+        number: u32,
+        data: &ast::Data,
+        index_var: &Name,
+        body: &Formula,
+        named: &[Name],
+    ) -> Result<String, String> {
+        let scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
+        let index_lean = "«fibre.index»".to_owned();
+        let body = kernel::subst::substitute(
+            body,
+            index_var,
+            &Term::Var(index_lean.clone()),
+            &mut Fresh::default(),
+        );
+        let mut inner = scope.clone();
+        inner.bind(index_lean.clone(), Sort::Int);
+        let holes = predicate_holes(
+            "P",
+            1,
+            &body,
+            &inner.names(),
+            &|nom| self.env.declares(nom) || self.env.parameter(nom).is_some(),
+            named,
+        )?
+        .ok_or_else(|| "the argument for P must have one free variable".to_owned())?;
+        let hole = holes.holes[0].clone();
+        let element = Sort::Indexed(data.name.clone(), Box::new(Term::Var(index_lean.clone())));
+        inner.bind(hole.clone(), element.clone());
+        let normalized = self.env.normalize(&body)?;
+        let mut recorded = Recorded::default();
+        translate::elaborate(self.env, self.sorts, &mut recorded, &normalized, &inner)?;
+        let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+        ctx.qualify(self.named);
+        let index_sort = ctx.sort(&Sort::Int)?;
+        let hole_sort = ctx.sort(&element)?;
+        let text = ctx.formula(&normalized)?;
+        Ok(format!(
+            "fun ({index_lean} : {index_sort}) ({hole} : {hole_sort}) => {text}"
         ))
     }
 

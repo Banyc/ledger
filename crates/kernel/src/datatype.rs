@@ -255,6 +255,20 @@ impl Datatypes {
         }
     }
 
+    /// The indexed family a binder set names and the term it is written at: `Vec(A, n)` is the
+    /// declaration and `n`. `None` for a family with no index or a set of any other shape.
+    pub fn indexed_instance(&self, set: &Term) -> Option<(&Data, Term)> {
+        let Term::Call(name, args) = set else {
+            return None;
+        };
+        let data = self.sorts.get(name)?;
+        data.index()?;
+        if args.len() != data.params.len() + 1 {
+            return None;
+        }
+        Some((data, args[data.params.len()].clone()))
+    }
+
     /// The sort a term names, when the term is a written sort name: `Tree` is `Term::Var` because the
     /// surface writes a sort as it writes a set, and `Term::Opaque` when a declaration's own name is a
     /// carrier. Nothing else names a sort.
