@@ -45,6 +45,49 @@ Fixture: `tests/data/indexed_nat_vec.ledger` with the `Nat`-indexed `Vec`, its l
 definition; pinned in the CLI and certify tests with a Lean build. A sort index (an index whose
 "sort" is a family over types, the `Seq Int` probe) stays refused with its message unchanged.
 
+## P1 measured
+
+**Landed.** A `data` index may now be written at a declared parameterless `data` sort as well as at
+`Int`; the index constraints are read structurally as constructor applications at that sort over the
+fields' local index variables. The fixture uses a custom declared sort (not `Nat` by name) to pin the
+structural path: `data Flag = on | off(Flag)` and
+`data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)`.
+
+**Surface, kernel and emission.** `SortName::Indexed` carries the constructor term (`Vec(A,
+Flag_off(k))`); constructor application infers the result index by substituting the recursive field's
+index into the constraint (`Vec_vcons(x, xs) : Vec(A, Flag_off(k))` for `xs : Vec(A, k)`); `data_inj`
+and `data_disjoint` at the family's constructors read the declaration as before; `match`/arm
+refinement substitutes the constructor constraint for the index variable and compares constructor
+terms structurally; `data_induction` binds the constraint's local index variables over the index
+sort (`all k in Flag`) and writes the motive at the constraint. Lean emits
+`inductive Vec (A : Type) : Flag → Type where` with
+`| vnil : Vec A Flag.on` and `| vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)`,
+the injectivity law at the shared index, `Vec_vnil_vcons_apart` proved from the index sort's
+`Flag_on_off_apart` law (with the index-equality and `HEq` premises), `Vec_cases`, `Vec_principle` as
+`Vec.rec` at `P : (n : Flag) → Vec A n → Prop`, and `{n : Datatype.Flag}` binders on definitions and
+lemmas.
+
+**Fixtures and tests.** `tests/data/indexed_nat_vec.ledger` declares `Flag`, the `Flag`-indexed `Vec`,
+`Vec_vcons_inj`, `Vec_apart`, `Length` with `Length_vcons`, `Code` with `Code_vcons`, and the fibre
+lemma `Vec_code`; it checks `9 checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::an_indexed_nat_vec_checks_with_its_laws_and_structural_definition` and, for
+emission and the Lean build, in `crates/certify/tests/data.rs::an_indexed_nat_vec_emits_its_indexed_inductive_and_laws`
+and `the_indexed_nat_vec_builds_in_lean`. The `Int`-indexed fixtures and Lean tests are unchanged.
+
+**Refusals pinned.** `tests/refusals/data_index_constraint_undetermined.ledger`: `c's constraint
+`n = Flag_off(k)` mentions k, which no field's index binds, so it does not determine the constructor's
+result index`. `tests/refusals/data_index_constraint_constructor.ledger`: `Bad's constraint `n =
+Other_here` names Other_here, which constructs Other, and the index sort Flag is not Other: a
+declared-sort index compares constructors of its own sort`. `tests/refusals/data_index_sort.ledger`
+(`Seq Int` as the index) keeps its existing message; `data_index_undetermined`,
+`data_index_field_outside`, `data_index_malformed` and `data_indexed_family` are unchanged.
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
+`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
+added. **Reduced:** none for P1; the positive-index projection (P2) and conjoined nested refinements
+(P3) remain the separate items below.
+
 ## 2. The positive-index projection
 
 With the declared-sort index the recorded refusal becomes a proof: `def Head(v : Vec(A,
