@@ -392,9 +392,19 @@ fn each_refusal_names_its_reason() {
              is m",
         ),
         (
-            "function_mutual_measure",
-            "states a decreasing measure in a mutual block, and a mutual block's recursion \
-             descends a constructor field",
+            "function_mutual_measure_nondecreasing",
+            "A's call `B(m, k)` does not decrease the measure `k`: the kernel cannot prove \
+             `!(k < 0)` (the call's measure `k` is non-negative) and `k < k`",
+        ),
+        (
+            "function_mutual_measure_mismatch",
+            "B states the decreasing measure `(k, n)` in a mutual block whose A states `k`, and a \
+             mutual block states one shared measure",
+        ),
+        (
+            "function_mutual_measure_missing",
+            "B states no decreasing measure in a mutual block whose A states `k`, and a mutual block \
+             states one shared measure",
         ),
         (
             "function_non_structural",
@@ -622,7 +632,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
 fn a_function_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
         ("function_mutual_non_structural", "BadA"),
-        ("function_mutual_measure", "A"),
+        ("function_mutual_measure_nondecreasing", "A"),
+        ("function_mutual_measure_mismatch", "B"),
+        ("function_mutual_measure_missing", "B"),
         ("function_non_structural", "F"),
         ("function_call_on_the_matched_value", "F"),
         ("function_call_on_a_payload", "F"),

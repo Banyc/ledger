@@ -766,8 +766,11 @@ pub fn decrease(
     clauses: &Clauses,
     env: &crate::env::Env,
     normalize: &dyn Fn(&Term) -> Result<Term, String>,
+    peers: &BTreeSet<Name>,
 ) -> Result<(), String> {
     let name = function.name.as_str();
+    let mut recursive = peers.clone();
+    recursive.insert(function.name.clone());
     let Some(decreasing) = &function.decreasing else {
         return Ok(());
     };
@@ -784,12 +787,16 @@ pub fn decrease(
     if let Decreasing::Measure(measure) = decreasing {
         if measure.single() {
             if let Some(size) = declared_measure(function, measure, env)? {
-                return decrease_by_size(function, clauses, measure, &size, position, normalize);
+                return decrease_by_size(
+                    function, clauses, measure, &size, position, normalize, &recursive,
+                );
             }
         } else {
             let sizes = measure_sizes(function, measure, env)?;
             if sizes.iter().any(Option::is_some) {
-                return decrease_by_sized(function, clauses, measure, &sizes, position, normalize);
+                return decrease_by_sized(
+                    function, clauses, measure, &sizes, position, normalize, &recursive,
+                );
             }
         }
     }
@@ -823,6 +830,7 @@ pub fn decrease(
                 let mut walk = Measure {
                     function,
                     normalize,
+                    recursive: &recursive,
                     below: Below::Measure {
                         measure,
                         measured: &measured,
@@ -838,6 +846,7 @@ pub fn decrease(
                 let mut walk = Measure {
                     function,
                     normalize,
+                    recursive: &recursive,
                     below: Below::Relation {
                         relation: &relation.relation,
                         env,
@@ -864,6 +873,7 @@ fn decrease_by_size(
     size: &SizeShape,
     position: usize,
     normalize: &dyn Fn(&Term) -> Result<Term, String>,
+    recursive: &BTreeSet<Name>,
 ) -> Result<(), String> {
     let name = function.name.as_str();
     let component = measure
@@ -892,6 +902,7 @@ fn decrease_by_size(
         let mut walk = Measure {
             function,
             normalize,
+            recursive,
             below: Below::Size {
                 size,
                 measure,
@@ -918,6 +929,7 @@ fn decrease_by_sized(
     sizes: &[Option<SizeShape>],
     position: usize,
     normalize: &dyn Fn(&Term) -> Result<Term, String>,
+    recursive: &BTreeSet<Name>,
 ) -> Result<(), String> {
     let name = function.name.as_str();
     let matched = function.params[position].name().to_owned();
@@ -943,6 +955,7 @@ fn decrease_by_sized(
         let mut walk = Measure {
             function,
             normalize,
+            recursive,
             below: Below::Sized {
                 measure,
                 sizes,
@@ -1357,6 +1370,7 @@ enum Below<'a> {
 /// branches around a call assume.
 struct Measure<'a> {
     function: &'a Function,
+    recursive: &'a BTreeSet<Name>,
     below: Below<'a>,
     normalize: &'a dyn Fn(&Term) -> Result<Term, String>,
 }
@@ -1365,7 +1379,7 @@ impl Measure<'_> {
     /// Every call in the term is below the measure.
     fn term(&mut self, term: &Term, facts: &mut Vec<Formula>) -> Result<(), String> {
         if let Term::Call(called, args) = term
-            && called == &self.function.name
+            && self.recursive.contains(called)
         {
             self.call(term, args, facts)?;
         }
@@ -1398,7 +1412,7 @@ impl Measure<'_> {
                 self.term(b, facts)?;
             }
             Atom::Call(name, args) => {
-                if name == &self.function.name {
+                if self.recursive.contains(name) {
                     self.call(&Term::Call(name.clone(), args.clone()), args, facts)?;
                 }
                 for argument in args {

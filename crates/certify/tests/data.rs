@@ -526,6 +526,52 @@ fn the_mutual_declaration_and_definitions_build_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A mutual block whose definitions state one shared measure emits Lean's `mutual … end` with each
+/// definition's `termination_by` and `decreasing_by`, the scalar and the lexicographic tuple forms.
+#[test]
+fn a_mutual_measure_block_emits_its_shared_termination() {
+    let scratch = Scratch::new("mutual-measure-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/mutual_measure.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the mutual measure fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("mutual_measure.lean")).expect("the module is written");
+    for line in [
+        "mutual\ndef A",
+        "def B",
+        "termination_by (k).toNat",
+        "all_goals (first | omega | (rw [Int.toNat_lt_toNat (by omega)]; omega))",
+        "mutual\ndef C",
+        "def D",
+        "termination_by ((k).toNat, (j).toNat)",
+        "all_goals (first | (simp_wf; omega) | (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same mutual measure block with Lean behind it: `mutual … end` with per-definition termination
+/// is accepted, and both equation lemmas build.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_measure_fixture_builds_in_lean() {
+    let scratch = Scratch::new("mutual-measure-lean");
+    let (_, module) = certified(&scratch, "mutual_measure.ledger", "mutual_measure");
+    for line in [
+        "mutual\ndef A",
+        "def B",
+        "termination_by (k).toNat",
+        "mutual\ndef C",
+        "def D",
+        "termination_by ((k).toNat, (j).toNat)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A nested declaration emits Lean's own nested `inductive`, and the principle is its recursor at one
 /// auxiliary motive per container level — "every entry satisfies `P`", the filtered container being
 /// the container — beside the four laws.

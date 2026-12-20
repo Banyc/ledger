@@ -174,6 +174,30 @@ fn a_measure_into_a_declared_sort_checks_from_a_definitions_equations() {
     }
 }
 
+/// A mutual block whose definitions state one shared measure: each peer call is checked against the
+/// block's measure at the caller's arm, and the tuple form decreases lexicographically at the first
+/// differing position.
+#[test]
+fn a_mutual_block_with_one_shared_measure_checks() {
+    let file = tree("data/mutual_measure.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   fun    A",
+        "ok   fun    B",
+        "ok   fun    C",
+        "ok   fun    D",
+        "ok   lemma A_zero",
+        "ok   lemma A_succ",
+        "ok   lemma C_zero",
+        "ok   lemma C_succ",
+        "9 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// The emission of that measure: Lean's `termination_by` reads the definition's value as a `Nat`, the
 /// `decreasing_by` unfolds it and states its nonnegativity, and the theorem that states it stands
 /// beside the definition's equations in the module that declares it.

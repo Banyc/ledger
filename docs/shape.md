@@ -936,9 +936,23 @@ sort); a peer call on the matched value stays refused — ``BadA's mutual call `
 of Nat: a mutual call descends BadB's matched field, and n is not one; succ's recursive field is m``
 (`tests/refusals/function_mutual_non_structural.ledger`). The emitter writes Lean's `mutual … end`
 around the definitions, and Lean's structural recursion checker accepts the mutual descent with no
-`termination_by`. A mutual block that states a `decreasing` measure is refused (`… states a
-decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field`,
-`tests/refusals/function_mutual_measure.ledger`), because the measure prover is per definition; a
+`termination_by`.
+
+A mutual block may instead state one shared `decreasing` measure: every member states the same
+measure, and a member that states none or a different one is refused (`<f> states no decreasing
+measure in a mutual block whose <g> states `<m>`, and a mutual block states one shared measure`, or
+`<f> states the decreasing measure `<m2>` in a mutual block whose <g> states `<m>`, and a mutual block
+states one shared measure`). The kernel reads the block's stated measure once and checks every call
+to any member of the block in every arm against the caller's arm's value and fields, reusing the
+existing measure prover: a `Z` expression, a declared-sort `Size(t)` form, or a lexicographic tuple
+whose peer call must decrease at the first differing position. A structural field descent is not
+required when the measure justifies the call, and a peer call that keeps or increases the measure is
+refused with the measure prover's message (`<f>'s call `<g>(<args>)` does not decrease the measure
+`<m>`: …`). The emitter writes each member's own `termination_by` and `decreasing_by` inside Lean's
+`mutual … end`, the tuple and declared-sort-size forms included. `tests/data/mutual_measure.ledger`
+checks `9 checked, 0 refused`: `A`/`B` over `decreasing k` and `C`/`D` over the tuple
+`decreasing (k, j)`, with equation lemmas; the nondecreasing, mismatched and missing-measure blocks
+are refused in `tests/refusals/function_mutual_measure_{nondecreasing,mismatch,missing}.ledger`. A
 single definition's measure form is unchanged.
 
 A measure may also be a **definition of the declaration's own sort**: `def Leaves(t : Tree) : Int
@@ -2028,7 +2042,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a `fold` over a sort that is neither a sequence nor a declared container | `fold reads <sort>, and <sort> is no declared container: a fold folds a sequence or a declared sort with one base constructor and one payload constructor` |
 | a `fold` whose identity and step have different sorts | `fold takes an identity at <sort> and a step at <sort>, and a fold's two arms have one sort` |
 | a mutual call not descending a matched field | ``<f>'s mutual call `<g>(<arg>)` is not on a field of <S>: a mutual call descends <g>'s matched field, and <arg> is not one; <c>'s recursive field is <field>`` |
-| a mutual block stating a `decreasing` measure | `<f> states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field` |
+| a mutual peer call that keeps or increases the shared measure | ``<f>'s call `<g>(<args>)` does not decrease the measure `<m>`: …`` |
+| a mutual block member stating no measure | ``<f> states no decreasing measure in a mutual block whose <g> states `<m>`, and a mutual block states one shared measure`` |
+| a mutual block member stating a different measure | ``<f> states the decreasing measure `<m2>` in a mutual block whose <g> states `<m>`, and a mutual block states one shared measure`` |
 | a measure into a declared sort naming no definition of that sort | ``<f>'s measure `<M>(t)` names `<M>`, and `<M>` is a <kind>: a measure into a declared sort is a definition of that sort into `Z`, whose equations the kernel unfolds`` |
 | a measure call the equations cannot put below the arm's size | ``<f>'s call `<f>(r)` does not decrease the measure `<M>(t)`: the kernel unfolds `<M>` at the call and at the arm, reads the sizes its equations leave as the arithmetic's own variables, and cannot prove that `<M>(r)` is below `<M>(l)` from the nonnegativity of every one of them and the facts the arm assumes`` |
 | a measure call whose argument the size definition's equations do not decide | ``<f>'s call `<f>(u, l)` reads `<M>(u)`, and `<M>`'s equations do not decide the form of `u`: it is no field the arm binds and no term the arm builds`` |

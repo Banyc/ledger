@@ -146,3 +146,43 @@ name...`), `carrier_twice` (`A is already a name...`), `two_carriers_undetermine
 **Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
 report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
 `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+
+## N3 measured
+
+**Landed: mutual recursion with one shared decreasing measure.** A mutual block whose members state
+`decreasing` now checks instead of being refused. Before registering the block,
+`check::declare_function_group` requires every member to state the same measure — a member that
+states none refuses with `B states no decreasing measure in a mutual block whose A states `k`, and a
+mutual block states one shared measure`, and a member stating a different one refuses with `B states
+the decreasing measure `(k, n)` in a mutual block whose A states `k`, and a mutual block states one
+shared measure`; a mutual relation descent keeps a clear refusal. The kernel reads the block's stated
+measure once and passes the block's member names to `function::decrease` as the recursive-call set.
+The existing `Measure` walker (the `Z` measure, the declared-sort `Size(t)` path and the
+lexicographic-tuple path, all unchanged) now checks a call to any block member against the caller's
+arm's fields and value: for `decreasing k` every `B(m, k - 1)` / `A(m, k - 1)` must prove the
+call's measure nonnegative and below the arm's, and for `decreasing (k, j)` the call must decrease at
+the first differing position with earlier positions assumed equal. Structural mutual definitions
+whose block states no measure keep their field-descent check (`function_mutual_non_structural` stays
+refused), and `decreasing` still waives the structural descent only in favour of the measure check.
+
+**Emission.** `mutual_function_text` writes Lean's `mutual … end`, and each measured member's
+`function_text` writes its own `termination_by`/`decreasing_by` inside the block: `(k).toNat` with
+`all_goals (first | omega | (rw [Int.toNat_lt_toNat (by omega)]; omega))`, and the tuple
+`((k).toNat, (j).toNat)` with the `simp_wf`/`toNat` alternatives. Lean accepts both blocks under the
+pin, and the fixture's equation lemmas build.
+
+**Fixture and refusals.** `tests/refusals/function_mutual_measure.ledger` became
+`tests/data/mutual_measure.ledger`: `A`/`B` over `Nat` with one shared `decreasing k` and guarded peer
+calls `cond(0 < k, B(m, k - 1), 0)` / `cond(0 < k, A(m, k - 1), 0)`, and `C`/`D` over the tuple
+`decreasing (k, j)` whose peer call keeps `k` and decreases `j` under `0 < j`; the equation lemmas
+`A_zero`, `A_succ`, `C_zero`, `C_succ` cite the definitions. It checks `9 checked, 0 refused`, pinned
+by `crates/cli/tests/functions.rs::a_mutual_block_with_one_shared_measure_checks`, emission by
+`crates/certify/tests/data.rs::a_mutual_measure_block_emits_its_shared_termination`, and the Lean
+build by `the_mutual_measure_fixture_builds_in_lean`. Three new pinned refusals replace the old pin
+in `crates/cli/tests/refusals.rs`: `function_mutual_measure_nondecreasing` (peer call keeps `k`),
+`function_mutual_measure_mismatch` (`decreasing k` beside `decreasing (k, n)`) and
+`function_mutual_measure_missing` (one member states no measure).
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.

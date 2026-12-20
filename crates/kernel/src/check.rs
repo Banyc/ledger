@@ -347,16 +347,41 @@ pub fn declare_function_group(
     sorts: &mut Sorts,
     recorded: &mut dyn crate::env::Recording,
 ) -> Result<Vec<Function>, String> {
-    if functions.len() > 1
-        && let Some(function) = functions
-            .iter()
-            .find(|function| function.decreasing.is_some())
-    {
-        return Err(format!(
-            "{} states a decreasing measure in a mutual block, and a mutual block's recursion \
-             descends a constructor field",
-            function.name
-        ));
+    if functions.len() > 1 {
+        let stated = functions.iter().find_map(|function| {
+            function
+                .decreasing
+                .as_ref()
+                .map(|decreasing| (function, decreasing))
+        });
+        if let Some((first, shared)) = stated {
+            for function in functions {
+                match &function.decreasing {
+                    None => {
+                        return Err(format!(
+                            "{} states no decreasing measure in a mutual block whose {} states `{shared}`, \
+                             and a mutual block states one shared measure",
+                            function.name, first.name
+                        ));
+                    }
+                    Some(decreasing) if decreasing != shared => {
+                        return Err(format!(
+                            "{} states the decreasing measure `{decreasing}` in a mutual block whose {} \
+                             states `{shared}`, and a mutual block states one shared measure",
+                            function.name, first.name
+                        ));
+                    }
+                    Some(ast::Decreasing::Relation(relation)) => {
+                        return Err(format!(
+                            "{} descends the relation `{}` in a mutual block, and a mutual block descends \
+                             one shared Z measure",
+                            function.name, relation.relation
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
     }
     for function in functions {
         let mut declared = BTreeSet::new();
@@ -426,6 +451,10 @@ pub fn declare_function_group(
             env.declare_function_with(function, &peers)?;
             registered.push(function.name.clone());
         }
+        let recursive: BTreeSet<Name> = normalized
+            .iter()
+            .map(|function| function.name.clone())
+            .collect();
         for function in &normalized {
             let sorted = function
                 .params
@@ -439,9 +468,13 @@ pub fn declare_function_group(
                 && let Some(clauses) = env.clauses(sort)
             {
                 env.defining(Some(&function.name));
-                let checked = crate::function::decrease(function, &clauses, env, &|term| {
-                    env.normalize_term(term)
-                });
+                let checked = crate::function::decrease(
+                    function,
+                    &clauses,
+                    env,
+                    &|term| env.normalize_term(term),
+                    &recursive,
+                );
                 env.defining(None);
                 checked?;
             }
@@ -510,8 +543,13 @@ fn declare_opened(
         }
         if held.decreasing.is_some() {
             env.defining(Some(&held.name));
-            let checked =
-                crate::function::decrease(held, clauses, env, &|term| env.normalize_term(term));
+            let checked = crate::function::decrease(
+                held,
+                clauses,
+                env,
+                &|term| env.normalize_term(term),
+                &BTreeSet::new(),
+            );
             env.defining(None);
             checked?;
         }

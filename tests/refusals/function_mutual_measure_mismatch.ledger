@@ -1,0 +1,13 @@
+# Two definitions in one mutual block state different measures, and a mutual block states one shared
+# measure.
+data Nat = zero | succ(Nat)
+
+def A(n : Nat, k : Int) : Int decreasing k =
+  match n with
+  | zero => 0
+  | succ(m) => cond(0 < k, B(m, k - 1), 0)
+
+def B(n : Nat, k : Int) : Int decreasing (k, n) =
+  match n with
+  | zero => 0
+  | succ(m) => cond(0 < k, A(m, k - 1), 0)

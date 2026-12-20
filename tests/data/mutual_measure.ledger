@@ -1,0 +1,45 @@
+# Mutual definitions under one shared measure: `A` and `B` call each other in a mutual block,
+# each peer call decreases the block's stated `decreasing k`, and `C`/`D` do the same under a
+# lexicographic tuple `decreasing (k, j)`: their peer call keeps the first position and decreases
+# the second under its own `0 < j` guard.
+data Nat = zero | succ(Nat)
+
+def A(n : Nat, k : Int) : Int decreasing k =
+  match n with
+  | zero => 0
+  | succ(m) => cond(0 < k, B(m, k - 1), 0)
+
+def B(n : Nat, k : Int) : Int decreasing k =
+  match n with
+  | zero => 0
+  | succ(m) => cond(0 < k, A(m, k - 1), 0)
+
+def C(n : Nat, k : Int, j : Int) : Int decreasing (k, j) =
+  match n with
+  | zero => j
+  | succ(m) => cond(0 < j, D(m, k, j - 1), 0)
+
+def D(n : Nat, k : Int, j : Int) : Int decreasing (k, j) =
+  match n with
+  | zero => j
+  | succ(m) => cond(0 < j, C(m, k, j - 1), 0)
+
+lemma A_zero(k : Int):
+  prove: A(Nat_zero, k) = 0
+  proof:
+    1. A(Nat_zero, k) = 0 by eq_refl
+
+lemma A_succ(m : Nat, k : Int):
+  prove: A(Nat_succ(m), k) = cond(0 < k, B(m, k - 1), 0)
+  proof:
+    1. A(Nat_succ(m), k) = cond(0 < k, B(m, k - 1), 0) by eq_refl
+
+lemma C_zero(k : Int, j : Int):
+  prove: C(Nat_zero, k, j) = j
+  proof:
+    1. C(Nat_zero, k, j) = j by eq_refl
+
+lemma C_succ(m : Nat, k : Int, j : Int):
+  prove: C(Nat_succ(m), k, j) = cond(0 < j, D(m, k, j - 1), 0)
+  proof:
+    1. C(Nat_succ(m), k, j) = cond(0 < j, D(m, k, j - 1), 0) by eq_refl
