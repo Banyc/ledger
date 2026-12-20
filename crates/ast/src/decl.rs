@@ -2129,6 +2129,7 @@ fn term_mentions(term: &Term, name: &str) -> bool {
         Term::Match(scrutinee, arms) => {
             term_mentions(scrutinee, name) || arms.iter().any(|arm| term_mentions(&arm.term, name))
         }
+        Term::Absurd => false,
         Term::Comprehend(bind) => {
             term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
         }

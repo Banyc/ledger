@@ -98,7 +98,8 @@ pub fn read_term(term: &Term, parameters: &[Name], bound: &BTreeMap<Name, Sort>)
         | Term::Complexes
         | Term::Any
         | Term::Empty
-        | Term::Nil => term.clone(),
+        | Term::Nil
+        | Term::Absurd => term.clone(),
         Term::Call(name, args) => Term::Call(name.clone(), many(args, parameters, bound)),
         Term::Apply(name, args) => Term::Apply(name.clone(), many(args, parameters, bound)),
         Term::Add(a, b) => Term::Add(a.boxed_at(parameters, bound), b.boxed_at(parameters, bound)),

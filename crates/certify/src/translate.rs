@@ -773,6 +773,9 @@ impl<'a> Ctx<'a> {
                 let found = self.sorts.find(&scrutinee_sort);
                 let mut patterns = Vec::with_capacity(arms.len());
                 for arm in arms {
+                    if matches!(&*arm.term, Term::Absurd) {
+                        continue;
+                    }
                     let mut names = Vec::with_capacity(arm.binders.len());
                     for binder in &arm.binders {
                         let lean = format!("«match.{}»", self.collected.folds);
@@ -916,6 +919,12 @@ impl<'a> Ctx<'a> {
                         ));
                     }
                 }
+            }
+            Term::Absurd => {
+                return Err(
+                    "absurd is the body of an unreachable match arm, and it stands nowhere else"
+                        .to_owned(),
+                );
             }
         })
     }

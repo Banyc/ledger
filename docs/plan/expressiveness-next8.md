@@ -100,6 +100,42 @@ of the apartness). Convert `tests/refusals/head_positive_index.ledger` into an a
 existing pinned message, and pin the new refusal for an absurd arm whose index is *not* contradictory
 (`k = -1` over `Int` stays refused).
 
+## P2 measured
+
+**Landed.** The positive-index projection checks on the declared-sort indexed family. The surface
+adds one term, `absurd`, accepted only as the body of a match arm whose constructor's index constraint
+contradicts the scrutinee's index by the index sort's own `data_disjoint` (different constructors) or
+injectivity down a shared constructor (`data_inj` on the field); the same arm closes inside a nested
+`match` in a definition arm and in a lemma statement, not only a top-level `match`. The contradiction
+is structural over the index sort's constructor applications, with no index-sort name test. An
+`absurd` arm whose index is not contradictory is refused, and `absurd` outside a match arm is
+refused. On emission the unreachable arm is omitted, so Lean's pattern-coverage check closes it from
+the indexed inductive's own constructor disjointness; the nested-index apartness theorem is proved by
+the index sort's apartness and injectivity laws rather than `cases h`.
+
+**Fixtures and tests.** `tests/data/head_positive_index.ledger` declares `Flag`, the `Flag`-indexed
+`Vec`, `Head` with its `vnil => absurd` arm, `Head_vcons` (`Head(Vec_vcons(x, xs)) = x`), the nested
+forms `Pick`, `Pick_right`, `Head_match`, and the injectivity case `Nest`, `Take`, `Take_none`; it
+checks `11 checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::a_head_positive_index_checks_its_absurd_arm` and, for emission and the
+Lean build, `crates/certify/tests/data.rs::a_head_positive_index_emits_the_indexed_projection` and
+`the_head_positive_index_builds_in_lean`. The emitted `Head` is
+`def Head {α1 : Type} {k : Datatype.Flag} (v : Datatype.Vec α1 (Datatype.Flag.off k)) : α1 :=
+match v with | Datatype.Vec.vcons x xs => x`.
+
+**Refusals pinned.** `tests/refusals/head_positive_index.ledger` keeps its `Int`-indexed refusal with
+its existing message. `tests/refusals/head_int_not_absurd.ledger` pins the absurd arm whose index is
+not contradictory: `the vnil arm of match on Vec writes an absurd body, and the arm's index
+constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`.
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
+`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
+added. **Reduced:** Lean rejects an explicit impossible constructor pattern when the scrutinee's index
+is a constructor application, so the emitted `match` omits the unreachable arm and lets Lean's
+coverage check close it; the kernel's apartness proof is not emitted as text. Conjoined nested
+refinements (P3) remain the separate item below.
+
 ## 3. Conjoined index refinements in a match
 
 `def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) = match v with | vnil => (match w with | vnil => … |

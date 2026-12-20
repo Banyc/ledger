@@ -597,6 +597,7 @@ fn arms_at_the_result(
         };
         let saved = sorts.refinements().to_vec();
         let mut constraint = None;
+        let mut apartness = None;
         if let Some((family, index)) = &indexed
             && let Some(data) = env.datatype(family)
         {
@@ -608,6 +609,8 @@ fn arms_at_the_result(
             if let Term::Var(variable) = crate::sort::normalize_index(index) {
                 sorts.refine(variable, value.clone());
             }
+            let refined = sorts.refine_index(index);
+            apartness = crate::datatype::index_apartness(env.datatypes(), family, &refined, &value);
             constraint = Some(value);
         }
         let mut scope = parameters.clone();
@@ -630,6 +633,27 @@ fn arms_at_the_result(
                     "{} is a defined predicate, and its arm {} is a term",
                     function.name, arm.constructor
                 )),
+                (Body::Term(Term::Absurd), Some(_)) => {
+                    if apartness.is_some() {
+                        Ok(())
+                    } else if let Some((family, index)) = &indexed {
+                        let constraint = constraint
+                            .as_ref()
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|| "0".to_owned());
+                        Err(crate::datatype::non_absurd_arm(
+                            &arm.constructor,
+                            family,
+                            &constraint,
+                            &sorts.refine_index(index).to_string(),
+                        ))
+                    } else {
+                        Err(crate::datatype::unindexed_absurd_arm(
+                            &arm.constructor,
+                            &matched_sort.to_string(),
+                        ))
+                    }
+                }
                 (Body::Term(body), Some(result)) => {
                     let found = sort_of(body, &scope, env, sorts, recorded)?;
                     let found = sorts.find(&found);
@@ -1767,6 +1791,7 @@ impl Checker {
                 }
                 Ok(())
             }
+            Term::Absurd => Ok(()),
         }
     }
 
@@ -2499,6 +2524,7 @@ fn walk_term(
             Ok(())
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
+        Term::Absurd => Ok(()),
         Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)

@@ -1,0 +1,47 @@
+# The positive-index projection: `vnil`'s constraint `Flag_on` contradicts the scrutinee's index
+# `Flag_off(k)` by the index sort's apartness, so its `absurd` arm is unreachable.
+data Flag = on | off(Flag)
+
+data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+
+def Head(v : Vec(A, Flag_off(k))) : A =
+  match v with
+  | vnil => absurd
+  | vcons(x, xs) => x
+
+lemma Head_vcons(x : A, xs : Vec(A, k)):
+  prove: Head(Vec_vcons(x, xs)) = x
+  proof:
+    1. Head(Vec_vcons(x, xs)) = x by eq_refl
+
+# The absurd arm in a nested match inside a definition arm and inside a proof statement.
+data Choice = left | right(Flag)
+
+def Pick(c : Choice, v : Vec(A, Flag_off(k))) : A =
+  match c with
+  | left => Head(v)
+  | right(f) => (match v with | vnil => absurd | vcons(x, xs) => x)
+
+lemma Pick_right(x : A, xs : Vec(A, k), f : Flag):
+  prove: Pick(Choice_right(f), Vec_vcons(x, xs)) = x
+  proof:
+    1. Pick(Choice_right(f), Vec_vcons(x, xs)) = x by eq_refl
+
+lemma Head_match(v : Vec(A, Flag_off(k))):
+  prove: (match v with | vnil => absurd | vcons(x, xs) => x) = (match v with | vnil => absurd | vcons(x, xs) => x)
+  proof:
+    1. (match v with | vnil => absurd | vcons(x, xs) => x) = (match v with | vnil => absurd | vcons(x, xs) => x) by eq_refl
+
+# The contradiction can sit inside the index sort's constructor: `Flag_off(Flag_on)` is apart from
+# `Flag_off(Flag_off(k))` by injectivity on the field, so `some` is the unreachable arm.
+data Nest(A, n : Flag) = none(A) at n = Flag_off(Flag_on) | some(A, Nest(A, k)) at n = Flag_off(Flag_off(k))
+
+def Take(v : Nest(A, Flag_off(Flag_on))) : A =
+  match v with
+  | none(x) => x
+  | some(y, ys) => absurd
+
+lemma Take_none(x : A):
+  prove: Take(Nest_none(x)) = x
+  proof:
+    1. Take(Nest_none(x)) = x by eq_refl

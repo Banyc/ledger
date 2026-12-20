@@ -173,6 +173,9 @@ fn product(input: &mut &str) -> ModalResult<Term> {
 }
 
 fn atom(input: &mut &str) -> ModalResult<Term> {
+    if keyword(input, "absurd").is_ok() {
+        return Ok(Term::Absurd);
+    }
     if symbol(input, "{}").is_ok() {
         return Ok(Term::Empty);
     }

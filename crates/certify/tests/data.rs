@@ -992,6 +992,70 @@ fn an_indexed_nat_vec_emits_its_indexed_inductive_and_laws() {
     assert!(!module.contains("\naxiom "), "{module}");
 }
 
+/// The positive-index projection omits the unreachable arm, its indexed apartness uses the index
+/// sort's own disjointness and injectivity, and the nested-match forms emit Lean's own `match`.
+#[test]
+fn a_head_positive_index_emits_the_indexed_projection() {
+    let scratch = Scratch::new("head-positive-index-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/head_positive_index.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the head fixture emits");
+    let module = std::fs::read_to_string(out.join("head_positive_index.lean"))
+        .expect("the module is written");
+    for line in [
+        "exact Flag_on_off_apart k (Flag_off_injective Flag.on (Flag.off k) (hn))",
+        "def Head {α",
+        "def Take {α",
+        "| Datatype.Vec.vcons x xs => x",
+        "| Datatype.Nest.none x => x",
+        "| Datatype.Choice.right f => (match v with | Datatype.Vec.vcons",
+        "theorem Head_vcons",
+        "theorem Pick_right",
+        "theorem Head_match",
+        "theorem Take_none",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("absurd"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The positive-index projection builds under the pin: the omitted impossible arms, the nested
+/// matches and the projection equations all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_head_positive_index_builds_in_lean() {
+    let scratch = Scratch::new("head-positive-index-lean");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/head_positive_index.ledger");
+    let out = scratch.join("lean");
+    run(&Request {
+        roots: &[fixture],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module = std::fs::read_to_string(out.join("head_positive_index.lean"))
+        .expect("the module is written");
+    for line in [
+        "exact Flag_on_off_apart k (Flag_off_injective Flag.on (Flag.off k) (hn))",
+        "def Head",
+        "def Take",
+        "def Pick",
+        "theorem Head_vcons",
+        "theorem Pick_right",
+        "theorem Head_match",
+        "theorem Take_none",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The declared-sort indexed family builds under the pin: the indexed inductive over the declared
 /// sort, its laws and recursor, its structural definitions and the fibre lemma all typecheck.
 #[test]

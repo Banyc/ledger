@@ -507,3 +507,97 @@ pub fn constructor_result_index(
     let term = substitute_index(&constraint.value, bindings)?;
     Ok(Some(crate::sort::normalize_index(&term)))
 }
+
+/// A structural witness that two index terms at a declared index sort are apart by that sort's
+/// constructors: different constructors at a position, or the same constructor with an apart field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Apartness {
+    Disjoint {
+        left: Name,
+        left_fields: Vec<Term>,
+        right: Name,
+        right_fields: Vec<Term>,
+    },
+    Injective {
+        constructor: Name,
+        field: usize,
+        left_fields: Vec<Term>,
+        right_fields: Vec<Term>,
+        inner: Box<Apartness>,
+    },
+}
+
+/// Whether two index terms at a declared index sort are apart by its constructors: constructors that
+/// differ are disjoint, and one constructor is injective on its fields. `None` when either term is
+/// not a constructor application at that sort, or when they can be equal.
+pub fn apartness(
+    datatypes: &Datatypes,
+    sort: &Data,
+    left: &Term,
+    right: &Term,
+) -> Option<Apartness> {
+    let left = crate::sort::normalize_index(left);
+    let right = crate::sort::normalize_index(right);
+    if crate::sort::index_equal(&left, &right) {
+        return None;
+    }
+    let (left_data, left_constructor, left_fields) = datatypes.application(&left)?;
+    let (right_data, right_constructor, right_fields) = datatypes.application(&right)?;
+    if left_data.name != sort.name || right_data.name != sort.name {
+        return None;
+    }
+    if left_constructor != right_constructor {
+        return Some(Apartness::Disjoint {
+            left: sort.constructors[left_constructor].name.clone(),
+            left_fields,
+            right: sort.constructors[right_constructor].name.clone(),
+            right_fields,
+        });
+    }
+    for (field, (left_field, right_field)) in left_fields.iter().zip(&right_fields).enumerate() {
+        if let Some(inner) = apartness(datatypes, sort, left_field, right_field) {
+            return Some(Apartness::Injective {
+                constructor: sort.constructors[left_constructor].name.clone(),
+                field,
+                left_fields,
+                right_fields,
+                inner: Box::new(inner),
+            });
+        }
+    }
+    None
+}
+
+/// Whether the arm of a match at an indexed family is unreachable: the scrutinee's index and the
+/// constructor's constraint are apart at the index sort, when that sort is a declared one.
+pub fn index_apartness(
+    datatypes: &Datatypes,
+    family: &str,
+    index: &Term,
+    constraint: &Term,
+) -> Option<Apartness> {
+    let data = datatypes.all().get(family)?;
+    let parameter = data.index()?;
+    let SortName::Opaque(sort_name) = &parameter.sort else {
+        return None;
+    };
+    let sort = datatypes.all().get(sort_name)?;
+    apartness(datatypes, sort, index, constraint)
+}
+
+/// The refusal for an `absurd` arm whose index constraint does not contradict the scrutinee's index.
+pub fn non_absurd_arm(constructor: &str, family: &str, constraint: &str, index: &str) -> String {
+    format!(
+        "the {constructor} arm of match on {family} writes an absurd body, and the arm's index \
+         constraint {constraint} does not contradict the scrutinee's index {index} by the index \
+         sort's apartness"
+    )
+}
+
+/// The refusal for an `absurd` arm of a match over a sort that carries no index constraint.
+pub fn unindexed_absurd_arm(constructor: &str, sort: &str) -> String {
+    format!(
+        "the {constructor} arm of match on {sort} writes an absurd body, and {sort} carries no \
+         index constraint to contradict"
+    )
+}

@@ -2060,7 +2060,8 @@ fn children(term: &Term) -> Vec<Term> {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Seq(_)
-        | Term::Nil => Vec::new(),
+        | Term::Nil
+        | Term::Absurd => Vec::new(),
     }
 }
 
@@ -2530,7 +2531,8 @@ fn rebuild(
         | Term::Opaque(_)
         | Term::Empty
         | Term::Seq(_)
-        | Term::Nil => term.clone(),
+        | Term::Nil
+        | Term::Absurd => term.clone(),
     };
     transform(&built)
 }

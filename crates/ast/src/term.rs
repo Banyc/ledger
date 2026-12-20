@@ -136,6 +136,7 @@ pub enum Term {
     Cond(Box<Formula>, Box<Term>, Box<Term>),
     Fold(Box<Term>, Box<Term>, Box<FoldBind>),
     Match(Box<Term>, Vec<MatchArm>),
+    Absurd,
 }
 
 /// One arm of a `match` term: the constructor it is written for, one binder per field of that
@@ -394,6 +395,7 @@ impl Term {
                 scrutinee.rename(name, to).boxed(),
                 arms.iter().map(|arm| arm.rename(name, to)).collect(),
             ),
+            Term::Absurd => Term::Absurd,
         }
     }
 }
@@ -485,6 +487,7 @@ impl Term {
                 bind.acc,
                 bind.body.text()
             ),
+            Term::Absurd => "absurd".to_owned(),
             Term::Match(scrutinee, arms) => {
                 let mut text = format!("match {} with", scrutinee.text());
                 for arm in arms {
@@ -555,7 +558,8 @@ fn binary(term: &Term) -> String {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Call(..)
-        | Term::Apply(..) => term.text(),
+        | Term::Apply(..)
+        | Term::Absurd => term.text(),
         Term::Add(..)
         | Term::Sub(..)
         | Term::Mul(..)
@@ -602,7 +606,8 @@ fn atom(term: &Term) -> String {
         | Term::Fold(..)
         | Term::Match(..)
         | Term::Call(..)
-        | Term::Apply(..) => term.text(),
+        | Term::Apply(..)
+        | Term::Absurd => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {
             format!("({})", term.text())
         }

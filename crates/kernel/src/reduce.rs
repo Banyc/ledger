@@ -55,6 +55,7 @@ pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Te
         Term::Comprehend(bind) => Term::Comprehend(Box::new(bind_of(bind, matches))),
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,
+        Term::Absurd => Term::Absurd,
         Term::Cons(head, tail) => Term::Cons(term(head).boxed(), term(tail).boxed()),
         Term::Product(inner) => product(term(inner)),
         Term::Length(inner) => length(term(inner)),
@@ -398,7 +399,8 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Seq(_)
-        | Term::Nil => given.clone(),
+        | Term::Nil
+        | Term::Absurd => given.clone(),
         Term::Call(name, args) => Term::Call(name.clone(), guarded_terms(args, premises)),
         Term::Apply(name, args) => Term::Apply(name.clone(), guarded_terms(args, premises)),
         Term::Add(a, b) => Term::Add(

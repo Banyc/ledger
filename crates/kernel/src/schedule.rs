@@ -948,7 +948,8 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
         | Term::Opaque(_)
         | Term::Empty
         | Term::Seq(_)
-        | Term::Nil => {}
+        | Term::Nil
+        | Term::Absurd => {}
     }
 }
 

@@ -1,0 +1,8 @@
+# The index is an `Int`, so `0 = k + 1` is satisfiable at `k = -1`: the absurd arm's index does
+# not contradict the scrutinee's, and the arm is refused.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+def Head(v : Vec(A, k + 1)) : A =
+  match v with
+  | vnil => absurd
+  | vcons(x, xs) => x

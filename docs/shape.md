@@ -693,13 +693,20 @@ keeps working. An arm whose result does not fit the refinement is refused (`the 
 Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the
 arm does not refine the fibre index`). Emission is Lean's indexed `match`, whose own dependent pattern
 matching refines the index; a constructor with a constant constraint carries its own annotation while
-one constrained by a field's index infers it from the fields. A positive-index projection over `Vec`
-stays refused: `def Head(v : Vec(A, k + 1)) : A = match v with | vnil => … | vcons(x, xs) => x`
-fails at its `vnil` arm (`the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the
-constructor's index constraint is 0, so the arm does not refine the fibre index`), because the arm
-must have the function's result sort `A` while `vnil` binds no field of it, and `0 = k + 1` is not
-contradictory over `Int` (`k = -1` gives `Vec(A, 0)`, inhabited by `vnil`), so the arm is reachable
-and no absurd-arm marker is sound. `tests/refusals/head_positive_index.ledger` pins it. Matching two
+one constrained by a field's index infers it from the fields. The body `absurd` marks a match arm
+unreachable: it is accepted only when the constructor's index constraint contradicts the scrutinee's
+index by the index sort's own apartness — different constructors, or injectivity down a shared
+constructor — and refused otherwise. Thus `def Head(v : Vec(A, Flag_off(k))) : A = match v with |
+vnil => absurd | vcons(x, xs) => x` checks over the `Flag` index, and a nested match's absurd arm
+checks in a definition arm and in a lemma statement. The `Int`-indexed `def Head(v : Vec(A, k + 1)) :
+A = match v with | vnil => … | vcons(x, xs) => x` stays refused because `0 = k + 1` holds at
+`k = -1`; with `absurd` it is refused for the non-contradictory index (`the vnil arm of match on Vec
+writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k
++ 1 by the index sort's apartness`). Emission omits the unreachable arm so Lean's pattern-coverage
+check closes it from the indexed inductive's constructors. `tests/data/head_positive_index.ledger`
+states `Head`, `Head_vcons`, the nested forms and the injectivity case (`11 checked, 0 refused`);
+`tests/refusals/head_positive_index.ledger` and `head_int_not_absurd.ledger` pin the two refusals.
+Matching two
 indexed values at the same index variable (`Swap(a, v : Vec(A, n), w : Vec(A, n))` with nested
 matches) is refused at the inner `vcons` arm (`the vcons arm of match on Vec has sort Vec[k + 1], and
 the constructor's index constraint is k + 1, so the arm does not refine the fibre index`) because
@@ -792,7 +799,8 @@ constructor's index constraint (`match_index_refinement.ledger`). A nested match
 since `|` separates both arms and set union. Emission is Lean's own `match`, one constructor pattern
 per arm with the constructor's field binders; reduction is the kernel's arm equation, and the
 structural check admits a recursive call on a recursive-field binder a nested match introduces, as it
-does for a `fold`'s entry.
+does for a `fold`'s entry. An arm's body `absurd` is accepted only when the arm's index constraint
+contradicts the scrutinee's index by the index sort's apartness, and refused otherwise.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -2137,6 +2145,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_positive_index`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
+| an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |
 | a match term whose arm does not refine the scrutinee's fibre (`a_dependent_pair_match_is_refused`) | `the <c> arm of match on <X> has sort <arm>, and the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |

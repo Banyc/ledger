@@ -2766,7 +2766,8 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
         | ast::Term::Opaque(_)
         | ast::Term::Empty
         | ast::Term::Seq(_)
-        | ast::Term::Nil => {}
+        | ast::Term::Nil
+        | ast::Term::Absurd => {}
     }
 }
 

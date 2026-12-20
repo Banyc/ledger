@@ -299,6 +299,7 @@ pub fn term(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
+        Term::Absurd => Term::Absurd,
     })
 }
 
@@ -484,6 +485,7 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
                 })
                 .collect(),
         ),
+        Term::Absurd => Term::Absurd,
     }
 }
 

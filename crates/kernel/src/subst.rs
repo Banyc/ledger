@@ -37,7 +37,8 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => {}
+        | Term::Empty
+        | Term::Absurd => {}
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
             collect_term(a, free, reach);
             collect_term(b, free, reach);
@@ -267,6 +268,7 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
         Term::Any => Term::Any,
         Term::Opaque(name) => Term::Opaque(name.clone()),
         Term::Empty => Term::Empty,
+        Term::Absurd => Term::Absurd,
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,
         Term::Add(a, b) => Term::Add(
@@ -757,6 +759,7 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
         Term::Any => Term::Any,
         Term::Opaque(name) => Term::Opaque(name.clone()),
         Term::Empty => Term::Empty,
+        Term::Absurd => Term::Absurd,
         Term::Add(a, b) => Term::Add(
             subst_term(a, hole, to, fresh).boxed(),
             subst_term(b, hole, to, fresh).boxed(),
@@ -1308,7 +1311,8 @@ fn walk_predicate_term(
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => term.clone(),
+        | Term::Empty
+        | Term::Absurd => term.clone(),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             let head = walk_predicate_term(head, name, written, hole, body, fresh)?;
             let tail = walk_predicate_term(tail, name, written, hole, body, fresh)?;
@@ -1659,7 +1663,8 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => term.clone(),
+        | Term::Empty
+        | Term::Absurd => term.clone(),
     }
 }
 
@@ -1738,7 +1743,8 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => {}
+        | Term::Empty
+        | Term::Absurd => {}
         Term::Add(a, b)
         | Term::Sub(a, b)
         | Term::Mul(a, b)
@@ -1879,7 +1885,8 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => false,
+        | Term::Empty
+        | Term::Absurd => false,
     }
 }
 
@@ -2133,7 +2140,8 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
         | Term::Complexes
         | Term::Any
         | Term::Opaque(_)
-        | Term::Empty => term.clone(),
+        | Term::Empty
+        | Term::Absurd => term.clone(),
     }
 }
 
@@ -2221,6 +2229,7 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
         Term::Any => Term::Any,
         Term::Opaque(name) => Term::Opaque(name.clone()),
         Term::Empty => Term::Empty,
+        Term::Absurd => Term::Absurd,
         Term::Add(a, b) => Term::Add(
             substitute_relation_term(a, formal, actual).boxed(),
             substitute_relation_term(b, formal, actual).boxed(),

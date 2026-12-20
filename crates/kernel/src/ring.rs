@@ -179,7 +179,8 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
-        | Term::Match(..) => None,
+        | Term::Match(..)
+        | Term::Absurd => None,
     }
 }
 

@@ -2758,6 +2758,116 @@ fn indexed_laws_without_principle(
     text
 }
 
+fn index_term_apart_proof(
+    data: &ast::Data,
+    index: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    left: &ast::Term,
+    right: &ast::Term,
+    equality: &str,
+) -> Option<String> {
+    let parts = |term: &ast::Term| -> Option<(&ast::Constructor, Vec<ast::Term>)> {
+        match term {
+            ast::Term::Var(name) => index_constructor(index, name).map(|c| (c, Vec::new())),
+            ast::Term::Call(name, args) => {
+                index_constructor(index, name).map(|c| (c, args.clone()))
+            }
+            _ => None,
+        }
+    };
+    let (left_ctor, left_args) = parts(left)?;
+    let (right_ctor, right_args) = parts(right)?;
+    let position = |name: &str| {
+        index
+            .constructors
+            .iter()
+            .position(|constructor| constructor.name == name)
+            .unwrap_or(0)
+    };
+    let render = |args: &[ast::Term]| -> Vec<String> {
+        args.iter()
+            .map(|arg| index_argument(&index_term_text(data, arg, containers, named)))
+            .collect()
+    };
+    if left_ctor.name != right_ctor.name {
+        let law = |a: &ast::Constructor, b: &ast::Constructor| {
+            if named.contains_key(&index.name) {
+                law_text(
+                    named,
+                    false,
+                    &index.name,
+                    &format!("{}_{}_apart", a.name, b.name),
+                )
+            } else {
+                format!("{}_{}_{}_apart", index.name, a.name, b.name)
+            }
+        };
+        let (theorem, args, equality) = if position(&left_ctor.name) < position(&right_ctor.name) {
+            let mut args = render(&left_args);
+            args.extend(render(&right_args));
+            (law(left_ctor, right_ctor), args, equality.to_owned())
+        } else {
+            let mut args = render(&right_args);
+            args.extend(render(&left_args));
+            (
+                law(right_ctor, left_ctor),
+                args,
+                format!("({equality}).symm"),
+            )
+        };
+        let mut application = theorem;
+        for arg in args {
+            application.push(' ');
+            application.push_str(&arg);
+        }
+        application.push(' ');
+        application.push_str(&equality);
+        return Some(format!("exact {application}"));
+    }
+    if left_ctor.fields.is_empty() || left_args.len() != right_args.len() {
+        return None;
+    }
+    let law = if named.contains_key(&index.name) {
+        law_text(
+            named,
+            false,
+            &index.name,
+            &format!("{}_injective", left_ctor.name),
+        )
+    } else {
+        format!("{}_{}_injective", index.name, left_ctor.name)
+    };
+    let mut call = law;
+    for arg in render(&left_args).into_iter().chain(render(&right_args)) {
+        call.push(' ');
+        call.push_str(&arg);
+    }
+    call.push(' ');
+    call.push_str(&format!("({equality})"));
+    for (field, (left_field, right_field)) in left_args.iter().zip(&right_args).enumerate() {
+        let mut projected = format!("({call})");
+        for _ in 0..field {
+            projected.push_str(".2");
+        }
+        if field + 1 < left_args.len() {
+            projected.push_str(".1");
+        }
+        if let Some(proof) = index_term_apart_proof(
+            data,
+            index,
+            containers,
+            named,
+            left_field,
+            right_field,
+            &projected,
+        ) {
+            return Some(proof);
+        }
+    }
+    None
+}
+
 fn apart_proof(
     data: &ast::Data,
     first: &ast::Constructor,
@@ -2773,64 +2883,12 @@ fn apart_proof(
         .constraint
         .as_ref()
         .map(|constraint| &constraint.value);
-    if let Some(index) = index_sort_data(data, containers) {
-        let parts = |term: &ast::Term| -> Option<(&ast::Constructor, Vec<ast::Term>)> {
-            match term {
-                ast::Term::Var(name) => index_constructor(index, name).map(|c| (c, Vec::new())),
-                ast::Term::Call(name, args) => {
-                    index_constructor(index, name).map(|c| (c, args.clone()))
-                }
-                _ => None,
-            }
-        };
-        if let (Some((left_ctor, left_args)), Some((right_ctor, right_args))) =
-            (left.and_then(parts), right.and_then(parts))
-            && left_ctor.name != right_ctor.name
-        {
-            let position = |name: &str| {
-                index
-                    .constructors
-                    .iter()
-                    .position(|constructor| constructor.name == name)
-                    .unwrap_or(0)
-            };
-            let law = |a: &ast::Constructor, b: &ast::Constructor| {
-                let short = format!("{}_{}_{}_apart", index.name, a.name, b.name);
-                if named.contains_key(&index.name) {
-                    law_text(
-                        named,
-                        false,
-                        &index.name,
-                        &format!("{}_{}_apart", a.name, b.name),
-                    )
-                } else {
-                    short
-                }
-            };
-            let render = |args: &[ast::Term]| -> Vec<String> {
-                args.iter()
-                    .map(|arg| index_term_text(data, arg, containers, named))
-                    .collect()
-            };
-            let (theorem, args, equality) =
-                if position(&left_ctor.name) < position(&right_ctor.name) {
-                    let mut args = render(&left_args);
-                    args.extend(render(&right_args));
-                    (law(left_ctor, right_ctor), args, "hn".to_owned())
-                } else {
-                    let mut args = render(&right_args);
-                    args.extend(render(&left_args));
-                    (law(right_ctor, left_ctor), args, "(hn).symm".to_owned())
-                };
-            let mut application = theorem;
-            for arg in args {
-                application.push(' ');
-                application.push_str(&arg);
-            }
-            application.push(' ');
-            application.push_str(&equality);
-            return format!("exact {application}");
-        }
+    if let Some(index) = index_sort_data(data, containers)
+        && let (Some(left), Some(right)) = (left, right)
+        && let Some(proof) =
+            index_term_apart_proof(data, index, containers, named, left, right, "hn")
+    {
+        return proof;
     }
     let left_vars = constructor_index_vars(data, first, containers);
     let right_vars = constructor_index_vars(data, second, containers);
@@ -3169,6 +3227,9 @@ fn function_body(
         let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
         };
+        if matches!(&arm.body, ast::Body::Term(ast::Term::Absurd)) {
+            continue;
+        }
         let mut scope = parameters.clone();
         for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), translate::sort_name(&field.sort)?);

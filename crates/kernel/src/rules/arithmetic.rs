@@ -120,6 +120,7 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..) => None,
+        Term::Absurd => None,
     }
 }
 
@@ -171,6 +172,7 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..) => None,
+        Term::Absurd => None,
     }
 }
 
@@ -262,6 +264,7 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..) => None,
+        Term::Absurd => None,
     }
 }
 
@@ -323,5 +326,6 @@ fn has_unit(term: &Term) -> bool {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..) => false,
+        Term::Absurd => false,
     }
 }

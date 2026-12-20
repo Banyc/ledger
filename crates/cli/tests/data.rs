@@ -674,6 +674,27 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// The positive-index projection: the absurd `vnil` arm is unreachable by the index sort's
+/// apartness, a nested match's absurd arm checks, and the nested-index contradiction checks too.
+#[test]
+fn a_head_positive_index_checks_its_absurd_arm() {
+    let file = tree("data/head_positive_index.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Head",
+        "ok   lemma Head_vcons",
+        "ok   fun    Pick",
+        "ok   lemma Pick_right",
+        "ok   lemma Head_match",
+        "ok   fun    Take",
+        "ok   lemma Take_none",
+        "11 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// Elimination at the fibre: fibre induction at the index motive, a `match` whose arms use the
 /// index refinement, a `fold` over the indexed family, and a description at the fibre.
 #[test]

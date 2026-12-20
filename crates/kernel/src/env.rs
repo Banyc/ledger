@@ -1383,6 +1383,7 @@ impl Env {
                 }
                 Term::Match(self.unfold_term(scrutinee)?.boxed(), rebuilt)
             }
+            Term::Absurd => Term::Absurd,
         })
     }
 
@@ -2147,6 +2148,12 @@ fn sort_of_unrecorded(
             })?;
             sorts.find(&result)
         }
+        Term::Absurd => {
+            return Err(
+                "absurd is the body of an unreachable match arm, and it stands nowhere else"
+                    .to_owned(),
+            );
+        }
         Term::Match(scrutinee, arms) => {
             let found = sort_of_shadowed(scrutinee, scope, env, sorts, recorded, shadow)?;
             let found = sorts.find(&found);
@@ -2184,6 +2191,7 @@ fn sort_of_unrecorded(
                 }
                 let saved = sorts.refinements().to_vec();
                 let mut constraint = None;
+                let mut apartness = None;
                 if let Some((family, index)) = &indexed
                     && let Some(data) = env.datatype(family)
                 {
@@ -2195,6 +2203,9 @@ fn sort_of_unrecorded(
                     if let Term::Var(variable) = crate::sort::normalize_index(index) {
                         sorts.refine(variable, value.clone());
                     }
+                    let refined = sorts.refine_index(index);
+                    apartness =
+                        crate::datatype::index_apartness(env.datatypes(), family, &refined, &value);
                     constraint = Some(value);
                 }
                 let mut inner = scope.clone();
@@ -2209,6 +2220,26 @@ fn sort_of_unrecorded(
                     }
                     inner.bind(binder.clone(), sort_of_name(&field.sort));
                     deeper.insert(binder.clone());
+                }
+                if matches!(&*arm.term, Term::Absurd) {
+                    if apartness.is_none() {
+                        return Err(if let Some((family, index)) = &indexed {
+                            let constraint = constraint
+                                .as_ref()
+                                .map(ToString::to_string)
+                                .unwrap_or_else(|| "0".to_owned());
+                            crate::datatype::non_absurd_arm(
+                                &arm.constructor,
+                                family,
+                                &constraint,
+                                &sorts.refine_index(index).to_string(),
+                            )
+                        } else {
+                            crate::datatype::unindexed_absurd_arm(&arm.constructor, clauses.name())
+                        });
+                    }
+                    sorts.restore_refinements(saved);
+                    continue;
                 }
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
                 let arm_sort = sorts.find(&arm_sort);
@@ -2775,6 +2806,7 @@ fn canonical_witness(term: &Term) -> Term {
                 })
                 .collect(),
         ),
+        Term::Absurd => Term::Absurd,
     }
 }
 

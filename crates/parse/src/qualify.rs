@@ -389,6 +389,7 @@ fn term(
         | Term::Complexes
         | Term::Any
         | Term::Empty
+        | Term::Absurd
         | Term::Nil => Ok(()),
     }
 }
