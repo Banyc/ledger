@@ -2094,13 +2094,19 @@ Each of these is a refusal with a message, not a silent pass:
 | `funext` cited as a rule | `funext is not a lemma` |
 | a `data` declaration with no constructor | `a datatype has a constructor` |
 | a constructor field that writes two names where the declaration takes one, or a name where it takes none | `<c>'s field writes Deck(A, A) and the declared sort is Deck(A), so a recursive field is the declared sort at the declaration's own parameters` |
-| a recursive field writing a name other than the declaration's parameter | `<c>'s field writes D(B) and the declared sort is D(A), so a recursive field is the declared sort at the declaration's own parameters` |
+| a recursive field writing a name other than the declaration's parameter (`data_field_sort`, `data_two_instantiations`, `data_indexed_family`) | `<c>'s field writes <written> and the declared sort is <declared>, so a parameter varies between the declaration and its recursive field` |
 | a constructor field that carries arguments where the sort is a parameter | `<c>'s field writes A(Int) and A is a parameter, which names a sort and takes no argument of its own` |
 | a constructor term written above its declaration | `<c> comes before its declaration: `data X(A) = …` introduces it below this line` |
 | a declared sort's name or a constructor's used as a binder or redefined | `<name> names a declaration and cannot also be bound` |
 | a principle cited at a given count the sort does not declare | `Count declares 2 constructor(s), so its principle reads one given each, and this line cites 1` |
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
+| a `data` index that is not a term index (`data_index_sort`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
+| an index constraint mentioning a variable no field's index binds (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
+| a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
+| a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
+| a match arm that does not refine the fibre index (`match_index_refinement`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |

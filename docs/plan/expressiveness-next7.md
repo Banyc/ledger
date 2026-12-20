@@ -117,8 +117,8 @@ linear index equation and eliminating the constructor equality), `Vec_cases` (fi
 release gate build it.
 
 **Refusals pinned.** `tests/refusals/data_index_undetermined.ledger` (constraint mentions an index
-no field binds), `data_index_field_outside.ledger` (recursive field index absent from the
-constraint), `data_index_sort.ledger` (index written at `Seq Int` rather than `Int`) and
+no field binds), `data_index_field_outside.ledger` (recursive field's index left out of the
+result index), `data_index_sort.ledger` (index written at `Seq Int` rather than `Int`) and
 `data_index_malformed.ledger` (recursive field index is not a local index variable), with exact
 messages in `crates/cli/tests/refusals.rs`. `tests/refusals/data_indexed_family.ledger` (`Pair(A, B)`
 with `Pair(B, A)`) stays the pinned refusal: the landed surface reindexes an `Int` term on fixed sort
@@ -132,9 +132,9 @@ the O2 rule-level fibre induction is not landed). `match` refinement at the fibr
 (O2). Cross-index equality of one family is translated as `False` in Lean, matching the kernel's
 `data_disjoint` reading of disjoint fibres; same-index equality emits ordinary Lean equality.
 
-**Measured.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0 refused, `report`
-1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no axiom, no
-`source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_vec.ledger` (5 checked) and the
+**Measured at `0f55671d`.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0
+refused, `report` 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
+axiom, no `source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_vec.ledger` (5 checked) and the
 four refusal fixtures above; tests added in `crates/cli/tests/data.rs`,
 `crates/certify/tests/data.rs` and `crates/cli/tests/refusals.rs`.
 
@@ -176,8 +176,53 @@ is added. `Sort::Indexed` still carries the index term without the declaration's
 arguments (O1's shape), so a fold over a family instantiated at a concrete element sort is read at
 the declaration's parameter.
 
-**Measured.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0 refused, `report`
-1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no axiom, no
-`source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_fibre.ledger` (8 checked) and the
+**Measured at `ea4ab6d1`.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0
+refused, `report` 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
+axiom, no `source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_fibre.ledger` (8 checked) and the
 two refusal files above; tests added in `crates/cli/tests/data.rs`,
 `crates/certify/tests/data.rs` and `crates/cli/tests/refusals.rs`.
+
+## Final tally
+
+Measured at the tip, `ea4ab6d1` plus this docs-only record (O4 changes no `std/` file and adds no
+rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations and
+0 refused; `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`; `ledger rules`
+lists **38**; `ledger primitives` lists **5**; `ledger check --audit std/main.ledger` has **0**
+unbacked; no `axiom`, no `source: lean:` and no `from: lean:`.
+
+### The four items
+
+| item | state | measured effect |
+| --- | --- | --- |
+| O1 | landed, with one recorded reduction | The surface is as written: `data Vec(A, n : Int) = vnil at n = 0 \| vcons(A, Vec(A, k)) at n = k + 1`, `Vec(A, 3)` and `Vec(A, k + 1)` are `SortName::Indexed` sorts, and constructor application infers the result index from its recursive fields. `tests/data/indexed_vec.ledger` checks `5 checked, 0 refused` (`data Vec`, `Vec_vcons_inj`, `Vec_apart`, `Length`, `Length_vcons`). Emission writes the indexed `inductive`, `Vec_vcons_injective`, `Vec_vnil_vcons_apart`, `Vec_cases`, `Vec_principle` at the full index motive, and `Length` with `{n : ℤ}`, and `the_indexed_family_builds_in_lean` builds it under the pin. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`), and `data_indexed_family` stays refused (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). **Reduced:** the index is over `Int` only (an index over a declared sort value is refused with the same sort-index message), parameter reordering is not reinterpreted as an index, and the fibre elimination below is O2. |
+| O2 | landed, with the recorded reductions | `data_induction` over an indexed family builds the fibre principle: local index variables are bound over `Int`, each hypothesis and conclusion sits at the constructor's constraint, and the emitted step applies `Vec_principle` at the index motive and supplies the conclusion's index. `match` on an indexed scrutinee refines the index variable from each constructor's constraint in sort unification and returns the scrutinee's fibre; an arm outside the refinement is refused. A fibre description `the(v, R(…))` sorts at the fibre and its fallback is that fibre's constructor. `fold` over the indexed family checks; its helper `Vec_fold` takes `{n : ℤ}`, recurses on the constrained tail, and its step binds only payload and accumulator. `tests/data/indexed_fibre.ledger` checks `8 checked, 0 refused` (`data Vec`, `Length`, `Vec_length`, `Reindex`, `Reindex_vnil`, `SumCount`, `SumCount_self`, `Desc_at_fibre`), with `the_indexed_fibre_builds_in_lean` building it under the pin. Refusals pinned: `data_fibre_step` (`the given for Vec_vnil is `0 = 0`, and the step says `0 = n``) and `match_index_refinement` (`the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine the fibre index`). **Reduced:** the index remains over `Int`; a nested match on an already refined index keeps the inner constraint rather than conjoining equations, no dependent-pair fixture is added, and `Sort::Indexed` carries the index term without the declaration's sort-parameter arguments. |
+| O3 | kept-refused, unchanged | The boundary fixtures all refuse at exit 1: `tests/refusals/boundary_term_family.ledger` (`f is not a set`), `boundary_funext.ledger` (`funext is not a lemma`), `boundary_quantified_function.ledger` (`f is a Int, not a statement`) and `boundary_quantified_relation.ledger` (`R is a Int, not a statement`); `data_field_set.ledger` (`Set Bad(A) is no container the elimination descends into`), `data_field_non_container.ledger` (`Pair is no declared container the elimination descends into`), `data_index_sort.ledger` (an index over sorts stays out) and `data_indexed_family.ledger` (parameter reordering stays the old refusal). The inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` remains and requires parser exit 2 with `a declaration was expected`. |
+| O4 | landed | This record: the counts measured against the tip binary, the O1/O2 stage labels at `0f55671d`/`ea4ab6d1`, the shape refusal rows corrected and extended to the indexed refusals, the per-file `N checked` lines verified against `ledger check std/main.ledger`, and the next6 tally bannered historical. No declaration, rule, primitive or `std/` statement moved. |
+
+### Exact Lean emission of the indexed inductive and recursor
+
+Copied from `ledger certify tests/data/indexed_vec.ledger --emit-lean <dir>` and matching
+`crates/certify/tests/data.rs::an_indexed_family_emits_its_indexed_inductive_and_laws`:
+
+```lean
+inductive Vec (A : Type) : ℤ → Type where
+  | vnil : Vec A 0
+  | vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)
+```
+
+```lean
+theorem Vec_principle {A : Type} {P : (n : ℤ) → Vec A n → Prop}
+  (h_vnil : P (0) (Vec.vnil : Vec A 0))
+  (h_vcons : ∀ {k : ℤ} (x0 : A) (x1 : Vec A k), P (k) x1 → P ((k + 1)) (Vec.vcons x0 x1 : Vec A (k + 1)))
+  : ∀ (n : ℤ) (u : Vec A n), P n u := by
+  intro n u
+  exact Vec.rec h_vnil (fun {k} x0 x1 ih1 => h_vcons x0 x1 ih1) u
+```
+
+### The arithmetic
+
+**1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, 0 attributed and 0 unbacked; no
+`std/` file changed, so neither total moves. Rules stay **38**: no item turns a rule into a
+definition — O1 adds a value-indexed declaration form whose laws are still the existing `data_inj`,
+`data_disjoint` and `data_induction`, O2 threads the fibre index through the existing `data_induction`,
+`match`, `fold` and `the`, O3 keeps the boundary refused, and O4 records. Primitives stay **5**.

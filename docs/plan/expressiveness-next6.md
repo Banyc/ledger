@@ -1,3 +1,5 @@
+> Historical tally: the counts in this file are those at the end of next6 (1348 declarations, 1136 proved, 38 rules), superseded by `docs/plan/expressiveness-next7.md` §Final tally (1348 declarations, 1136 proved, 38 rules).
+
 # What is left of first-order expressiveness, after spelling, fold, mutual and measure
 
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out` the base
@@ -190,9 +192,10 @@ in `crates/cli/tests/refusals.rs`: `function_mutual_measure_nondecreasing` (peer
 Audit: 0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule
 added, no primitive added.
 
-## Final tally
+## Final tally (historical)
 
-Measured at the tip, `bd66e16e` plus this docs-only record (N5 changes no `std/` file and adds no
+Superseded by `docs/plan/expressiveness-next7.md` §Final tally; the counts here are the same
+1348 declarations, 1136 proved and 38 rules, measured at `bd66e16e` plus the N5 docs-only record (N5 changes no `std/` file and adds no
 rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations, 0
 refused; `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`; `ledger rules` lists
 **38**; `ledger primitives` lists **5**; `ledger check --audit std/main.ledger` has **0** unbacked; no
