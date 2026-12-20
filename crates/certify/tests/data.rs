@@ -1078,6 +1078,46 @@ fn the_indexed_nat_vec_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A dependent pair's nested matches emit Lean's indexed `match`: the outer arm's refinement
+/// reaches the inner match, so the contradictory arms are omitted and the matching ones stay.
+#[test]
+fn a_dependent_pair_emits_its_conjoined_nested_matches() {
+    let scratch = Scratch::new("dependent-pair-emit");
+    let main = installed_as(&scratch, "dependent_pair.ledger", "dependent_pair");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the dependent-pair fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("dependent_pair.lean")).expect("the module is written");
+    for line in [
+        "def Swap {α0 : Type} {n : Datatype.Flag}",
+        "| Datatype.Vec.vnil => (match w with | Datatype.Vec.vnil",
+        "| Datatype.Vec.vcons x xs => (match w with | Datatype.Vec.vcons",
+        "theorem Swap_nil",
+        "theorem Swap_vcons",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("absurd"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The dependent pair builds under the pin: the nested indexed matches and both equations typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_dependent_pair_builds_in_lean() {
+    let scratch = Scratch::new("dependent-pair-lean");
+    let (_, module) = certified(&scratch, "dependent_pair.ledger", "dependent_pair");
+    for line in [
+        "inductive Vec (A : Type) : Flag → Type where",
+        "def Swap",
+        "theorem Swap_nil",
+        "theorem Swap_vcons",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A `match` term emits Lean's own `match`, with each arm's constructor pattern naming the declared
 /// sort's constructor and its binders, so the nested match in a definition arm is Lean's.
 #[test]

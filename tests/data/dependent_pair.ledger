@@ -1,0 +1,22 @@
+# A dependent pair matched together at one index: each outer arm's index refinement is conjoined
+# with the inner scrutinee's index, so inside the outer `vnil` arm `n = Flag_on` and the inner
+# `vcons` constraint `Flag_off(k)` is apart from it, and inside the outer `vcons` arm
+# `n = Flag_off(k)` joins the inner constraint while the inner `vnil` constraint `Flag_on` is apart.
+data Flag = on | off(Flag)
+
+data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+
+def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => absurd)
+  | vcons(x, xs) => (match w with | vnil => absurd | vcons(y, ys) => Vec_vcons(a, ys))
+
+lemma Swap_nil(a : A):
+  prove: Swap(a, Vec_vnil, Vec_vnil) = Vec_vnil
+  proof:
+    1. Swap(a, Vec_vnil, Vec_vnil) = Vec_vnil by eq_refl
+
+lemma Swap_vcons(a : A, x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)):
+  prove: Swap(a, Vec_vcons(x, xs), Vec_vcons(y, ys)) = Vec_vcons(a, ys)
+  proof:
+    1. Swap(a, Vec_vcons(x, xs), Vec_vcons(y, ys)) = Vec_vcons(a, ys) by eq_refl

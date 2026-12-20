@@ -1,0 +1,11 @@
+# Two indexed values whose indices are distinct variables `m` and `n`: the outer arm refines only
+# `m`, so the inner match over `w : Vec(A, n)` cannot return the outer fibre `Vec(A, m)` at `n`'s
+# constructor index; the mismatch is refused instead of conjoining distinct variables.
+data Flag = on | off(Flag)
+
+data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+
+def Zip(a : A, v : Vec(A, m), w : Vec(A, n)) : Vec(A, m) =
+  match v with
+  | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))
+  | vcons(x, xs) => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))

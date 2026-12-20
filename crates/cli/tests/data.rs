@@ -695,6 +695,25 @@ fn a_head_positive_index_checks_its_absurd_arm() {
     }
 }
 
+/// A dependent pair at one index: the outer arm's refinement is conjoined with the inner
+/// scrutinee's index, so the matching constructor closes and the contradictory arm is absurd.
+#[test]
+fn a_dependent_pair_conjoins_its_nested_refinements() {
+    let file = tree("data/dependent_pair.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Flag",
+        "ok   data   Vec",
+        "ok   fun    Swap",
+        "ok   lemma Swap_nil",
+        "ok   lemma Swap_vcons",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// Elimination at the fibre: fibre induction at the index motive, a `match` whose arms use the
 /// index refinement, a `fold` over the indexed family, and a description at the fibre.
 #[test]

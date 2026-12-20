@@ -147,6 +147,45 @@ the refined index; an arm that contradicts the conjoined refinement is unreachab
 the index sort is a declared sort). Convert `a_dependent_pair_match_is_refused` into an accepted
 fixture with its lemma; keep a pinned refusal for a dependent pair whose indices genuinely differ.
 
+## P3 measured
+
+**Landed.** A nested `match`'s arm refinement is conjoined with the scrutinee's already-refined
+index. `kernel::datatype::refine_index_arm` computes the scrutinee index with every enclosing arm's
+substitution applied; a declared-sort constraint apart at the index sort makes the arm unreachable
+(`absurd`), a same-constructor constraint structurally binds its local index variables to the
+scrutinee's fields (`conjoin_constraint`), and the expected fibre index is the conjunction. A
+nullary index constructor is no longer mistaken for an index variable (it is a `Term::Var` of a
+declared constructor). Both `arms_at_the_result` and the term `match` checker use the one helper
+(`kernel::check::enter_arm_refinement`), restoring the enclosing refinements after each arm; the
+emitter's function-arm walk enters the same refinement before sorting and translating each arm.
+
+**Accepted form.** The declared-sort family (`data Flag = on | off(Flag)`, `data Vec(A, n : Flag) =
+vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)`) accepts
+`Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n)` with `absurd` in the contradictory inner
+arms: inside the outer `vnil` arm `n = Flag_on` is apart from the inner `vcons` constraint
+`Flag_off(k)`, and inside the outer `vcons` arm `n = Flag_off(k)` joins the inner `vcons` constraint
+while the inner `vnil` constraint `Flag_on` is apart. `tests/data/dependent_pair.ledger` declares
+`Flag`, `Vec`, `Swap`, `Swap_nil` and `Swap_vcons` (`5 checked, 0 refused`), pinned in
+`crates/cli/tests/data.rs::a_dependent_pair_conjoins_its_nested_refinements` and, for emission and
+the Lean build, `crates/certify/tests/data.rs::a_dependent_pair_emits_its_conjoined_nested_matches`
+and `the_dependent_pair_builds_in_lean`.
+
+**Kept refused.** The `Int`-indexed `Swap` (`data Vec(A, n : Int) = vnil at n = 0 | vcons(A,
+Vec(A, k)) at n = k + 1`) stays refused because `0 = k + 1` is satisfiable at `k = -1` and the
+index sort has no apartness: its body keeps the message `the vcons arm of match on Vec has sort
+Vec[k + 1], and the constructor's index constraint is k + 1, so the arm does not refine the fibre
+index`. Two indexed values at genuinely distinct indices stay refused, naming the sort mismatch:
+`tests/refusals/dependent_pair_indices.ledger` states `Zip(a : A, v : Vec(A, m), w : Vec(A, n)) :
+Vec(A, m)` and pins `the vnil arm of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the
+constructor's index constraint is Flag_on, so the arm does not refine the fibre index` in
+`crates/cli/tests/refusals.rs`; `tests/refusals/match_index_refinement.ledger` keeps its message.
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
+`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
+added. **Reduced:** none beyond the recorded `Int`-indexed pair refusal (no arithmetic apartness) and
+the distinct-index refusal; the emitted `Swap` omits the unreachable arms, as for `Head`.
+
 ## 4. What stays refused and is the boundary
 
 A sort/type index (`Seq Int` as an index), a `Set` field of the recursive sort, a non-container

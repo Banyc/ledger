@@ -2,7 +2,7 @@
 
 mod harness;
 
-use harness::{fixtures, run};
+use harness::{fixtures, run, tree};
 
 #[test]
 fn every_refusal_fixture_is_refused() {
@@ -608,6 +608,11 @@ fn each_refusal_names_its_reason() {
              constructor's index constraint is k + 1, so the arm does not refine the fibre index",
         ),
         (
+            "dependent_pair_indices",
+            "the vnil arm of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the \
+             constructor's index constraint is Flag_on, so the arm does not refine the fibre index",
+        ),
+        (
             "head_positive_index",
             "the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the \
              constructor's index constraint is 0, so the arm does not refine the fibre index",
@@ -630,28 +635,22 @@ fn each_refusal_names_its_reason() {
     }
 }
 
-/// Matching two indexed values whose indices are the same variable is refused at the inner arm:
-/// the outer `vnil` refinement `n = 0` is not conjoined with the inner `vcons` constraint.
+/// Matching two indexed values whose indices are the same variable conjoins the outer arm's
+/// refinement with the inner scrutinee's index, so the same pair checks on the declared-sort family
+/// (`tests/data/dependent_pair.ledger`); distinct indices stay refused (`dependent_pair_indices`).
 #[test]
-fn a_dependent_pair_match_is_refused() {
-    let scratch = harness::Scratch::new("dependent-pair");
-    let file = scratch.write(
-        "swap.ledger",
-        "data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1\n\n\
-         def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) =\n  \
-         match v with\n  \
-         | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))\n  \
-         | vcons(x, xs) => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))\n",
-    );
-    let (code, text) = run(&["check", &file.display().to_string()]);
-    assert_eq!(code, 1, "{text}");
-    assert!(
-        text.contains(
-            "the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index \
-             constraint is k + 1, so the arm does not refine the fibre index"
-        ),
-        "{text}"
-    );
+fn a_dependent_pair_match_conjoins_at_one_index() {
+    let file = tree("data/dependent_pair.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Swap",
+        "ok   lemma Swap_nil",
+        "ok   lemma Swap_vcons",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
 }
 
 /// Lambda terms and a function sort have no surface form: the parser refuses both before the kernel

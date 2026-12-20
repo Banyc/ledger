@@ -706,12 +706,22 @@ writes an absurd body, and the arm's index constraint 0 does not contradict the 
 check closes it from the indexed inductive's constructors. `tests/data/head_positive_index.ledger`
 states `Head`, `Head_vcons`, the nested forms and the injectivity case (`11 checked, 0 refused`);
 `tests/refusals/head_positive_index.ledger` and `head_int_not_absurd.ledger` pin the two refusals.
-Matching two
-indexed values at the same index variable (`Swap(a, v : Vec(A, n), w : Vec(A, n))` with nested
-matches) is refused at the inner `vcons` arm (`the vcons arm of match on Vec has sort Vec[k + 1], and
-the constructor's index constraint is k + 1, so the arm does not refine the fibre index`) because
-the outer `vnil` refinement `n = 0` is not conjoined with the inner constraint;
-`crates/cli/tests/refusals.rs::a_dependent_pair_match_is_refused` pins it.
+A nested match's arm refinement is conjoined with the scrutinee's already-refined index: the outer
+arm's substitution is applied to the inner scrutinee's index before the inner constructor's
+constraint is read, a constraint of the same constructor binds its local index variables to the
+scrutinee's corresponding fields, and a constraint apart at the index sort leaves the arm
+unreachable (`absurd`). On the declared-sort family (`data Flag = on | off(Flag)`, `data Vec(A, n :
+Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)`), `Swap(a : A, v : Vec(A,
+n), w : Vec(A, n)) : Vec(A, n)` checks with `absurd` in the contradictory inner arms (`n = Flag_on`
+in the outer `vnil` arm apart from the inner `vcons` constraint `Flag_off(k)`, and the outer `vcons`
+arm joining the inner `vcons` constraint while the inner `vnil` constraint is apart);
+`tests/data/dependent_pair.ledger` states `Swap`, `Swap_nil` and `Swap_vcons` (`5 checked, 0
+refused`), pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with its Lean
+build. The same shape over the `Int` index stays refused because `0 = k + 1` is satisfiable at `k =
+-1` and no apartness contradicts it, and two indexed values at genuinely distinct indices stay
+refused naming the sort mismatch: `tests/refusals/dependent_pair_indices.ledger` pins `the vnil arm
+of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is
+Flag_on, so the arm does not refine the fibre index`.
 
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
@@ -2144,9 +2154,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
-| a match arm that does not refine the fibre index (`match_index_refinement`, `head_positive_index`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
+| a match arm that does not refine the fibre index (`match_index_refinement`, `head_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |
-| a match term whose arm does not refine the scrutinee's fibre (`a_dependent_pair_match_is_refused`) | `the <c> arm of match on <X> has sort <arm>, and the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | `data_inj` at two constructors, `data_disjoint` at one, or either at a term that is no constructor application | `<c> and <d> are two constructors of <X>, and `data_disjoint` is the rule that reads two` |
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
