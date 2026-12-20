@@ -1,10 +1,10 @@
 # A dependent pair matched together at one index: each outer arm's index refinement is conjoined
-# with the inner scrutinee's index, so inside the outer `vnil` arm `n = Flag_on` and the inner
-# `vcons` constraint `Flag_off(k)` is apart from it, and inside the outer `vcons` arm
-# `n = Flag_off(k)` joins the inner constraint while the inner `vnil` constraint `Flag_on` is apart.
-data Flag = on | off(Flag)
+# with the inner scrutinee's index, so inside the outer `vnil` arm `n = Nat_zero` and the inner
+# `vcons` constraint `Nat_succ(k)` is apart from it, and inside the outer `vcons` arm
+# `n = Nat_succ(k)` joins the inner constraint while the inner `vnil` constraint `Nat_zero` is apart.
+data Nat = zero | succ(Nat)
 
-data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
 
 def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) =
   match v with

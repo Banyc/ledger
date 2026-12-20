@@ -632,13 +632,13 @@ result index with `at index = term`:
 
 ```
 data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
-data Flag = on | off(Flag)
-data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
 ```
 
 The index is an `Int` term or a constructor application at the declared index sort; `SortName::Indexed`
 carries the sort parameters and the index term, so `Vec(A, 3)`, `Vec(A, k + 1)` and
-`Vec(A, Flag_off(k))` are sorts, and `vcons(A, Vec(A, k))` names the local index variable `k` its
+`Vec(A, Nat_succ(k))` are sorts, and `vcons(A, Vec(A, k))` names the local index variable `k` its
 recursive field determines. A recursive field must be at a local index variable, the constraint must
 mention every such variable (so the constructor determines its result index), and the index sort is
 `Int` or a declared parameterless data sort — a sort index such as `Seq Int` is refused, so an
@@ -666,20 +666,20 @@ Lean build in `crates/certify/tests/data.rs`.
 
 Lean emission writes the indexed `inductive Vec (A : Type) : ℤ → Type` with
 `| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, and at a declared-sort
-index the same over the sort's own Lean type: `inductive Vec (A : Type) : Flag → Type` with
-`| vnil : Vec A Flag.on` and `| vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)`. The
+index the same over the sort's own Lean type: `inductive Vec (A : Type) : Nat → Type` with
+`| vnil : Vec A Nat.zero` and `| vcons : {k : Nat} → A → Vec A k → Vec A (Nat.succ k)`. The
 injectivity law sits at the constructor's shared index; the apartness law carries the index-equality
 hypothesis and the `HEq` premise, proved on `Int` by solving the linear index equation and eliminated
 at a declared sort by the index sort's own apartness law; `Vec_cases` is the fibre disjunction over
 `HEq`; and `Vec_principle` is `Vec.rec` at the full index motive `P : (n : ℤ) → Vec A n → Prop` or
-`P : (n : Flag) → Vec A n → Prop`. `Length` emits with `{n : ℤ}` or `{n : Datatype.Flag}` and recurses
+`P : (n : Nat) → Vec A n → Prop`. `Length` emits with `{n : ℤ}` or `{n : Datatype.Nat}` and recurses
 on the constrained field. Cross-index equality of one family is emitted as `False` (the kernel reads
 it only through `data_disjoint` on disjoint fibres); same-index equality is ordinary Lean equality.
 
 Elimination at the fibre threads that index. `data_induction` over an indexed family (`all v in
 Vec(A, n): P(v)`) binds the constructor's local index variables over the index sort (`Int` for
-`all k in Z`, the declared sort for `all k in Flag`), writes the motive at the constructor's
-constraint for each conclusion (`vnil` at `0` or `Flag_on`, `vcons` at `k + 1` or `Flag_off(k)`) and
+`all k in Z`, the declared sort for `all k in Nat`), writes the motive at the constructor's
+constraint for each conclusion (`vnil` at `0` or `Nat_zero`, `vcons` at `k + 1` or `Nat_succ(k)`) and
 at the recursive field's index for each induction hypothesis, and concludes at the variable fibre
 index. A given that states the motive at the variable index instead of discharging
 the constructor's constraint is refused (`the given for Vec_vnil is \`0 = 0\`, and the step says \`0 =
@@ -696,15 +696,16 @@ matching refines the index; a constructor with a constant constraint carries its
 one constrained by a field's index infers it from the fields. The body `absurd` marks a match arm
 unreachable: it is accepted only when the constructor's index constraint contradicts the scrutinee's
 index by the index sort's own apartness — different constructors, or injectivity down a shared
-constructor — and refused otherwise. Thus `def Head(v : Vec(A, Flag_off(k))) : A = match v with |
-vnil => absurd | vcons(x, xs) => x` checks over the `Flag` index, and a nested match's absurd arm
+constructor — and refused otherwise. Thus `def Head(v : Vec(A, Nat_succ(k))) : A = match v with |
+vnil => absurd | vcons(x, xs) => x` checks over the `Nat` index, and a nested match's absurd arm
 checks in a definition arm and in a lemma statement. The `Int`-indexed `def Head(v : Vec(A, k + 1)) :
 A = match v with | vnil => … | vcons(x, xs) => x` stays refused because `0 = k + 1` holds at
 `k = -1`; with `absurd` it is refused for the non-contradictory index (`the vnil arm of match on Vec
 writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k
 + 1 by the index sort's apartness`). Emission omits the unreachable arm so Lean's pattern-coverage
 check closes it from the indexed inductive's constructors. `tests/data/head_positive_index.ledger`
-states `Head`, `Head_vcons`, the nested forms and the injectivity case (`11 checked, 0 refused`);
+states that `Nat`-indexed form with `Head`, `Head_vcons`, the nested forms and the injectivity case
+(`11 checked, 0 refused`);
 `tests/refusals/head_int_positive_index.ledger` and `head_int_not_absurd.ledger` pin the two refusals;
 `absurd` outside a match arm is pinned as `absurd_outside_arm.ledger` (`absurd is the body of an
 unreachable match arm, and it stands nowhere else`).
@@ -712,10 +713,10 @@ A nested match's arm refinement is conjoined with the scrutinee's already-refine
 arm's substitution is applied to the inner scrutinee's index before the inner constructor's
 constraint is read, a constraint of the same constructor binds its local index variables to the
 scrutinee's corresponding fields, and a constraint apart at the index sort leaves the arm
-unreachable (`absurd`). On the declared-sort family (`data Flag = on | off(Flag)`, `data Vec(A, n :
-Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)`), `Swap(a : A, v : Vec(A,
-n), w : Vec(A, n)) : Vec(A, n)` checks with `absurd` in the contradictory inner arms (`n = Flag_on`
-in the outer `vnil` arm apart from the inner `vcons` constraint `Flag_off(k)`, and the outer `vcons`
+unreachable (`absurd`). On the declared-sort family (`data Nat = zero | succ(Nat)`, `data Vec(A, n :
+Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)`), `Swap(a : A, v : Vec(A,
+n), w : Vec(A, n)) : Vec(A, n)` checks with `absurd` in the contradictory inner arms (`n = Nat_zero`
+in the outer `vnil` arm apart from the inner `vcons` constraint `Nat_succ(k)`, and the outer `vcons`
 arm joining the inner `vcons` constraint while the inner `vnil` constraint is apart);
 `tests/data/dependent_pair.ledger` states `Swap`, `Swap_nil` and `Swap_vcons` (`5 checked, 0
 refused`), pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with its Lean
@@ -723,9 +724,10 @@ build. The same shape over the `Int` index stays refused because `0 = k + 1` is 
 -1` and no apartness contradicts it (pinned as `tests/refusals/dependent_pair_int.ledger`, `the vcons
 arm of match on Vec has sort Vec[k + 1], and the constructor's index constraint is k + 1, so the arm
 does not refine the fibre index`), and two indexed values at genuinely distinct indices stay
-refused naming the sort mismatch: `tests/refusals/dependent_pair_indices.ledger` pins `the vnil arm
-of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is
-Flag_on, so the arm does not refine the fibre index`.
+refused naming the sort mismatch: `tests/refusals/dependent_pair_indices.ledger`
+keeps `data Flag = on | off(Flag)` as a refusal fixture and pins `the vnil arm of match on Vec has sort
+Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is Flag_on, so the arm does not
+refine the fibre index`.
 
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose

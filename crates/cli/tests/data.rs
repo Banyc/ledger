@@ -703,7 +703,7 @@ fn a_dependent_pair_conjoins_its_nested_refinements() {
     let (code, text) = run(&["check", &file]);
     assert_eq!(code, 0, "{text}");
     for line in [
-        "ok   data   Flag",
+        "ok   data   Nat",
         "ok   data   Vec",
         "ok   fun    Swap",
         "ok   lemma Swap_nil",

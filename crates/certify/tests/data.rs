@@ -1004,7 +1004,7 @@ fn a_head_positive_index_emits_the_indexed_projection() {
     let module = std::fs::read_to_string(out.join("head_positive_index.lean"))
         .expect("the module is written");
     for line in [
-        "exact Flag_on_off_apart k (Flag_off_injective Flag.on (Flag.off k) (hn))",
+        "exact Nat_zero_succ_apart k (Nat_succ_injective Nat.zero (Nat.succ k) (hn))",
         "def Head {α",
         "def Take {α",
         "| Datatype.Vec.vcons x xs => x",
@@ -1042,7 +1042,7 @@ fn the_head_positive_index_builds_in_lean() {
     let module = std::fs::read_to_string(out.join("head_positive_index.lean"))
         .expect("the module is written");
     for line in [
-        "exact Flag_on_off_apart k (Flag_off_injective Flag.on (Flag.off k) (hn))",
+        "exact Nat_zero_succ_apart k (Nat_succ_injective Nat.zero (Nat.succ k) (hn))",
         "def Head",
         "def Take",
         "def Pick",
@@ -1089,7 +1089,7 @@ fn a_dependent_pair_emits_its_conjoined_nested_matches() {
     let module =
         std::fs::read_to_string(out.join("dependent_pair.lean")).expect("the module is written");
     for line in [
-        "def Swap {α0 : Type} {n : Datatype.Flag}",
+        "def Swap {α0 : Type} {n : Datatype.Nat}",
         "| Datatype.Vec.vnil => (match w with | Datatype.Vec.vnil",
         "| Datatype.Vec.vcons x xs => (match w with | Datatype.Vec.vcons",
         "theorem Swap_nil",
@@ -1108,7 +1108,7 @@ fn the_dependent_pair_builds_in_lean() {
     let scratch = Scratch::new("dependent-pair-lean");
     let (_, module) = certified(&scratch, "dependent_pair.ledger", "dependent_pair");
     for line in [
-        "inductive Vec (A : Type) : Flag → Type where",
+        "inductive Vec (A : Type) : Nat → Type where",
         "def Swap",
         "theorem Swap_nil",
         "theorem Swap_vcons",
