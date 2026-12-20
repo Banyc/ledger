@@ -1,0 +1,15 @@
+# The second argument fixes `A` at `Int` after the first fixed it at `Set Int`, while `B` is fixed.
+carrier A
+carrier B
+
+lemma Pair_same(x : A, y : A, z : B):
+  prove: y = y && z = z
+  proof:
+    1. y = y by eq_refl
+    2. z = z by eq_refl
+    3. y = y && z = z by and_intro(1, 2)
+
+lemma Wrong_A(x : Set Int, y : Int, z : Int):
+  prove: y = y && z = z
+  proof:
+    1. y = y && z = z by Pair_same(x = x, y = y, z = z)

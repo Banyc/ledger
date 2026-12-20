@@ -319,16 +319,13 @@ impl Env {
         Ok(())
     }
 
-    /// Record a carrier a declared sort's own parameter binds. It is backed by that declaration, so
-    /// no name outside the declaration's parameter table may claim it.
+    /// Record a carrier: a sort parameter a declaration binds, free when its name is free and backed
+    /// by the declared sort when the name is already one of that sort's parameters. Its name is both
+    /// a sort and the set constant of its members, so no other declaration and no binder may claim it.
     pub fn declare_carrier(&mut self, carrier: &Carrier) -> Result<(), String> {
         let name = &carrier.name;
-        if !self.is_declared_sort_parameter(name) {
-            return Err(format!(
-                "{name} is not a parameter of a declared sort, so `carrier {name}` names no binding"
-            ));
-        }
-        if self.taken(name) {
+        if self.bound.contains(name) || (self.taken(name) && !self.is_declared_sort_parameter(name))
+        {
             return Err(format!(
                 "{name} is already a name, so it cannot be declared as a carrier"
             ));

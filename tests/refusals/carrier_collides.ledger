@@ -1,0 +1,3 @@
+# A carrier's name is one name: `Pair2` is already a declared sort, so it cannot also be a carrier.
+data Pair2(A, B) = pair | mk(Pair2(A, B))
+carrier Pair2

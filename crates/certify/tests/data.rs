@@ -708,6 +708,26 @@ fn the_two_sort_length_law_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// Two carriers in one development: the free carriers, the two-parameter sort and the relation
+/// over both are polymorphic in both sorts, and the emitted Lean builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_two_carrier_fixture_builds_in_lean() {
+    let scratch = Scratch::new("two-carriers-lean");
+    let (_, module) = certified_fixture(&scratch, "generic/two_carriers.ledger", "two_carriers");
+    for line in [
+        "inductive Pair2 (A : Type) (B : Type)",
+        "inductive Tag {",
+        "theorem Same {",
+        "theorem Same_set_int (x : Set ℤ) (y : ℤ)",
+        "theorem Same_int_set (x : ℤ) (y : Set ℤ)",
+        "def Pair_id {",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The same with Lean behind it: the nested inductive, the recursor at the auxiliary motives and the
 /// two definitions build under the pin, so the principle's statement is one Lean checks.
 #[test]

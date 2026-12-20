@@ -113,6 +113,63 @@ fn one_theorem_serves_both_instantiations() {
     );
 }
 
+/// Two carriers in one development: free `carrier C`/`carrier D`, and `data Pair2(A, B)`'s
+/// parameters, cited at `(Set Int, Int)` and the swapped `(Int, Set Int)`, with Lean polymorphic in
+/// both.
+#[test]
+fn two_carriers_instantiate_independently() {
+    let (scratch, main) = installed("generic/two_carriers.ledger", "two_carriers");
+    let (code, text) = run(&["check", &main]);
+    assert_eq!(code, 0, "{text}");
+    for lemma in [
+        "Same",
+        "Same_set_int",
+        "Same_int_set",
+        "Same_twice",
+        "Tag_set_int",
+        "Tag_int_set",
+        "Pair_same",
+        "Pair_same_set_int",
+        "Pair_same_int_set",
+        "Pair_id_pair",
+    ] {
+        assert!(
+            text.contains(&format!("ok   lemma {lemma}")),
+            "`{lemma}` is not checked: {text}"
+        );
+    }
+    let emitted = scratch.join("lean");
+    let (code, text) = run(&[
+        "certify",
+        "--emit-lean",
+        &emitted.display().to_string(),
+        &main,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let file =
+        std::fs::read_to_string(emitted.join("two_carriers.lean")).expect("two_carriers.lean");
+    assert_eq!(
+        file.matches("theorem Same {").count(),
+        1,
+        "the two-carrier lemma is written more than once: {file}"
+    );
+    assert!(
+        file.contains("theorem Same {α0 : Type} {α1 : Type} (x : α0) (y : α1)"),
+        "the callee is not polymorphic in both carriers: {file}"
+    );
+    for line in [
+        "theorem Same_set_int (x : Set ℤ) (y : ℤ)",
+        "theorem Same_int_set (x : ℤ) (y : Set ℤ)",
+        "exact Same (x := x) (y := y)",
+        "exact Same (x := z) (y := w)",
+        "inductive Pair2 (A : Type) (B : Type)",
+        "def Pair_id {",
+        "(p : Datatype.Pair2 α",
+    ] {
+        assert!(file.contains(line), "`{line}` is not emitted: {file}");
+    }
+}
+
 /// The library's one length law at two element sorts: `Length_append` is written over `carrier A`
 /// in `std/data/seq.ledger` and cited here at `Seq (Set Int)` and at `Seq (Set (Set Int))`, both
 /// separately and in one proof.

@@ -35,6 +35,22 @@ fn each_refusal_names_its_reason() {
              = nil`, and the step says `all S in power_set(power_set(A))",
         ),
         (
+            "two_carriers_undetermined",
+            "Both is declared over `B`, and no argument of this citation fixes it",
+        ),
+        (
+            "two_carriers_contradicts",
+            "Pair_same's parameter y is declared A, and the argument is Int",
+        ),
+        (
+            "carrier_collides",
+            "Pair2 is already a name, so it cannot be declared as a carrier",
+        ),
+        (
+            "carrier_twice",
+            "A is already a name, so it cannot be declared as a carrier",
+        ),
+        (
             "instantiation_undetermined",
             "Seq_self is declared over `A`, and no argument of this citation fixes it",
         ),

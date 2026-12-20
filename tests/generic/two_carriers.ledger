@@ -1,0 +1,73 @@
+# Two abstract carriers in one development. `C` and `D` are free carrier names, and `A` and `B`
+# are the parameters of the two-parameter sort `Pair2`, bound as carriers. A relation and a lemma
+# over both carriers are cited at `(Set Int, Int)` and at `(Int, Set Int)`, so swapping the two
+# carriers proves each is instantiated independently.
+data Pair2(A, B) = pair | mk(Pair2(A, B))
+carrier A
+carrier B
+carrier C
+carrier D
+
+relation Tag(x : C, y : D) =
+  | base(x : C, y : D): Tag(x, y)
+
+lemma Same(x : C, y : D):
+  prove: x = x && y = y
+  proof:
+    1. x = x by eq_refl
+    2. y = y by eq_refl
+    3. x = x && y = y by and_intro(1, 2)
+
+lemma Same_set_int(x : Set Int, y : Int):
+  prove: x = x && y = y
+  proof:
+    1. x = x && y = y by Same(x = x, y = y)
+
+lemma Same_int_set(x : Int, y : Set Int):
+  prove: x = x && y = y
+  proof:
+    1. x = x && y = y by Same(x = x, y = y)
+
+lemma Same_twice(x : Set Int, y : Int, z : Int, w : Set Int):
+  prove: (x = x && y = y) && (z = z && w = w)
+  proof:
+    1. x = x && y = y by Same(x = x, y = y)
+    2. z = z && w = w by Same(x = z, y = w)
+    3. (x = x && y = y) && (z = z && w = w) by and_intro(1, 2)
+
+lemma Tag_set_int(x : Set Int, y : Int):
+  prove: Tag(x, y)
+  proof:
+    1. Tag(x, y) by Tag_base(x = x, y = y)
+
+lemma Tag_int_set(x : Int, y : Set Int):
+  prove: Tag(x, y)
+  proof:
+    1. Tag(x, y) by Tag_base(x = x, y = y)
+
+lemma Pair_same(x : A, y : B):
+  prove: x = x && y = y
+  proof:
+    1. x = x by eq_refl
+    2. y = y by eq_refl
+    3. x = x && y = y by and_intro(1, 2)
+
+lemma Pair_same_set_int(x : Set Int, y : Int):
+  prove: x = x && y = y
+  proof:
+    1. x = x && y = y by Pair_same(x = x, y = y)
+
+lemma Pair_same_int_set(x : Int, y : Set Int):
+  prove: x = x && y = y
+  proof:
+    1. x = x && y = y by Pair_same(x = x, y = y)
+
+def Pair_id(p : Pair2(A, B)) : Pair2(A, B) =
+  match p with
+  | pair => Pair2_pair
+  | mk(q) => Pair2_mk(Pair_id(q))
+
+lemma Pair_id_pair:
+  prove: Pair_id(Pair2_pair) = Pair2_pair
+  proof:
+    1. Pair_id(Pair2_pair) = Pair2_pair by eq_refl

@@ -1985,11 +1985,11 @@ fn inductive_text(
     named: &BTreeMap<Name, String>,
 ) -> String {
     let applied = applied_text(name, data);
-    let binders = if data.params.is_empty() {
-        String::new()
-    } else {
-        format!(" ({} : Type)", data.params.join(") ("))
-    };
+    let binders: String = data
+        .params
+        .iter()
+        .map(|param| format!(" ({param} : Type)"))
+        .collect();
     let mut text = format!("inductive {name}{binders} where\n");
     for constructor in &data.constructors {
         let mut fields: Vec<String> = constructor

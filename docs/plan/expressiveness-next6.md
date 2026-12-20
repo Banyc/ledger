@@ -114,3 +114,35 @@ refused`, pinned by `crates/cli/tests/data.rs`. The four refusals are pinned in
 **Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
 report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
 `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+
+## N2 measured
+
+**Landed: two carriers in one development.** `Env::declare_carrier` now binds a carrier whose name
+is free, and accepts a name that is a parameter of a declared sort (the `A` and `B` of
+`data Pair2(A, B)`, or the built-in `Seq`'s `A`) as a carrier binding; a name owned by another
+declaration or declared twice is refused with `<name> is already a name, so it cannot be declared
+as a carrier`. A carrier adds no trusted item (not an `opaque`, no axiom): the emitter writes it as
+a type parameter, so one theorem is polymorphic in both (`theorem Same {α0 : Type} {α1 : Type}`).
+The instantiation side was already per-parameter from K1 — `scheme::Instantiation` holds a bounded
+map of all the signature's parameters and `function::match_formal` binds each carried name to its
+own sort — and N2 exercises it with two carriers: a citation at `(Set Int, Int)` and at the swapped
+`(Int, Set Int)` fixes each carrier independently, while an argument that leaves the second carrier
+open refuses with `Both is declared over `B`, and no argument of this citation fixes it`, and an
+argument contradicted on the first carrier while the second is fixed refuses with `Pair_same's
+parameter y is declared A, and the argument is Int`. A two-parameter `data` also needed the
+`inductive` binder fixed: `inductive Pair2 (A : Type) (B : Type)` (previously only the last binder
+carried `: Type`).
+
+**Fixture and refusals.** `tests/generic/two_carriers.ledger` binds free `carrier C`/`carrier D`
+and `data Pair2(A, B)`'s `A`/`B`, states the relation `Tag(x : C, y : D)`, the lemma `Same` over
+both carriers, and `Pair_id` over `Pair2(A, B)`, and cites them at `(Set Int, Int)` and at
+`(Int, Set Int)`; it checks `17 checked, 0 refused`, pinned by
+`crates/cli/tests/instantiation.rs::two_carriers_instantiate_independently`, and the emitted Lean
+builds under the pin in `crates/certify/tests/data.rs::the_two_carrier_fixture_builds_in_lean`. The
+refusals are pinned in `crates/cli/tests/refusals.rs`: `carrier_collides` (`Pair2 is already a
+name...`), `carrier_twice` (`A is already a name...`), `two_carriers_undetermined`, and
+`two_carriers_contradicts`.
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.

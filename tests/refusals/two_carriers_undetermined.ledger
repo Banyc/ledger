@@ -1,0 +1,15 @@
+# One carrier is fixed by the first argument and the other is left open by the second.
+carrier A
+carrier B
+
+lemma Both(x : A, y : B):
+  prove: x = x && y = y
+  proof:
+    1. x = x by eq_refl
+    2. y = y by eq_refl
+    3. x = x && y = y by and_intro(1, 2)
+
+lemma Fixed_A(x : Set Int, z):
+  prove: x = x && z = z
+  proof:
+    1. x = x && z = z by Both(x = x, y = z)

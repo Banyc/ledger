@@ -1,0 +1,3 @@
+# One carrier name is one carrier: the second declaration of `A` collides with the first.
+carrier A
+carrier A

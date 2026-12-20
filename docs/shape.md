@@ -70,9 +70,13 @@ file states but does not decide, and no primitive reads it (§2.5).
 A declared carrier `G` is the named opaque sort an `opaque G : Type` declaration introduces: its
 name is both the sort a signature may take and the set constant `G` a quantifier or membership
 reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Group is not a
-number`, and no primitive reads it. `carrier A` names a parameter a declared sort binds — the
-built-in `Seq`'s `A` — so it is backed by that declaration, adds no trusted item, and the emitter
-reads it as the type parameter rather than an axiom.
+number`, and no primitive reads it. A `carrier A` line binds a sort parameter rather than declaring
+an opaque sort: `A` may be a free name or a parameter of a declared sort (`Seq`'s `A`, or the `A`
+and `B` of `data Pair2(A, B)`), several carriers bind in one tree, each adds no trusted item, and
+the emitter writes each as its own type parameter (`{α β : Type}`) rather than an axiom. `carrier A`
+and `carrier B` bind when both names are free; a carrier whose name is an existing declaration's, or
+a carrier declared twice, is refused with `<name> is already a name, so it cannot be declared as a
+carrier`.
 
 `data X(p…) = c₀ | c₁(fields…)` declares a sort, its constructors and its principle (§2.4,
 `A declared sort's three rules`). Its name is the sort a field, a lemma parameter and a quantifier's
@@ -99,15 +103,18 @@ no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : 
 what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
 (`sort.rs`, union-find), so a `def` stays polymorphic in the sorts it leaves unsaid without a type
 language. A *carrier* a declaration binds is instantiated at the use: a signature whose sorts name
-`carrier A` is a scheme, and a citation supplies the sort `A` stands for at that use — one
-declaration, `Length_nonneg` or `Twin`, reads at `Seq (Set Int)` and at `Seq (Set (Set Int))`. The
-reads are `function::match_formal`'s, the one a definition's formals already took: each declared
-sort is matched against the sort the argument is found at, `A` is bound to that sort, and the
-statement is read back at it (`scheme.rs` replaces the parameter by the sort's set constant, so
-`x in A` at `A := Set Int` is `x in power_set(Z)`). A citation whose arguments fix no sort for a
-parameter is refused with the parameter named — `Seq_self is declared over `A`, and no argument of
-this citation fixes it` — and an argument whose sort contradicts what an earlier one fixed is
-refused with the parameter, the sort it is declared at and the sort supplied. The elimination of a
+one or more carriers (`carrier A`, `carrier B`, or the parameters of `data Pair2(A, B)`) is a
+scheme, and a citation supplies the sort each carrier stands for at that use independently — one
+declaration, `Same`, `Length_nonneg` or `Twin`, reads at `(Set Int, Int)` and at the swapped
+`(Int, Set Int)`, and at `Seq (Set Int)` and `Seq (Set (Set Int))`. The reads are
+`function::match_formal`'s, the one a definition's formals already took: each declared sort is
+matched against the sort the argument is found at, each parameter is bound to its own sort, and the
+statement is read back at it (`scheme.rs` replaces each parameter by its sort's set constant, so
+`x in A` at `A := Set Int` is `x in power_set(Z)`). A citation whose arguments fix no sort for one
+parameter is refused naming that parameter — `Same is declared over `B`, and no argument of this
+citation fixes it` — and an argument whose sort contradicts what an earlier one fixed is refused
+with the parameter, the sort it is declared at and the sort supplied; each carrier is checked
+separately while the other stays fixed. The elimination of a
 declared relation whose columns are a scheme runs at the instantiated sort: `relation_induction`
 matches the declaration's columns against the element sorts the conclusion's `all`s bind, the
 motive, each clause's hypotheses and the clause's own variables are read at the sorts that match
@@ -2057,7 +2064,7 @@ Tests are classes, in files named after the question they answer:
 | `crates/cli/tests/notes.rs` | one fixture per subsection of the two notes, under `tests/notes/` | every fixture exits `0`, and `the_logic_notes_state_the_rules_of_inference` pins the five logic fixtures |
 | `crates/cli/tests/machinery.rs` | names, scoping, order, and definitions, under `tests/machinery/` | every fixture exits `0` |
 | `crates/cli/tests/audit.rs` | what `check --audit` prints: the primitives a lemma stands on, its `given` premises, its imports by system, and the sorts the elaboration resolved for its parameters, over `tests/machinery/`, `tests/structure/` and the library | every accepted lemma names what it stands on, `Cancel`'s three parameters print `Int`, a predicate parameter prints the sorts it was applied at, once per distinct application and none of another parameter's, `?` where the lemma applied it nowhere, a sort a later use pinned prints the pinned one, a refused lemma prints no sort, a `Set` or `Seq` parameter prints the element sort the body pinned, and the same signature retargeted at `Rat` in a scratch copy of the library prints `Rat` |
-| `crates/cli/tests/instantiation.rs` | one declaration written over `carrier A` and cited at two sorts, under `tests/generic/instantiations.ledger`, and the library's own `Length_append` cited at `Seq (Set Int)` and `Seq (Set (Set Int))` under `tests/generic/length_two_sorts.ledger` | both citations check, the two reachable refusals are pinned in `tests/refusals/`, `certify --emit-lean` writes the callee once over `{α : Type}`, and the length law is one `data/seq.lean` theorem applied at each caller's element sort |
+| `crates/cli/tests/instantiation.rs` | one declaration written over `carrier A` and cited at two sorts, under `tests/generic/instantiations.ledger`; two carriers (free `carrier C`/`carrier D` and `data Pair2(A, B)`'s parameters) cited at swapped pairs under `tests/generic/two_carriers.ledger`; and the library's own `Length_append` cited at `Seq (Set Int)` and `Seq (Set (Set Int))` under `tests/generic/length_two_sorts.ledger` | both citations check, the reachable refusals are pinned in `tests/refusals/` (including an undetermined and a contradictory second carrier), `certify --emit-lean` writes the callee once over `{α : Type}` and once over `{α0 α1 : Type}`, and the length law is one `data/seq.lean` theorem applied at each caller's element sort |
 | `crates/cli/tests/refusals.rs` | one file per refusal, under `tests/refusals/` | every fixture exits `1`, and `each_refusal_names_its_reason` pins the message |
 | `crates/cli/tests/certify.rs` | one accepted use and one false shape per rule in the §2.4 shape table and per rule-less primitive, plus the one-sort gate, under `tests/shape/` | the accepted file certifies under the pin, `every_shape_rule_refuses_a_false_shape` pins the kernel's refusal, and a predicate parameter applied at two sorts audits both tuples under `backend: check` while `certify` refuses the file |
 | `crates/cli/tests/primitives.rs` | the trusted base as data: the enum, and the two design tables | the enum is five ids with no symbol among them, a file's symbols, predicates and carriers are printed beside it, and §2.5 and §10 are the enum |
