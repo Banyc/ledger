@@ -1,0 +1,95 @@
+# What is left of first-order expressiveness, after the indexed family
+
+The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
+base of the definition form. The last plan added the value-indexed `data` family over `Int`
+(`data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1`), the fibre induction,
+`match` refinement, indexed `fold` and the fibre description, and it recorded two reductions and two
+refusals that are the shortest list of the next work:
+
+- **the index is over `Int` only** — an index written at a declared sort (`data Bad(A, n : Seq Int)`,
+  `tests/refusals/data_index_sort.ledger`) is refused: `Bad's index n is written at Seq Int, and an
+  indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`;
+- **the positive-index projection is refused** — `def Head(v : Vec(A, k + 1)) : A = match v with |
+  vnil => … | vcons(x, xs) => x` refuses at the `vnil` arm because `0 = k + 1` is satisfiable over
+  `Int` (`k = -1`), so the arm is reachable and the arm result sort `A` is not met (`the vnil arm of
+  match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so
+  the arm does not refine the fibre index`, pinned as `tests/refusals/head_positive_index.ledger`);
+- **a dependent-pair match is refused** — matching two indexed values whose indices are the same
+  variable refuses because the outer `vnil` refinement `n = 0` is not conjoined with the inner
+  `vcons` constraint `n = k + 1` (pinned inline as `a_dependent_pair_match_is_refused`).
+
+The refusal of `Head` is a real consequence of the index sort being `Int`; with an index that is a
+declared sort, a constructor's constraint is a constructor apartness (`Nat_zero ≠ Nat_succ(k)`),
+which is exactly what makes the unreachable arm unreachable.
+
+## 1. An index at a declared sort
+
+Let an indexed family's index be a **declared sort** value as well as an `Int`: `data Vec(A, n : Nat)
+= vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)` where `Nat` is a declared `data`
+sort (as in `std/data/nat.ledger`). The index constraint then compares **constructors** (an apartness
+from `data_disjoint`, an injectivity from `data_inj`) instead of `Int` positions: a constructor's
+constraint `n = Nat_succ(k)` and the scrutinee's index `Nat_succ(k)` determine the result index by
+`data_inj`/constructor matching; a constraint `n = Nat_zero` against `Nat_succ(k)` is a
+contradiction from the apartness, not an arithmetic `arith` call. Requirements:
+
+- the surface is the existing one with the index sort written at a declared sort; the index terms are
+  constructor applications at that sort (`Nat_zero`, `Nat_succ(k)`), and the constraint must still
+  determine the result index from the fields' indices;
+- the kernel's `SortName::Indexed`/fibre machinery reads the index at its declared sort: `data_inj`
+  and `data_disjoint` for the index sort discharge the index equalities and apartnesses, and the
+  emitted Lean uses the index sort's `inductive` (`inductive Vec (A : Type) : Datatype.Nat → Type`
+  or whatever the emitted nat type is named) with its recursor, building under the pin;
+- the `Int`-indexed family keeps working unchanged.
+
+Fixture: `tests/data/indexed_nat_vec.ledger` with the `Nat`-indexed `Vec`, its laws and a structural
+definition; pinned in the CLI and certify tests with a Lean build. A sort index (an index whose
+"sort" is a family over types, the `Seq Int` probe) stays refused with its message unchanged.
+
+## 2. The positive-index projection
+
+With the declared-sort index the recorded refusal becomes a proof: `def Head(v : Vec(A,
+Nat_succ(k))) : A = match v with | vnil => … | vcons(x, xs) => x` checks, because the `vnil` arm's
+constraint `n = Nat_zero` contradicts the scrutinee's `Nat_succ(k)` by the index sort's apartness —
+the arm is unreachable, so the absurd arm (written as the language's existing false-elimination form
+in an absurd context) is accepted and emitted so Lean closes it (an `absurd`/`nomatch`/`False.elim`
+of the apartness). Convert `tests/refusals/head_positive_index.ledger` into an accepted fixture
+(`Head`, its defining equation `Head_vcons`), keep the `Int`-indexed `Head` refused with its
+existing pinned message, and pin the new refusal for an absurd arm whose index is *not* contradictory
+(`k = -1` over `Int` stays refused).
+
+## 3. Conjoined index refinements in a match
+
+`def Swap(a : A, v : Vec(A, n), w : Vec(A, n)) = match v with | vnil => (match w with | vnil => … |
+vcons(y, ys) => …) | vcons(x, xs) => …` — inside the outer `vnil` arm the index is `n = 0`, and the
+inner match on `w : Vec(A, n)` must see that `w` is at index `0` too, so its `vcons` arm is
+unreachable and its `vnil` arm is the only one. Conjoin the outer arm's index substitution with the
+inner scrutinee's index when sorts are unified, so the inner match's constraints are checked against
+the refined index; an arm that contradicts the conjoined refinement is unreachable (as in item 2 if
+the index sort is a declared sort). Convert `a_dependent_pair_match_is_refused` into an accepted
+fixture with its lemma; keep a pinned refusal for a dependent pair whose indices genuinely differ.
+
+## 4. What stays refused and is the boundary
+
+A sort/type index (`Seq Int` as an index), a `Set` field of the recursive sort, a non-container
+nested field, coinduction, a propositional index equality, a decision beyond the five primitives, and
+the first-order boundary unchanged: term-family parameter (`f/1`), lambdas, `funext`, function sort,
+quantification over a function or a relation. Their fixtures stay and none becomes writable.
+
+## 5. The record
+
+Each item's landed / reduced / kept-refused outcome with its measured effect (declarations added or
+deleted, statement changes named, fixtures added, every pinned refusal with its exact message);
+`ledger rules` stays **38**; `primitives` 5; no `axiom`; `source: lean:`/`from: lean:` none; audit 0
+unbacked; every count equal to the binary or labelled historical.
+
+## Order and acceptance
+
+**P1** the declared-sort index → **P2** the positive-index projection with its absurd arm →
+**P3** conjoined index refinements in a nested match → **P4** the boundary → **P5** the record.
+
+Each item: a fixture that states the form, a pinned refusal for what stays refused, the emitted Lean
+builds under the pin (the release gate runs), no statement weakened, no per-name or per-file branch
+(a declared sort index is a sort position recognised structurally), and the effect measured. If an
+item resists, land the smaller sound form (declared-sort index without the absurd arm; the absurd
+arm without conjoining nested refinements) and record the exact statement, the obstruction and the
+measurement in this file.
