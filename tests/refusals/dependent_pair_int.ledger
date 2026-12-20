@@ -1,0 +1,8 @@
+# The `Int`-indexed dependent pair: `0 = k + 1` is satisfiable at `k = -1`, so the inner `vcons` arm
+# does not contradict the refined index and the match stays refused.
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+
+def Zip(a : A, v : Vec(A, n), w : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))
+  | vcons(x, xs) => (match w with | vnil => Vec_vnil | vcons(y, ys) => Vec_vcons(a, ys))

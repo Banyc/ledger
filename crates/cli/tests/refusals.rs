@@ -622,6 +622,15 @@ fn each_refusal_names_its_reason() {
             "the vnil arm of match on Vec writes an absurd body, and the arm's index constraint \
              0 does not contradict the scrutinee's index k + 1 by the index sort's apartness",
         ),
+        (
+            "absurd_outside_arm",
+            "absurd is the body of an unreachable match arm, and it stands nowhere else",
+        ),
+        (
+            "dependent_pair_int",
+            "the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index \
+             constraint is k + 1, so the arm does not refine the fibre index",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

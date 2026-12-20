@@ -1,0 +1,2 @@
+# `absurd` is the body of an unreachable match arm and stands nowhere else: a term position refuses it.
+def f(x : Int) : Int = absurd
