@@ -659,8 +659,8 @@ constraint is refused at sort unification. `tests/data/indexed_vec.ledger` state
 `data_inj` at `vcons`, `data_disjoint` between `vnil` and `vcons`, and the structural definition
 `Length(v : Vec(A, n)) : Int` recursing on the tail at its constrained index; `crates/cli/tests/data.rs`
 pins its `5 checked, 0 refused` and `crates/certify/tests/data.rs` pins its emission and Lean build.
-`tests/data/indexed_nat_vec.ledger` states the declared-sort form (`data Flag = on | off(Flag)`, the
-`Flag`-indexed `Vec`, its laws, the structural definitions `Length` and `Code`, and the fibre lemma
+`tests/data/indexed_nat_vec.ledger` states the declared-sort form (`data Nat = zero | succ(Nat)`, the
+`Nat`-indexed `Vec`, its laws, the structural definitions `Length` and `Code`, and the fibre lemma
 `Vec_code`), pinned at `9 checked, 0 refused` in `crates/cli/tests/data.rs` and with its emission and
 Lean build in `crates/certify/tests/data.rs`.
 
@@ -705,7 +705,7 @@ writes an absurd body, and the arm's index constraint 0 does not contradict the 
 + 1 by the index sort's apartness`). Emission omits the unreachable arm so Lean's pattern-coverage
 check closes it from the indexed inductive's constructors. `tests/data/head_positive_index.ledger`
 states `Head`, `Head_vcons`, the nested forms and the injectivity case (`11 checked, 0 refused`);
-`tests/refusals/head_positive_index.ledger` and `head_int_not_absurd.ledger` pin the two refusals;
+`tests/refusals/head_int_positive_index.ledger` and `head_int_not_absurd.ledger` pin the two refusals;
 `absurd` outside a match arm is pinned as `absurd_outside_arm.ledger` (`absurd is the body of an
 unreachable match arm, and it stands nowhere else`).
 A nested match's arm refinement is conjoined with the scrutinee's already-refined index: the outer
@@ -2159,7 +2159,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
-| a match arm that does not refine the fibre index (`match_index_refinement`, `head_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
+| a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |
 | `absurd` written outside a match arm (`absurd_outside_arm`) | `absurd is the body of an unreachable match arm, and it stands nowhere else` |
 | a dependent-pair match whose two indices differ (`dependent_pair_indices`, `dependent_pair_int`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |

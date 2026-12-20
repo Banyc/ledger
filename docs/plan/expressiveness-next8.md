@@ -13,7 +13,7 @@ refusals that are the shortest list of the next work:
   vnil => … | vcons(x, xs) => x` refuses at the `vnil` arm because `0 = k + 1` is satisfiable over
   `Int` (`k = -1`), so the arm is reachable and the arm result sort `A` is not met (`the vnil arm of
   match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so
-  the arm does not refine the fibre index`, pinned as `tests/refusals/head_positive_index.ledger`);
+  the arm does not refine the fibre index`, pinned as `tests/refusals/head_int_positive_index.ledger`);
 - **a dependent-pair match is refused** — matching two indexed values whose indices are the same
   variable refuses because the outer `vnil` refinement `n = 0` is not conjoined with the inner
   `vcons` constraint `n = k + 1` (pinned inline as `a_dependent_pair_match_is_refused`).
@@ -49,25 +49,25 @@ definition; pinned in the CLI and certify tests with a Lean build. A sort index 
 
 **Landed.** A `data` index may now be written at a declared parameterless `data` sort as well as at
 `Int`; the index constraints are read structurally as constructor applications at that sort over the
-fields' local index variables. The fixture uses a custom declared sort (not `Nat` by name) to pin the
-structural path: `data Flag = on | off(Flag)` and
-`data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)`.
+fields' local index variables. The fixture uses the objective's `Nat` form: `data Nat = zero |
+succ(Nat)` and
+`data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)`.
 
 **Surface, kernel and emission.** `SortName::Indexed` carries the constructor term (`Vec(A,
-Flag_off(k))`); constructor application infers the result index by substituting the recursive field's
-index into the constraint (`Vec_vcons(x, xs) : Vec(A, Flag_off(k))` for `xs : Vec(A, k)`); `data_inj`
+Nat_succ(k))`); constructor application infers the result index by substituting the recursive field's
+index into the constraint (`Vec_vcons(x, xs) : Vec(A, Nat_succ(k))` for `xs : Vec(A, k)`); `data_inj`
 and `data_disjoint` at the family's constructors read the declaration as before; `match`/arm
 refinement substitutes the constructor constraint for the index variable and compares constructor
 terms structurally; `data_induction` binds the constraint's local index variables over the index
-sort (`all k in Flag`) and writes the motive at the constraint. Lean emits
-`inductive Vec (A : Type) : Flag → Type where` with
-`| vnil : Vec A Flag.on` and `| vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)`,
+sort (`all k in Nat`) and writes the motive at the constraint. Lean emits
+`inductive Vec (A : Type) : Nat → Type where` with
+`| vnil : Vec A Nat.zero` and `| vcons : {k : Nat} → A → Vec A k → Vec A (Nat.succ k)`,
 the injectivity law at the shared index, `Vec_vnil_vcons_apart` proved from the index sort's
-`Flag_on_off_apart` law (with the index-equality and `HEq` premises), `Vec_cases`, `Vec_principle` as
-`Vec.rec` at `P : (n : Flag) → Vec A n → Prop`, and `{n : Datatype.Flag}` binders on definitions and
+`Nat_zero_succ_apart` law (with the index-equality and `HEq` premises), `Vec_cases`, `Vec_principle` as
+`Vec.rec` at `P : (n : Nat) → Vec A n → Prop`, and `{n : Datatype.Nat}` binders on definitions and
 lemmas.
 
-**Fixtures and tests.** `tests/data/indexed_nat_vec.ledger` declares `Flag`, the `Flag`-indexed `Vec`,
+**Fixtures and tests.** `tests/data/indexed_nat_vec.ledger` declares `Nat`, the `Nat`-indexed `Vec`,
 `Vec_vcons_inj`, `Vec_apart`, `Length` with `Length_vcons`, `Code` with `Code_vcons`, and the fibre
 lemma `Vec_code`; it checks `9 checked, 0 refused`, pinned in
 `crates/cli/tests/data.rs::an_indexed_nat_vec_checks_with_its_laws_and_structural_definition` and, for
@@ -85,9 +85,9 @@ declared-sort index compares constructors of its own sort`. `tests/refusals/data
 **Measured at `289c1855`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
 declarations / 0 refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0
 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule
-or primitive added. **Reduced:** the fixture indexes by the custom declared sort `Flag` rather than
-`std/data/nat.ledger`'s `Nat`, so the structural path carries no sort-name test; the positive-index
-projection (P2) and conjoined nested refinements (P3) remain the separate items below.
+or primitive added. **Reduced:** none for the index sort (the fixture uses the objective's `Nat`
+form); the positive-index projection (P2) and conjoined nested refinements (P3) remain the separate
+items below.
 
 ## 2. The positive-index projection
 
@@ -96,7 +96,7 @@ Nat_succ(k))) : A = match v with | vnil => … | vcons(x, xs) => x` checks, beca
 constraint `n = Nat_zero` contradicts the scrutinee's `Nat_succ(k)` by the index sort's apartness —
 the arm is unreachable, so the absurd arm (written as the language's existing false-elimination form
 in an absurd context) is accepted and emitted so Lean closes it (an `absurd`/`nomatch`/`False.elim`
-of the apartness). Convert `tests/refusals/head_positive_index.ledger` into an accepted fixture
+of the apartness). Convert the refusal into the accepted fixture `tests/data/head_positive_index.ledger`
 (`Head`, its defining equation `Head_vcons`), keep the `Int`-indexed `Head` refused with its
 existing pinned message, and pin the new refusal for an absurd arm whose index is *not* contradictory
 (`k = -1` over `Int` stays refused).
@@ -124,10 +124,13 @@ Lean build, `crates/certify/tests/data.rs::a_head_positive_index_emits_the_index
 `def Head {α1 : Type} {k : Datatype.Flag} (v : Datatype.Vec α1 (Datatype.Flag.off k)) : α1 :=
 match v with | Datatype.Vec.vcons x xs => x`.
 
-**Refusals pinned.** `tests/refusals/head_positive_index.ledger` keeps its `Int`-indexed refusal with
-its existing message. `tests/refusals/head_int_not_absurd.ledger` pins the absurd arm whose index is
+**Refusals pinned.** The `Int`-indexed refusal of the old `head_positive_index` fixture is renamed
+`tests/refusals/head_int_positive_index.ledger`, pinned in `crates/cli/tests/refusals.rs` as
+`head_int_positive_index` with its existing message. `tests/refusals/head_int_not_absurd.ledger`
+pins the absurd arm whose index is
 not contradictory: `the vnil arm of match on Vec writes an absurd body, and the arm's index
-constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`.
+constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`;
+`head_int_not_absurd` and `absurd_outside_arm` stay as before.
 
 **Measured at `b165f442`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
 declarations / 0 refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0
@@ -229,10 +232,10 @@ stage changed `std/`.
 
 | item | state | measured effect |
 | --- | --- | --- |
-| P1 | landed; reduced fixture sort only | A `data` index may be written at `Int` or at a declared parameterless `data` sort. `tests/data/indexed_nat_vec.ledger` declares `Flag` (`data Flag = on \| off(Flag)`), `Vec(A, n : Flag) = vnil at n = Flag_on \| vcons(A, Vec(A, k)) at n = Flag_off(k)`, `Vec_vcons_inj`, `Vec_apart`, `Length`/`Length_vcons`, `Code`/`Code_vcons` and the fibre lemma `Vec_code`; it checks `9 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::an_indexed_nat_vec_checks_with_its_laws_and_structural_definition`, and emitted/built by `crates/certify/tests/data.rs::an_indexed_nat_vec_emits_its_indexed_inductive_and_laws` and `the_indexed_nat_vec_builds_in_lean`. `Vec_vcons_inj` uses `data_inj` at the shared index, `Vec_apart` uses `data_disjoint` across the two constructors; the incompatible-constructor arm case is P2/P3 below, and a declaration constraint naming another sort is `data_index_constraint_constructor`. The emitted Lean is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_constraint_undetermined` (`c's constraint `n = Flag_off(k)` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_constraint_constructor` (`Bad's constraint `n = Other_here` names Other_here, which constructs Other, and the index sort Flag is not Other: a declared-sort index compares constructors of its own sort`), `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`) and `data_indexed_family` (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). The fixture's index sort is the custom `Flag`, not `Nat`; no requirement named `Nat` itself, and the structural path is unchanged. |
-| P2 | landed; one emission reduction | `absurd` is accepted only as a match arm body whose constructor index constraint contradicts the scrutinee's index by the index sort's `data_disjoint` (different constructors) or injectivity down a shared constructor (`data_inj` on the field), in a top-level or nested match, in a definition arm or a lemma statement. `tests/data/head_positive_index.ledger` declares `Head` (`vnil => absurd`), `Head_vcons`, `Pick`/`Pick_right`, `Head_match`, and the injectivity case `Nest`/`Take`/`Take_none`; it checks `11 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_head_positive_index_checks_its_absurd_arm`, and emitted/built by `crates/certify/tests/data.rs::a_head_positive_index_emits_the_indexed_projection` and `the_head_positive_index_builds_in_lean`. The emitted `Head` is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `head_positive_index` (`the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so the arm does not refine the fibre index`) and `head_int_not_absurd` (`the vnil arm of match on Vec writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`). An `absurd` outside a match arm is pinned as `absurd_outside_arm` (`tests/refusals/absurd_outside_arm.ledger`): `absurd is the body of an unreachable match arm, and it stands nowhere else` (exit 1, `0 checked, 1 refused`). **Reduced:** Lean rejects an explicit impossible constructor pattern when the scrutinee's index is a constructor application, so the emitted match omits the unreachable arm and Lean's coverage check closes it; the nested-index apartness theorem (for `Nest`) is proved from the index sort's apartness and injectivity laws, not `cases h`. |
+| P1 | landed | A `data` index may be written at `Int` or at a declared parameterless `data` sort. `tests/data/indexed_nat_vec.ledger` declares `Nat` (`data Nat = zero \| succ(Nat)`), `Vec(A, n : Nat) = vnil at n = Nat_zero \| vcons(A, Vec(A, k)) at n = Nat_succ(k)`, `Vec_vcons_inj`, `Vec_apart`, `Length`/`Length_vcons`, `Code`/`Code_vcons` and the fibre lemma `Vec_code`; it checks `9 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::an_indexed_nat_vec_checks_with_its_laws_and_structural_definition`, and emitted/built by `crates/certify/tests/data.rs::an_indexed_nat_vec_emits_its_indexed_inductive_and_laws` and `the_indexed_nat_vec_builds_in_lean`. `Vec_vcons_inj` uses `data_inj` at the shared index, `Vec_apart` uses `data_disjoint` across the two constructors; the incompatible-constructor arm case is P2/P3 below, and a declaration constraint naming another sort is `data_index_constraint_constructor`. The emitted Lean is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_constraint_undetermined` (`c's constraint `n = Flag_off(k)` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_constraint_constructor` (`Bad's constraint `n = Other_here` names Other_here, which constructs Other, and the index sort Flag is not Other: a declared-sort index compares constructors of its own sort`), `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`) and `data_indexed_family` (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). The fixture uses the objective's `Nat` form, and the structural path is unchanged. |
+| P2 | landed; one emission reduction | `absurd` is accepted only as a match arm body whose constructor index constraint contradicts the scrutinee's index by the index sort's `data_disjoint` (different constructors) or injectivity down a shared constructor (`data_inj` on the field), in a top-level or nested match, in a definition arm or a lemma statement. `tests/data/head_positive_index.ledger` declares `Head` (`vnil => absurd`), `Head_vcons`, `Pick`/`Pick_right`, `Head_match`, and the injectivity case `Nest`/`Take`/`Take_none`; it checks `11 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_head_positive_index_checks_its_absurd_arm`, and emitted/built by `crates/certify/tests/data.rs::a_head_positive_index_emits_the_indexed_projection` and `the_head_positive_index_builds_in_lean`. The emitted `Head` is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `head_int_positive_index` (`tests/refusals/head_int_positive_index.ledger`, renamed from `head_positive_index` when the accepted fixture took that name; `the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so the arm does not refine the fibre index`) and `head_int_not_absurd` (`the vnil arm of match on Vec writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`). An `absurd` outside a match arm is pinned as `absurd_outside_arm` (`tests/refusals/absurd_outside_arm.ledger`): `absurd is the body of an unreachable match arm, and it stands nowhere else` (exit 1, `0 checked, 1 refused`). **Reduced:** Lean rejects an explicit impossible constructor pattern when the scrutinee's index is a constructor application, so the emitted match omits the unreachable arm and Lean's coverage check closes it; the nested-index apartness theorem (for `Nest`) is proved from the index sort's apartness and injectivity laws, not `cases h`. |
 | P3 | landed; two kept-refused forms recorded | `kernel::datatype::refine_index_arm` applies every enclosing arm's substitution to the inner scrutinee's index, `conjoin_constraint` structurally binds same-constructor local index variables, a constraint apart at the index sort leaves the arm unreachable (`absurd`), and `kernel::check::enter_arm_refinement` restores refinements in both `arms_at_the_result` and match checking; the emitter enters the same refinement before translating each arm. `tests/data/dependent_pair.ledger` declares `Flag`, `Vec`, `Swap`, `Swap_nil`, `Swap_vcons`; it checks `5 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_dependent_pair_conjoins_its_nested_refinements` (with `crates/cli/tests/refusals.rs::a_dependent_pair_match_conjoins_at_one_index` as the converted accepted pin), and emitted/built by `crates/certify/tests/data.rs::a_dependent_pair_emits_its_conjoined_nested_matches` and `the_dependent_pair_builds_in_lean`. The emitted `Swap` is quoted below. Refusal pinned: `dependent_pair_indices` (`the vnil arm of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is Flag_on, so the arm does not refine the fibre index`); `match_index_refinement` keeps its pinned message (`the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine the fibre index`). Kept refused, pinned as `dependent_pair_int` (`tests/refusals/dependent_pair_int.ledger`): the `Int`-indexed `Swap` over `data Vec(A, n : Int) = vnil at n = 0 \| vcons(A, Vec(A, k)) at n = k + 1` with the same nested `Vec_vnil`/`Vec_vcons` arms refuses with `the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index constraint is k + 1, so the arm does not refine the fibre index` (exit 1, `1 checked, 1 refused`); the obstruction is that `0 = k + 1` is satisfiable at `k = -1` and the `Int` index sort has no apartness. |
-| P4 | kept refused, unchanged | Verified at the tip, each exit 1: `boundary_term_family` (`f is not a set`), `boundary_funext` (`funext is not a lemma`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_quantified_relation` (`R is a Int, not a statement`), `data_field_set` (`bad's field writes Set Bad(A) and Set Bad(A) is no container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_field_non_container` (`bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_index_sort`, `data_indexed_family`, `head_positive_index`, `head_int_not_absurd`, `match_index_refinement`, `dependent_pair_indices`, `data_index_constraint_undetermined` and `data_index_constraint_constructor`; the inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` remains (parser exit 2, `a declaration was expected`). Coinduction has no surface form: the probe `codata Stream(A) = scons(A, Stream(A))` exits 2 with `a declaration was expected` (no fixture). A propositional index equality likewise has no surface form: an index is a value term at `Int` or a declared-sort constructor, an equality between index variables is an ordinary statement, and cross-index equality of one family emits `False` with the kernel reading apartness only through `data_disjoint` (no fixture). No decision beyond the five primitives was added: `rules` 38 and `primitives` 5 stay. |
+| P4 | kept refused, unchanged | Verified at the tip, each exit 1: `boundary_term_family` (`f is not a set`), `boundary_funext` (`funext is not a lemma`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_quantified_relation` (`R is a Int, not a statement`), `data_field_set` (`bad's field writes Set Bad(A) and Set Bad(A) is no container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_field_non_container` (`bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_index_sort`, `data_indexed_family`, `head_int_positive_index`, `head_int_not_absurd`, `match_index_refinement`, `dependent_pair_indices`, `data_index_constraint_undetermined` and `data_index_constraint_constructor`; the inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` remains (parser exit 2, `a declaration was expected`). Coinduction has no surface form: the probe `codata Stream(A) = scons(A, Stream(A))` exits 2 with `a declaration was expected` (no fixture). A propositional index equality likewise has no surface form: an index is a value term at `Int` or a declared-sort constructor, an equality between index variables is an ordinary statement, and cross-index equality of one family emits `False` with the kernel reading apartness only through `data_disjoint` (no fixture). No decision beyond the five primitives was added: `rules` 38 and `primitives` 5 stay. |
 | P5 | landed | This record: stage labels added to P1/P2/P3, the final tally and arithmetic below, the exact emitted Lean and pinned refusal messages verified against `crates/cli/tests/refusals.rs` and `ledger certify --emit-lean`, every per-file `N checked` claim in `README.md` and `docs/` compared against `ledger check std/main.ledger` (one stale gcd count corrected in `docs/inventory/euclid.md`), `docs/shape.md` corrected where it named only apartness for `absurd`, and `docs/plan/expressiveness-next7.md` bannered historical. No declaration, rule, primitive or statement moved. |
 
 ### Exact Lean emission
@@ -240,27 +243,26 @@ stage changed `std/`.
 Copied from `ledger certify --emit-lean <dir>` on the three fixtures, matching the certify tests:
 
 ```lean
-inductive Vec (A : Type) : Flag → Type where
-  | vnil : Vec A Flag.on
-  | vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)
+inductive Vec (A : Type) : Nat → Type where
+  | vnil : Vec A Nat.zero
+  | vcons : {k : Nat} → A → Vec A k → Vec A (Nat.succ k)
 ```
 
 ```lean
-theorem Vec_vcons_injective {A : Type} {k : Flag} (f0 : A) (f1 : Vec A k) (g0 : A) (g1 : Vec A k) (h : Vec.vcons f0 f1 = Vec.vcons g0 g1) : f0 = g0 ∧ f1 = g1 := by
+theorem Vec_vcons_injective {A : Type} {k : Nat} (f0 : A) (f1 : Vec A k) (g0 : A) (g1 : Vec A k) (h : Vec.vcons f0 f1 = Vec.vcons g0 g1) : f0 = g0 ∧ f1 = g1 := by
   exact (Vec.vcons.injEq f0 f1 g0 g1).mp h
 
-theorem Vec_vnil_vcons_apart {A : Type} {k : Flag} (g0 : A) (g1 : Vec A k) (hn : (Flag.on : Flag) = (Flag.off k : Flag)) (h : HEq (Vec.vnil : Vec A Flag.on) (Vec.vcons g0 g1 : Vec A (Flag.off k))) : False := by
-  exact Flag_on_off_apart k hn
+theorem Vec_vnil_vcons_apart {A : Type} {k : Nat} (g0 : A) (g1 : Vec A k) (hn : (Nat.zero : Nat) = (Nat.succ k : Nat)) (h : HEq (Vec.vnil : Vec A Nat.zero) (Vec.vcons g0 g1 : Vec A (Nat.succ k))) : False := by
+  exact Nat_zero_succ_apart k hn
 
-theorem Vec_cases {A : Type} {n : Flag} (u : Vec A n) : (n = Flag.on ∧ HEq u (Vec.vnil : Vec A Flag.on)) ∨ (∃ (k : Flag) (f0 : A) (f1 : Vec A k), n = Flag.off k ∧ HEq u (Vec.vcons f0 f1 : Vec A (Flag.off k))) := by
+theorem Vec_cases {A : Type} {n : Nat} (u : Vec A n) : (n = Nat.zero ∧ HEq u (Vec.vnil : Vec A Nat.zero)) ∨ (∃ (k : Nat) (f0 : A) (f1 : Vec A k), n = Nat.succ k ∧ HEq u (Vec.vcons f0 f1 : Vec A (Nat.succ k))) := by
   cases u with
     | vnil => exact Or.inl ⟨rfl, HEq.refl _⟩
     | vcons f0 f1 => exact Or.inr (⟨_, f0, f1, rfl, HEq.refl _⟩)
-
-theorem Vec_principle {A : Type} {P : (n : Flag) → Vec A n → Prop}
-  (h_vnil : P (Flag.on) (Vec.vnil : Vec A Flag.on))
-  (h_vcons : ∀ {k : Flag} (x0 : A) (x1 : Vec A k), P (k) x1 → P (Flag.off k) (Vec.vcons x0 x1 : Vec A (Flag.off k)))
-  : ∀ (n : Flag) (u : Vec A n), P n u := by
+theorem Vec_principle {A : Type} {P : (n : Nat) → Vec A n → Prop}
+  (h_vnil : P (Nat.zero) (Vec.vnil : Vec A Nat.zero))
+  (h_vcons : ∀ {k : Nat} (x0 : A) (x1 : Vec A k), P (k) x1 → P (Nat.succ k) (Vec.vcons x0 x1 : Vec A (Nat.succ k)))
+  : ∀ (n : Nat) (u : Vec A n), P n u := by
   intro n u
   exact Vec.rec h_vnil (fun {k} x0 x1 ih1 => h_vcons x0 x1 ih1) u
 ```
