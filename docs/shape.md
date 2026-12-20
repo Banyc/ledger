@@ -73,7 +73,7 @@ reaches, as `Rat` is both. It is unordered as `Any` is, `<` refuses it with `Gro
 number`, and no primitive reads it. A `carrier A` line binds a sort parameter rather than declaring
 an opaque sort: `A` may be a free name or a parameter of a declared sort (`Seq`'s `A`, or the `A`
 and `B` of `data Pair2(A, B)`), several carriers bind in one tree, each adds no trusted item, and
-the emitter writes each as its own type parameter (`{α β : Type}`) rather than an axiom. `carrier A`
+the emitter writes each as its own type parameter (`{α0 : Type} {α1 : Type}`) rather than an axiom. `carrier A`
 and `carrier B` bind when both names are free; a carrier whose name is an existing declaration's, or
 a carrier declared twice, is refused with `<name> is already a name, so it cannot be declared as a
 carrier`.
@@ -105,20 +105,21 @@ what the elaboration resolves — and one that declares none keeps a `?n` the fi
 language. A *carrier* a declaration binds is instantiated at the use: a signature whose sorts name
 one or more carriers (`carrier A`, `carrier B`, or the parameters of `data Pair2(A, B)`) is a
 scheme, and a citation supplies the sort each carrier stands for at that use independently — one
-declaration, `Same`, `Length_nonneg` or `Twin`, reads at `(Set Int, Int)` and at the swapped
-`(Int, Set Int)`, and at `Seq (Set Int)` and `Seq (Set (Set Int))`. The reads are
+declaration reads at each sort its citations supply: `Same` at `(Set Int, Int)` and at the swapped
+`(Int, Set Int)`, and `Cons_eq`, `Twin` and `Length_append` at `Seq (Set Int)` and at
+`Seq (Set (Set Int))`. The reads are
 `function::match_formal`'s, the one a definition's formals already took: each declared sort is
 matched against the sort the argument is found at, each parameter is bound to its own sort, and the
 statement is read back at it (`scheme.rs` replaces each parameter by its sort's set constant, so
 `x in A` at `A := Set Int` is `x in power_set(Z)`). A citation whose arguments fix no sort for one
-parameter is refused naming that parameter — `Same is declared over `B`, and no argument of this
+parameter is refused naming that parameter — `<lemma> is declared over `<A>`, and no argument of this
 citation fixes it` — and an argument whose sort contradicts what an earlier one fixed is refused
 with the parameter, the sort it is declared at and the sort supplied; each carrier is checked
 separately while the other stays fixed. The elimination of a
 declared relation whose columns are a scheme runs at the instantiated sort: `relation_induction`
 matches the declaration's columns against the element sorts the conclusion's `all`s bind, the
-motive, each clause's hypotheses and the clause's own variables are read at the sorts that match
-fixed, and the emitted `Filter.rec` is applied at the caller's `α`, so one declaration's
+motive, each clause's hypotheses and the clause's own variables are read at the sorts that match,
+and the emitted `Filter.rec` is applied at the caller's `α`, so one declaration's
 elimination serves both `Seq (Set Int)` and `Seq (Set (Set Int))`. A clause given written at the
 declaration's own sorts is refused, naming the given the rule built and the one the step says. A
 binding that would make a sort its
@@ -691,10 +692,10 @@ scrutinee's sort is read structurally (`Env::match_clauses`): a declared `data` 
 or the built-in sequence's `nil`/`cons`; an `Int` or any other sort is refused. The kernel refuses an
 incomplete arm set (`match on Flag writes 1 arm(s), and the declaration has 2 clause(s)`), a duplicate
 arm (`on is written twice, and one constructor of Flag is one arm`), an arm at another sort (`match
-arms have one sort, and the arms are Int and Flag`), a wrong field count, and a non-declared
-scrutinee (`match reads Int, and Int is no declared sort`), each pinned in
-`crates/cli/tests/refusals.rs` (`match_incomplete_arms`, `match_duplicate_arm`,
-`match_arm_wrong_sort`, `match_over_int`). A nested match is parenthesised, since `|` separates both
+arms have one sort, and the arms are Int and Flag`), and a non-declared scrutinee (`match reads Int,
+and Int is no declared sort`), pinned in `crates/cli/tests/refusals.rs` (`match_incomplete_arms`,
+`match_duplicate_arm`, `match_arm_wrong_sort`, `match_over_int`); the kernel also refuses a wrong
+field count and a duplicate binder. A nested match is parenthesised, since `|` separates both
 arms and set union. Emission is Lean's own `match`, one constructor pattern per arm with the
 constructor's field binders; reduction is the kernel's arm equation, and the structural check admits
 a recursive call on a recursive-field binder a nested match introduces, as it does for a `fold`'s
@@ -1999,6 +2000,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a sort binding that would make `?n` its own part | `<variable> occurs in <sort>, and no binding makes a sort its own part` |
 | a `cons` whose head and tail disagree on the element sort | `cons takes a tail of sequence Rat, and its tail is Seq<Real>` |
 | a `let` naming something already named | `<name> is already a name, so it cannot be defined again` |
+| a carrier naming an existing declaration or declared twice | `<name> is already a name, so it cannot be declared as a carrier` |
 | a name a `def` owns used as a binder, parameter, or witness | `<name> names a definition and cannot also be bound` |
 | a set `def` used as a statement | `<name> is a set, not a statement` |
 | a `def` applied to the wrong number of arguments | `def f takes n arguments, not m` |

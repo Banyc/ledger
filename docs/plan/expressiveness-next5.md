@@ -1,5 +1,10 @@
 # What is left of first-order expressiveness, after the carrier and the container
 
+> Historical tally: this file records the spelling, fold, mutual and measure plan at `fcc9047d`
+> (1348 declarations, 1136 proved, 38 rules), superseded by
+> `docs/plan/expressiveness-next6.md` §Final tally; N3 there lands the mutual-measure case M3
+> recorded as blocked and removes `tests/refusals/function_mutual_measure.ledger`.
+
 The rule list is **38** and the rule pool is empty (36 core rules, `comprehend_in`/`comprehend_out`
 the base). The last plan closed the carrier-rigidity and nested-`data` limits; what it recorded as
 blocked is now the shortest list of real first-order gaps. Each item below has a measured site in the
@@ -243,6 +248,10 @@ names a `def` macro (as `Depth` names `Max`).
 std/main.ledger` and the certify Lean gate are green.
 
 ## Final tally
+
+> Historical: this is the tally at the end of this plan (`fcc9047d`), not the tip. The current record
+> is `docs/plan/expressiveness-next6.md` §Final tally, whose N3 supersedes M3's blocked mutual
+> measure and removed refusal fixture.
 
 Measured at the tip, `fcc9047d` plus this docs-only record (M5 changes no `std/` file and adds no
 rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations, 0

@@ -111,9 +111,10 @@ refused`, pinned by `crates/cli/tests/data.rs`. The four refusals are pinned in
 `crates/cli/tests/refusals.rs`: `match_incomplete_arms`, `match_duplicate_arm`,
 `match_arm_wrong_sort` and `match_over_int`.
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+**Counts unchanged (measured at `70a24126`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**.
+Audit: 0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule
+added, no primitive added.
 
 ## N2 measured
 
@@ -143,9 +144,10 @@ refusals are pinned in `crates/cli/tests/refusals.rs`: `carrier_collides` (`Pair
 name...`), `carrier_twice` (`A is already a name...`), `two_carriers_undetermined`, and
 `two_carriers_contradicts`.
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+**Counts unchanged (measured at `ab6a7a19`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**.
+Audit: 0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule
+added, no primitive added.
 
 ## N3 measured
 
@@ -183,6 +185,31 @@ in `crates/cli/tests/refusals.rs`: `function_mutual_measure_nondecreasing` (peer
 `function_mutual_measure_mismatch` (`decreasing k` beside `decreasing (k, n)`) and
 `function_mutual_measure_missing` (one member states no measure).
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+**Counts unchanged (measured at `bd66e16e`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**.
+Audit: 0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule
+added, no primitive added.
+
+## Final tally
+
+Measured at the tip, `bd66e16e` plus this docs-only record (N5 changes no `std/` file and adds no
+rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations, 0
+refused; `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`; `ledger rules` lists
+**38**; `ledger primitives` lists **5**; `ledger check --audit std/main.ledger` has **0** unbacked; no
+`axiom`, no `source: lean:` and no `from: lean:`.
+
+### The five items
+
+| item | state | measured effect |
+| --- | --- | --- |
+| N1 | landed | the `match` term on a declared sort (or `Seq T`): `match t with \| C_c(x…) => e \| …`, every constructor named once, each field bound in its arm, one result sort `S` fixed by the arms. A match equation reduces definitionally (`match c_i(a…) with … \| c_i(x…) => e_i \| …` to `e_i[a…/x…]`), and a recursive call on a recursive-field binder a nested match introduces is structural. Emission is Lean's own `(match scrutinee with \| Datatype.S.c b => body \| …)`, with `List.nil`/`List.cons` for `Seq`. Fixture `tests/data/match_term.ledger` (`Toggle`, `Flip`, `Height`, `Match_on_is_field`, `Flip_off`, `Height_on`) checks `6 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_match_term_checks_in_an_arm_a_statement_and_a_nested_match`; emission and Lean build by `a_match_term_emits_lean_match` and `the_match_term_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`: `match_incomplete_arms` (`match on Flag writes 1 arm(s), and the declaration has 2 clause(s)`), `match_duplicate_arm` (`on is written twice, and one constructor of Flag is one arm`), `match_arm_wrong_sort` (`match arms have one sort, and the arms are Int and Flag`) and `match_over_int` (`match reads Int, and Int is no declared sort`); a wrong field count and a duplicate binder are refused too. |
+| N2 | landed | plural carriers: `carrier C` and `carrier D` bind free names, and a declared sort's parameters (`data Pair2(A, B)`) also bind as carriers; each carrier is independent per citation, and a name owned by another declaration or declared twice is refused. Each carrier adds no trusted item and is emitted as its own Lean type parameter (`theorem Same {α0 : Type} {α1 : Type}`), with `inductive Pair2 (A : Type) (B : Type)`. Fixture `tests/generic/two_carriers.ledger` (free `C`/`D`, `Pair2(A, B)`, `Tag`, `Same`, `Pair_id`, cited at `(Set Int, Int)` and swapped `(Int, Set Int)`) checks `17 checked, 0 refused`, pinned by `crates/cli/tests/instantiation.rs::two_carriers_instantiate_independently`; Lean build by `crates/certify/tests/data.rs::the_two_carrier_fixture_builds_in_lean`. Refusals pinned: `carrier_collides` (`Pair2 is already a name, so it cannot be declared as a carrier`), `carrier_twice` (`A is already a name, so it cannot be declared as a carrier`), `two_carriers_undetermined` (`Both is declared over `B`, and no argument of this citation fixes it`) and `two_carriers_contradicts` (`Pair_same's parameter y is declared A, and the argument is Int`). |
+| N3 | landed | mutual recursion with one shared decreasing measure: every member states the same measure (a `Z` expression, declared-sort `Size(t)`, or lexicographic tuple), the kernel checks every peer call against the caller's arm's value and fields, and Lean gets `mutual … end` with each member's own `termination_by`/`decreasing_by` (`termination_by (k).toNat` with `all_goals (first \| omega \| (rw [Int.toNat_lt_toNat (by omega)]; omega))`, and `termination_by ((k).toNat, (j).toNat)` with `all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))`). `tests/refusals/function_mutual_measure.ledger` was removed and became `tests/data/mutual_measure.ledger` (`A`/`B` over `decreasing k`, `C`/`D` over `decreasing (k, j)`, lemmas `A_zero`, `A_succ`, `C_zero`, `C_succ`), which checks `9 checked, 0 refused`, pinned by `crates/cli/tests/functions.rs::a_mutual_block_with_one_shared_measure_checks`; emission and Lean build by `crates/certify/tests/data.rs::a_mutual_measure_block_emits_its_shared_termination` and `the_mutual_measure_fixture_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`: `function_mutual_measure_nondecreasing` (`A's call `B(m, k)` does not decrease the measure `k`: the kernel cannot prove `!(k < 0)` (the call's measure `k` is non-negative) and `k < k``), `function_mutual_measure_mismatch` (`B states the decreasing measure `(k, n)` in a mutual block whose A states `k`, and a mutual block states one shared measure`) and `function_mutual_measure_missing` (`B states no decreasing measure in a mutual block whose A states `k`, and a mutual block states one shared measure`); `function_mutual_non_structural` stays refused. |
+| N4 | kept-refused, unchanged | the first-order boundary is unchanged: `tests/refusals/boundary_term_family.ledger` (`f is not a set`), `tests/refusals/boundary_funext.ledger` (`funext is not a lemma`), `tests/refusals/boundary_quantified_function.ledger` (`f is a Int, not a statement`) and `tests/refusals/boundary_quantified_relation.ledger` (`R is a Int, not a statement`) still refuse, and the inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` still requires parser exit 2 with `a declaration was expected`. |
+| N5 | landed | this record: doc-only reconciliation of the counts, the stage labels, the shape claims and the earlier final-tally banner; no declaration, rule, primitive or `std/` statement moved. |
+
+The arithmetic: **1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, 0 attributed and 0
+unbacked; this plan changes no `std/` file, so neither total moves. Rules stay **38**: no item turns
+a rule into a definition — N1 adds a term former with reduction and structural recursion, N2 extends
+carrier binding and per-parameter instantiation, N3 broadens the existing measure checker and mutual
+emission, N4 keeps the boundary refused, and N5 only records. Primitives stay **5**.
