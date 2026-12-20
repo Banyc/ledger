@@ -1774,10 +1774,12 @@ fn sort_of_unrecorded(
                     }
                     let index_term = args[data.params.len()].clone();
                     let found = sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
-                    sorts.unify(&found, &Sort::Int).map_err(|_| {
+                    let wanted =
+                        sort_of_name(&data.index().expect("an indexed family has an index").sort);
+                    sorts.unify(&found, &wanted).map_err(|_| {
                         format!(
                             "{name}'s index `{index_term}` is {found}, and an indexed family's \
-                             index is an Int"
+                             index is {wanted}"
                         )
                     })?;
                     return Ok(Sort::Set(Box::new(Sort::Indexed(

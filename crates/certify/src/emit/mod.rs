@@ -1575,7 +1575,12 @@ fn datatype_text(data: &ast::Data) -> Result<String, String> {
 
 /// The fold helper a declared container emits: one base case and one payload-and-tail step, so a
 /// fold term over the container is Lean's own structural recursion on its constructors.
-fn fold_helper_text(data: &ast::Data, name: &str) -> String {
+fn fold_helper_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let Some(shape) = data.fold_shape() else {
         return String::new();
     };
@@ -1590,10 +1595,11 @@ fn fold_helper_text(data: &ast::Data, name: &str) -> String {
     let recursive = fields[shape.recursive].clone();
     let base_pattern = format!("{name}.{}", base.name);
     if data.indexed() {
+        let index_type = index_sort_text_for(data, containers, named);
         return format!(
             "def {name}_fold {{{parameter} : Type}} {{{result} : Type}} (e : {result}) \
              (f : {parameter} → {result} → {result}) : \
-             {{n : ℤ}} → {name} {parameter} n → {result}\n  | _, {base_pattern} => e\n  | _, {name}.{} {} => \
+             {{n : {index_type}}} → {name} {parameter} n → {result}\n  | _, {base_pattern} => e\n  | _, {name}.{} {} => \
              f {payload} ({name}_fold e f {recursive})\n\n",
             step.name,
             fields.join(" "),
@@ -1637,7 +1643,7 @@ fn datatype_text_in(
     text.push('\n');
     text.push_str(&laws_text(data, &name, containers, named, power_set));
     if folds {
-        text.push_str(&fold_helper_text(data, &name));
+        text.push_str(&fold_helper_text(data, &name, containers, named));
     }
     text.push_str(&format!("end {DATATYPES}\n"));
     Ok(text)
@@ -1703,7 +1709,7 @@ fn mutual_datatype_text(
     ));
     if folds {
         for (data, name) in shadowed.iter().zip(&names) {
-            text.push_str(&fold_helper_text(data, name));
+            text.push_str(&fold_helper_text(data, name, containers, named));
         }
     }
     text.push_str(&format!("end {DATATYPES}\n"));
@@ -2001,18 +2007,25 @@ fn inductive_text(
         .map(|param| format!(" ({param} : Type)"))
         .collect();
     if data.indexed() {
-        let mut text = format!("inductive {name}{binders} : ℤ → Type where\n");
+        let index_type = index_sort_text_for(data, containers, named);
+        let mut text = format!("inductive {name}{binders} : {index_type} → Type where\n");
         for constructor in &data.constructors {
-            let index_binders: String = constructor_index_vars(data, constructor)
+            let index_binders: String = constructor_index_vars(data, constructor, containers)
                 .into_iter()
-                .map(|variable| format!("{{{variable} : ℤ}} → "))
+                .map(|variable| format!("{{{variable} : {index_type}}} → "))
                 .collect();
             let mut fields: Vec<String> = constructor
                 .fields
                 .iter()
                 .map(|field| field_type(data, name, field, containers, named))
                 .collect();
-            fields.push(indexed_applied_text(data, name, constructor));
+            fields.push(indexed_applied_text(
+                data,
+                name,
+                constructor,
+                containers,
+                named,
+            ));
             text.push_str(&format!(
                 "  | {} : {index_binders}{}\n",
                 constructor.name,
@@ -2039,11 +2052,65 @@ fn inductive_text(
     text
 }
 
+/// The declaration of a declared-sort index, when the index is written at a declared parameterless
+/// data sort rather than an `Int`.
+fn index_sort_data<'a>(
+    data: &ast::Data,
+    containers: &'a BTreeMap<Name, ast::Data>,
+) -> Option<&'a ast::Data> {
+    match &data.index()?.sort {
+        ast::SortName::Opaque(name) => containers.get(name),
+        _ => None,
+    }
+}
+
+/// The Lean type of an indexed family's index, from the declaration's own index sort.
+fn index_sort_text_for(
+    data: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    match data.index().map(|index| &index.sort) {
+        Some(ast::SortName::Int) | None => "ℤ".to_owned(),
+        Some(ast::SortName::Opaque(name)) => type_head(name, containers, named),
+        Some(other) => sort_name(other),
+    }
+}
+
+pub(crate) fn index_sort_qualified(
+    sort: &ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    match sort {
+        ast::SortName::Int => "ℤ".to_owned(),
+        ast::SortName::Opaque(name) => match containers.get(name) {
+            Some(data) => format!("{}.{}", datatype_block(named, name), data.emitted_name()),
+            None => name.clone(),
+        },
+        other => sort_name(other),
+    }
+}
+
+/// One constructor of the index sort by its term spelling.
+fn index_constructor<'a>(index_data: &'a ast::Data, name: &str) -> Option<&'a ast::Constructor> {
+    index_data
+        .constructors
+        .iter()
+        .find(|constructor| index_data.term_name(constructor) == name)
+}
+
 /// The local index variables a constructor's fields and result index mention: `k` for
 /// `vcons(A, Vec(A, k)) at n = k + 1`, which the emitted constructor binds implicitly.
-fn constructor_index_vars(data: &ast::Data, constructor: &ast::Constructor) -> Vec<Name> {
+fn constructor_index_vars(
+    data: &ast::Data,
+    constructor: &ast::Constructor,
+    containers: &BTreeMap<Name, ast::Data>,
+) -> Vec<Name> {
     let mut vars = std::collections::BTreeSet::new();
-    let mut collect = |term: &ast::Term| collect_index_vars(term, &data.params, &mut vars);
+    let index_data = index_sort_data(data, containers);
+    let mut collect =
+        |term: &ast::Term| collect_index_vars(term, &data.params, index_data, &mut vars);
     if let Some(constraint) = &constructor.constraint {
         collect(&constraint.value);
     }
@@ -2060,46 +2127,132 @@ fn constructor_index_vars(data: &ast::Data, constructor: &ast::Constructor) -> V
 fn collect_index_vars(
     term: &ast::Term,
     params: &[Name],
+    index_data: Option<&ast::Data>,
     into: &mut std::collections::BTreeSet<Name>,
 ) {
     match term {
         ast::Term::Var(name) => {
-            if !params.contains(name) {
+            let constructor =
+                index_data.is_some_and(|sort| index_constructor(sort, name).is_some());
+            if !params.contains(name) && !constructor {
                 into.insert(name.clone());
             }
         }
         ast::Term::Add(a, b) | ast::Term::Sub(a, b) | ast::Term::Mul(a, b) => {
-            collect_index_vars(a, params, into);
-            collect_index_vars(b, params, into);
+            collect_index_vars(a, params, index_data, into);
+            collect_index_vars(b, params, index_data, into);
+        }
+        ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
+            for argument in args {
+                collect_index_vars(argument, params, index_data, into);
+            }
         }
         _ => {}
     }
 }
 
-/// An index term as Lean's `ℤ` expression.
-fn index_term_text(term: &ast::Term) -> String {
+/// An index term as Lean's expression at its index sort: integer arithmetic on `ℤ`, or constructor
+/// applications at the declared index sort.
+fn index_term_text(
+    data: &ast::Data,
+    term: &ast::Term,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let index_data = index_sort_data(data, containers);
+    let _ = named;
     match term {
-        ast::Term::Var(name) => name.clone(),
+        ast::Term::Var(name) => {
+            if let Some(index) = index_data
+                && let Some(constructor) = index_constructor(index, name)
+                && constructor.fields.is_empty()
+            {
+                return format!(
+                    "{}.{}",
+                    type_head(&index.name, containers, named),
+                    constructor.name
+                );
+            }
+            name.clone()
+        }
         ast::Term::Int(value) => value.to_string(),
-        ast::Term::Add(a, b) => format!("({} + {})", index_term_text(a), index_term_text(b)),
-        ast::Term::Sub(a, b) => format!("({} - {})", index_term_text(a), index_term_text(b)),
-        ast::Term::Mul(a, b) => format!("({} * {})", index_term_text(a), index_term_text(b)),
+        ast::Term::Add(a, b) => format!(
+            "({} + {})",
+            index_term_text(data, a, containers, named),
+            index_term_text(data, b, containers, named)
+        ),
+        ast::Term::Sub(a, b) => format!(
+            "({} - {})",
+            index_term_text(data, a, containers, named),
+            index_term_text(data, b, containers, named)
+        ),
+        ast::Term::Mul(a, b) => format!(
+            "({} * {})",
+            index_term_text(data, a, containers, named),
+            index_term_text(data, b, containers, named)
+        ),
+        ast::Term::Call(name, args) => {
+            if let Some(index) = index_data
+                && let Some(constructor) = index_constructor(index, name)
+            {
+                let mut text = format!(
+                    "{}.{}",
+                    type_head(&index.name, containers, named),
+                    constructor.name
+                );
+                for argument in args {
+                    let rendered = index_term_text(data, argument, containers, named);
+                    text.push(' ');
+                    text.push_str(&index_argument(&rendered));
+                }
+                return text;
+            }
+            let rendered: Vec<String> = args
+                .iter()
+                .map(|argument| index_term_text(data, argument, containers, named))
+                .collect();
+            format!("{name}({})", rendered.join(", "))
+        }
+        ast::Term::Apply(name, args) => {
+            let mut text = name.clone();
+            for argument in args {
+                let rendered = index_term_text(data, argument, containers, named);
+                text.push(' ');
+                text.push_str(&index_argument(&rendered));
+            }
+            text
+        }
         other => other.to_string(),
     }
 }
 
+fn index_argument(text: &str) -> String {
+    if text.contains(' ') && !(text.starts_with('(') && text.ends_with(')')) {
+        format!("({text})")
+    } else {
+        text.to_owned()
+    }
+}
+
 /// The result type of an indexed constructor at its constraint: `Vec A (k + 1)`.
-fn indexed_applied_text(data: &ast::Data, name: &str, constructor: &ast::Constructor) -> String {
+fn indexed_applied_text(
+    data: &ast::Data,
+    name: &str,
+    constructor: &ast::Constructor,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let index = constructor
         .constraint
         .as_ref()
-        .map(|constraint| index_term_text(&constraint.value))
+        .map(|constraint| index_term_text(data, &constraint.value, containers, named))
         .unwrap_or_else(|| "0".to_owned());
     let args = if data.params.is_empty() {
         String::new()
     } else {
         format!(" {}", data.params.join(" "))
     };
+    let index = index_argument(&index);
     format!("{name}{args} {index}")
 }
 
@@ -2231,7 +2384,12 @@ fn nested_type(
             if held == &data.name && args.is_empty() && !data.params.is_empty() {
                 args = data.params.clone();
             }
-            args.extend(terms.iter().map(index_term_text));
+            if let Some(family) = containers.get(held) {
+                args.extend(terms.iter().map(|term| {
+                    let text = index_term_text(family, term, containers, named);
+                    index_argument(&text)
+                }));
+            }
             if args.is_empty() {
                 format!("({head} : Type)")
             } else {
@@ -2287,7 +2445,7 @@ fn sort_name(sort: &ast::SortName) -> String {
                     text
                 }
             }));
-            held.extend(terms.iter().map(index_term_text));
+            held.extend(terms.iter().map(ToString::to_string));
             held.join(" ")
         }
     }
@@ -2410,15 +2568,20 @@ fn laws_without_principle(
 fn function_index_vars(
     sort: &ast::SortName,
     env: &Env,
-    into: &mut std::collections::BTreeSet<Name>,
+    into: &mut std::collections::BTreeMap<Name, ast::SortName>,
 ) {
     match sort {
-        ast::SortName::Indexed(_, arguments, terms) => {
+        ast::SortName::Indexed(family, arguments, terms) => {
+            let index_sort = env
+                .datatype(family)
+                .and_then(|data| data.index())
+                .map(|index| index.sort.clone())
+                .unwrap_or(ast::SortName::Int);
             for argument in arguments {
                 function_index_vars(argument, env, into);
             }
             for term in terms {
-                function_index_vars_term(term, env, into);
+                function_index_vars_term(term, env, Some(&index_sort), into);
             }
         }
         ast::SortName::Applied(_, arguments) => {
@@ -2440,17 +2603,24 @@ fn function_index_vars(
 fn function_index_vars_term(
     term: &ast::Term,
     env: &Env,
-    into: &mut std::collections::BTreeSet<Name>,
+    index_sort: Option<&ast::SortName>,
+    into: &mut std::collections::BTreeMap<Name, ast::SortName>,
 ) {
     match term {
         ast::Term::Var(name) => {
-            if !env.datatypes().parameter(name) {
-                into.insert(name.clone());
+            if !env.datatypes().parameter(name) && env.constructor(name).is_none() {
+                into.entry(name.clone())
+                    .or_insert_with(|| index_sort.cloned().unwrap_or(ast::SortName::Int));
             }
         }
         ast::Term::Add(a, b) | ast::Term::Sub(a, b) | ast::Term::Mul(a, b) => {
-            function_index_vars_term(a, env, into);
-            function_index_vars_term(b, env, into);
+            function_index_vars_term(a, env, index_sort, into);
+            function_index_vars_term(b, env, index_sort, into);
+        }
+        ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
+            for argument in args {
+                function_index_vars_term(argument, env, index_sort, into);
+            }
         }
         _ => {}
     }
@@ -2465,14 +2635,20 @@ fn indexed_type_params(data: &ast::Data) -> String {
     }
 }
 
-/// The local index variables of a constructor as Lean implicit binders: `{k : ℤ}`.
-fn indexed_binders(data: &ast::Data, constructors: &[&ast::Constructor]) -> String {
+/// The local index variables of a constructor as Lean implicit binders.
+fn indexed_binders(
+    data: &ast::Data,
+    constructors: &[&ast::Constructor],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let index_type = index_sort_text_for(data, containers, named);
     let mut vars = std::collections::BTreeSet::new();
     for constructor in constructors {
-        vars.extend(constructor_index_vars(data, constructor));
+        vars.extend(constructor_index_vars(data, constructor, containers));
     }
     vars.into_iter()
-        .map(|variable| format!("{{{variable} : ℤ}} "))
+        .map(|variable| format!("{{{variable} : {index_type}}} "))
         .collect()
 }
 
@@ -2519,7 +2695,7 @@ fn indexed_laws_without_principle(
         if constructor.fields.is_empty() {
             continue;
         }
-        let index_binders = indexed_binders(data, &[constructor]);
+        let index_binders = indexed_binders(data, &[constructor], containers, named);
         let first = indexed_arguments(data, name, constructor, "f", containers, named);
         let second = indexed_arguments(data, name, constructor, "g", containers, named);
         let equalities: Vec<String> = first
@@ -2546,7 +2722,7 @@ fn indexed_laws_without_principle(
     }
     for (position, first) in data.constructors.iter().enumerate() {
         for second in data.constructors.iter().skip(position + 1) {
-            let index_binders = indexed_binders(data, &[first, second]);
+            let index_binders = indexed_binders(data, &[first, second], containers, named);
             let left = indexed_arguments(data, name, first, "f", containers, named);
             let right = indexed_arguments(data, name, second, "g", containers, named);
             let mut head = vec![left.binders.join(" "), right.binders.join(" ")];
@@ -2554,26 +2730,27 @@ fn indexed_laws_without_principle(
             let left_index = first
                 .constraint
                 .as_ref()
-                .map(|constraint| index_term_text(&constraint.value))
+                .map(|constraint| index_term_text(data, &constraint.value, containers, named))
                 .unwrap_or_else(|| "0".to_owned());
             let right_index = second
                 .constraint
                 .as_ref()
-                .map(|constraint| index_term_text(&constraint.value))
+                .map(|constraint| index_term_text(data, &constraint.value, containers, named))
                 .unwrap_or_else(|| "0".to_owned());
-            let proof = apart_proof(data, first, second);
+            let index_type = index_sort_text_for(data, containers, named);
+            let proof = apart_proof(data, first, second, containers, named);
             text.push_str(&format!(
                 "theorem {}_{}_{}_apart {params}{index_binders}{} \
-                 (hn : ({left_index} : ℤ) = ({right_index} : ℤ)) \
+                 (hn : ({left_index} : {index_type}) = ({right_index} : {index_type})) \
                  (h : HEq ({} : {}) ({} : {})) : False := by\n  {proof}\n\n",
                 data.name,
                 first.name,
                 second.name,
                 head.join(" "),
                 left.call,
-                indexed_applied_text(data, name, first),
+                indexed_applied_text(data, name, first, containers, named),
                 right.call,
-                indexed_applied_text(data, name, second),
+                indexed_applied_text(data, name, second, containers, named),
             ));
         }
     }
@@ -2581,7 +2758,13 @@ fn indexed_laws_without_principle(
     text
 }
 
-fn apart_proof(data: &ast::Data, first: &ast::Constructor, second: &ast::Constructor) -> String {
+fn apart_proof(
+    data: &ast::Data,
+    first: &ast::Constructor,
+    second: &ast::Constructor,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
     let left = first
         .constraint
         .as_ref()
@@ -2590,8 +2773,67 @@ fn apart_proof(data: &ast::Data, first: &ast::Constructor, second: &ast::Constru
         .constraint
         .as_ref()
         .map(|constraint| &constraint.value);
-    let left_vars = constructor_index_vars(data, first);
-    let right_vars = constructor_index_vars(data, second);
+    if let Some(index) = index_sort_data(data, containers) {
+        let parts = |term: &ast::Term| -> Option<(&ast::Constructor, Vec<ast::Term>)> {
+            match term {
+                ast::Term::Var(name) => index_constructor(index, name).map(|c| (c, Vec::new())),
+                ast::Term::Call(name, args) => {
+                    index_constructor(index, name).map(|c| (c, args.clone()))
+                }
+                _ => None,
+            }
+        };
+        if let (Some((left_ctor, left_args)), Some((right_ctor, right_args))) =
+            (left.and_then(parts), right.and_then(parts))
+            && left_ctor.name != right_ctor.name
+        {
+            let position = |name: &str| {
+                index
+                    .constructors
+                    .iter()
+                    .position(|constructor| constructor.name == name)
+                    .unwrap_or(0)
+            };
+            let law = |a: &ast::Constructor, b: &ast::Constructor| {
+                let short = format!("{}_{}_{}_apart", index.name, a.name, b.name);
+                if named.contains_key(&index.name) {
+                    law_text(
+                        named,
+                        false,
+                        &index.name,
+                        &format!("{}_{}_apart", a.name, b.name),
+                    )
+                } else {
+                    short
+                }
+            };
+            let render = |args: &[ast::Term]| -> Vec<String> {
+                args.iter()
+                    .map(|arg| index_term_text(data, arg, containers, named))
+                    .collect()
+            };
+            let (theorem, args, equality) =
+                if position(&left_ctor.name) < position(&right_ctor.name) {
+                    let mut args = render(&left_args);
+                    args.extend(render(&right_args));
+                    (law(left_ctor, right_ctor), args, "hn".to_owned())
+                } else {
+                    let mut args = render(&right_args);
+                    args.extend(render(&left_args));
+                    (law(right_ctor, left_ctor), args, "(hn).symm".to_owned())
+                };
+            let mut application = theorem;
+            for arg in args {
+                application.push(' ');
+                application.push_str(&arg);
+            }
+            application.push(' ');
+            application.push_str(&equality);
+            return format!("exact {application}");
+        }
+    }
+    let left_vars = constructor_index_vars(data, first, containers);
+    let right_vars = constructor_index_vars(data, second, containers);
     let solved = if left_vars.is_empty() && right_vars.len() == 1 {
         let variable = &right_vars[0];
         let left_const = linear_const(left.expect("an indexed constructor has a constraint"));
@@ -2672,8 +2914,9 @@ fn indexed_cases_text(
         .index()
         .map(|index| index.name.clone())
         .unwrap_or_else(|| "n".to_owned());
+    let index_type = index_sort_text_for(data, containers, named);
     let mut text = format!(
-        "theorem {}_cases {params}{{{index_name} : ℤ}} (u : {name}{} {index_name}) : ",
+        "theorem {}_cases {params}{{{index_name} : {index_type}}} (u : {name}{} {index_name}) : ",
         data.name,
         if data.params.is_empty() {
             String::new()
@@ -2684,21 +2927,21 @@ fn indexed_cases_text(
     let mut clauses = Vec::new();
     for constructor in &data.constructors {
         let built = indexed_arguments(data, name, constructor, "f", containers, named);
-        let index_vars = constructor_index_vars(data, constructor);
+        let index_vars = constructor_index_vars(data, constructor, containers);
         let mut binders = Vec::new();
         for variable in &index_vars {
-            binders.push(format!("({variable} : ℤ)"));
+            binders.push(format!("({variable} : {index_type})"));
         }
         binders.extend(built.binders.clone());
         let constraint = constructor
             .constraint
             .as_ref()
-            .map(|constraint| index_term_text(&constraint.value))
+            .map(|constraint| index_term_text(data, &constraint.value, containers, named))
             .unwrap_or_else(|| "0".to_owned());
         let equation = format!(
             "HEq u ({} : {})",
             built.call,
-            indexed_applied_text(data, name, constructor)
+            indexed_applied_text(data, name, constructor, containers, named)
         );
         let body = if binders.is_empty() {
             format!("({index_name} = {constraint} ∧ {equation})")
@@ -2715,7 +2958,7 @@ fn indexed_cases_text(
     let last = data.constructors.len().saturating_sub(1);
     for (position, constructor) in data.constructors.iter().enumerate() {
         let built = indexed_arguments(data, name, constructor, "f", containers, named);
-        let index_vars = constructor_index_vars(data, constructor);
+        let index_vars = constructor_index_vars(data, constructor, containers);
         let mut witnesses: Vec<String> = index_vars
             .iter()
             .cloned()
@@ -2755,25 +2998,26 @@ fn indexed_principle_text(
     let params = indexed_type_params(data);
     let mut givens = Vec::new();
     let mut minors = Vec::new();
+    let index_type = index_sort_text_for(data, containers, named);
     for constructor in &data.constructors {
-        let index_vars = constructor_index_vars(data, constructor);
+        let index_vars = constructor_index_vars(data, constructor, containers);
         let built = indexed_arguments(data, name, constructor, "x", containers, named);
         let mut conclusion = format!(
             "P ({}) ({} : {})",
             constructor
                 .constraint
                 .as_ref()
-                .map(|constraint| index_term_text(&constraint.value))
+                .map(|constraint| index_term_text(data, &constraint.value, containers, named))
                 .unwrap_or_else(|| "0".to_owned()),
             built.call,
-            indexed_applied_text(data, name, constructor)
+            indexed_applied_text(data, name, constructor, containers, named)
         );
         let mut ihs = Vec::new();
         for (position, field) in constructor.fields.iter().enumerate() {
             if field.recurs(data) {
                 let field_index = match &field.sort {
                     ast::SortName::Indexed(_, _, terms) if !terms.is_empty() => {
-                        index_term_text(&terms[0])
+                        index_term_text(data, &terms[0], containers, named)
                     }
                     _ => "0".to_owned(),
                 };
@@ -2783,7 +3027,7 @@ fn indexed_principle_text(
         }
         let mut binders = Vec::new();
         for variable in &index_vars {
-            binders.push(format!("{{{variable} : ℤ}}"));
+            binders.push(format!("{{{variable} : {index_type}}}"));
         }
         binders.extend(built.binders.clone());
         let given = if binders.is_empty() {
@@ -2815,8 +3059,8 @@ fn indexed_principle_text(
         format!("{name} {}", data.params.join(" "))
     };
     format!(
-        "theorem {}_principle {params}{{P : (n : ℤ) → {family} n → Prop}}\n  {}\n  \
-         : ∀ (n : ℤ) (u : {family} n), P n u := by\n  intro n u\n  exact {name}.rec {} u\n\n",
+        "theorem {}_principle {params}{{P : (n : {index_type}) → {family} n → Prop}}\n  {}\n  \
+         : ∀ (n : {index_type}) (u : {family} n), P n u := by\n  intro n u\n  exact {name}.rec {} u\n\n",
         data.name,
         givens.join("\n  "),
         minors.join(" "),
@@ -3120,7 +3364,7 @@ fn function_body(
         .iter()
         .map(|index| format!("α{index} : Type"))
         .collect();
-    let mut index_names = std::collections::BTreeSet::new();
+    let mut index_names = std::collections::BTreeMap::new();
     for param in &function.params {
         if let ast::Param::Value {
             sort: Some(sort), ..
@@ -3141,8 +3385,9 @@ fn function_body(
     if !binders.is_empty() {
         text.push_str(&format!(" {{{}}}", binders.join("} {")));
     }
-    for name in index_names {
-        text.push_str(&format!(" {{{name} : ℤ}}"));
+    for (name, sort) in index_names {
+        let sort_text = index_sort_qualified(&sort, env.datatypes().all(), named);
+        text.push_str(&format!(" {{{name} : {sort_text}}}"));
     }
     for (param, sort) in function.params.iter().zip(&domain) {
         text.push_str(&format!(" ({} : {sort})", param.name()));

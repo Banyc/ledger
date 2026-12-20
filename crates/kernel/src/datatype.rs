@@ -419,10 +419,7 @@ pub fn shadowed(data: &Data) -> Data {
 /// Substitute the local index variables of a constructor arm into its constraint expression.
 pub fn substitute_index(term: &Term, bindings: &BTreeMap<Name, Term>) -> Result<Term, String> {
     Ok(match term {
-        Term::Var(name) => bindings
-            .get(name)
-            .cloned()
-            .ok_or_else(|| format!("{name} is unbound in an index constraint"))?,
+        Term::Var(name) => bindings.get(name).cloned().unwrap_or_else(|| term.clone()),
         Term::Add(a, b) => Term::Add(
             Box::new(substitute_index(a, bindings)?),
             Box::new(substitute_index(b, bindings)?),
@@ -434,6 +431,18 @@ pub fn substitute_index(term: &Term, bindings: &BTreeMap<Name, Term>) -> Result<
         Term::Mul(a, b) => Term::Mul(
             Box::new(substitute_index(a, bindings)?),
             Box::new(substitute_index(b, bindings)?),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute_index(arg, bindings))
+                .collect::<Result<_, _>>()?,
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| substitute_index(arg, bindings))
+                .collect::<Result<_, _>>()?,
         ),
         other => other.clone(),
     })

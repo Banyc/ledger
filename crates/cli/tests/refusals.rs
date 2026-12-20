@@ -376,6 +376,17 @@ fn each_refusal_names_its_reason() {
              variable",
         ),
         (
+            "data_index_constraint_undetermined",
+            "c's constraint `n = Flag_off(k)` mentions k, which no field's index binds, so it does \
+             not determine the constructor's result index",
+        ),
+        (
+            "data_index_constraint_constructor",
+            "Bad's constraint `n = Other_here` names Other_here, which constructs Other, and the \
+             index sort Flag is not Other: a declared-sort index compares constructors of its own \
+             sort",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -674,6 +685,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_field_outside", "Bad"),
         ("data_index_sort", "Bad"),
         ("data_index_malformed", "Bad"),
+        ("data_index_constraint_undetermined", "Bad"),
+        ("data_index_constraint_constructor", "Bad"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

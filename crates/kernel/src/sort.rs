@@ -405,6 +405,9 @@ pub fn normalize_index(term: &Term) -> Term {
             (Term::Int(x), Term::Int(y)) => Term::Int(x.saturating_mul(y)),
             (x, y) => Term::Mul(Box::new(x), Box::new(y)),
         },
+        Term::Call(name, args) => {
+            Term::Call(name.clone(), args.iter().map(normalize_index).collect())
+        }
         other => other.clone(),
     }
 }

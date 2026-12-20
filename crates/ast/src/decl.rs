@@ -347,7 +347,14 @@ impl Data {
             ));
         }
         if let Some(index) = self.index() {
-            if index.sort != SortName::Int {
+            let declared_index = match &index.sort {
+                SortName::Int => None,
+                SortName::Opaque(name) => containers
+                    .get(name)
+                    .filter(|data| data.params.is_empty() && data.indices.is_empty()),
+                _ => None,
+            };
+            if index.sort != SortName::Int && declared_index.is_none() {
                 return Err(format!(
                     "{}'s index {} is written at {}, and an indexed family's index is an Int: a \
                      sort index (a family indexed by types) stays out of scope",
@@ -391,7 +398,18 @@ impl Data {
                     }
                 }
                 let mut value_vars = BTreeSet::new();
-                index_vars(&constraint.value, &mut value_vars);
+                if let Some(sort) = declared_index {
+                    check_index_term(
+                        self.name.as_str(),
+                        constructor,
+                        sort,
+                        containers,
+                        &constraint.value,
+                        &mut value_vars,
+                    )?;
+                } else {
+                    index_vars(&constraint.value, &mut value_vars);
+                }
                 for variable in &value_vars {
                     if !bound.contains(variable) {
                         return Err(format!(
@@ -2151,6 +2169,96 @@ fn formula_mentions(formula: &Formula, name: &str) -> bool {
         Formula::All(bind) | Formula::Some(bind) => {
             term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
         }
+    }
+}
+
+/// The constructor a declared sort's term name writes, and the declaration it belongs to.
+fn index_constructor<'a>(
+    containers: &'a BTreeMap<Name, Data>,
+    name: &str,
+) -> Option<(&'a Data, &'a Constructor)> {
+    containers.values().find_map(|data| {
+        data.constructors
+            .iter()
+            .find(|constructor| data.term_name(constructor) == name)
+            .map(|constructor| (data, constructor))
+    })
+}
+
+/// Read a declared-sort index constraint as a term built from the index sort's own constructors
+/// and the fields' local index variables, collecting the local variables it mentions.
+fn check_index_term(
+    family: &str,
+    constructor: &Constructor,
+    sort: &Data,
+    containers: &BTreeMap<Name, Data>,
+    term: &Term,
+    vars: &mut BTreeSet<Name>,
+) -> Result<(), String> {
+    let constraint = constructor
+        .constraint
+        .as_ref()
+        .expect("the caller read the constraint");
+    match term {
+        Term::Var(name) => match index_constructor(containers, name) {
+            Some((owner, declared)) if owner.name == sort.name => {
+                if declared.fields.is_empty() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{family}'s constraint `{} = {}` names {name} with no arguments, and \
+                         {name} carries {} field(s)",
+                        constraint.name,
+                        constraint.value,
+                        declared.fields.len()
+                    ))
+                }
+            }
+            Some((owner, _)) => Err(format!(
+                "{family}'s constraint `{} = {}` names {name}, which constructs {}, and the \
+                 index sort {} is not {}: a declared-sort index compares constructors of its own \
+                 sort",
+                constraint.name, constraint.value, owner.name, sort.name, owner.name
+            )),
+            None => {
+                vars.insert(name.clone());
+                Ok(())
+            }
+        },
+        Term::Call(name, args) => match index_constructor(containers, name) {
+            Some((owner, declared)) if owner.name == sort.name => {
+                if args.len() != declared.fields.len() {
+                    return Err(format!(
+                        "{family}'s constraint `{} = {}` applies {name} to {} argument(s), and \
+                         {name} carries {} field(s)",
+                        constraint.name,
+                        constraint.value,
+                        args.len(),
+                        declared.fields.len()
+                    ));
+                }
+                for argument in args {
+                    check_index_term(family, constructor, sort, containers, argument, vars)?;
+                }
+                Ok(())
+            }
+            Some((owner, _)) => Err(format!(
+                "{family}'s constraint `{} = {}` names {name}, which constructs {}, and the \
+                 index sort {} is not {}: a declared-sort index compares constructors of its own \
+                 sort",
+                constraint.name, constraint.value, owner.name, sort.name, owner.name
+            )),
+            None => Err(format!(
+                "{family}'s constraint `{} = {}` names {name}, which is no constructor of the index \
+                 sort {}: a declared-sort index compares constructors of its own sort",
+                constraint.name, constraint.value, sort.name
+            )),
+        },
+        other => Err(format!(
+            "{family}'s constraint `{} = {}` writes {other}, which is no constructor application \
+             at the index sort {}: a declared-sort index compares constructors of its own sort",
+            constraint.name, constraint.value, sort.name
+        )),
     }
 }
 

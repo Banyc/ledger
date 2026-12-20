@@ -179,6 +179,89 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// An index term of an indexed family as Lean's expression at its index sort: arithmetic over
+    /// `ℤ`, or constructor applications at a declared parameterless data sort.
+    fn index_term(&self, family: &Name, term: &Term) -> String {
+        let index_sort = match self
+            .env
+            .datatype(family)
+            .and_then(|data| data.index())
+            .map(|index| &index.sort)
+        {
+            Some(SortName::Opaque(name)) => self.env.datatype(name),
+            _ => None,
+        };
+        self.index_term_in(index_sort, term)
+    }
+
+    fn index_term_in(&self, index_sort: Option<&ast::Data>, term: &Term) -> String {
+        let constructor = |name: &str| {
+            index_sort.and_then(|sort| {
+                sort.constructors
+                    .iter()
+                    .find(|constructor| sort.term_name(constructor) == name)
+                    .map(|constructor| (sort, constructor))
+            })
+        };
+        match term {
+            Term::Var(name) => {
+                if let Some((sort, constructor)) = constructor(name)
+                    && constructor.fields.is_empty()
+                {
+                    return format!(
+                        "{}.{}.{}",
+                        self.datatypes(&sort.name),
+                        sort.emitted_name(),
+                        constructor.name
+                    );
+                }
+                name.clone()
+            }
+            Term::Int(value) => value.to_string(),
+            Term::Add(a, b) => format!(
+                "({} + {})",
+                self.index_term_in(index_sort, a),
+                self.index_term_in(index_sort, b)
+            ),
+            Term::Sub(a, b) => format!(
+                "({} - {})",
+                self.index_term_in(index_sort, a),
+                self.index_term_in(index_sort, b)
+            ),
+            Term::Mul(a, b) => format!(
+                "({} * {})",
+                self.index_term_in(index_sort, a),
+                self.index_term_in(index_sort, b)
+            ),
+            Term::Call(name, args) => {
+                if let Some((sort, constructor)) = constructor(name) {
+                    let mut text = format!(
+                        "{}.{}.{}",
+                        self.datatypes(&sort.name),
+                        sort.emitted_name(),
+                        constructor.name
+                    );
+                    for arg in args {
+                        let rendered = self.index_term_in(index_sort, arg);
+                        text.push(' ');
+                        if rendered.contains(' ') {
+                            text.push_str(&format!("({rendered})"));
+                        } else {
+                            text.push_str(&rendered);
+                        }
+                    }
+                    return text;
+                }
+                let rendered: Vec<String> = args
+                    .iter()
+                    .map(|arg| self.index_term_in(index_sort, arg))
+                    .collect();
+                format!("{name}({})", rendered.join(", "))
+            }
+            other => other.to_string(),
+        }
+    }
+
     /// Whether `name` is an index an enclosing `of_fn` binds, and no binder inside it shadows it.
     /// The Lean name an index an enclosing `of_fn` binds is read by, when no binder inside it
     /// shadows that name.
@@ -852,8 +935,12 @@ impl<'a> Ctx<'a> {
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
             let result = if data.indexed() {
+                let index_data = match data.index().map(|index| &index.sort) {
+                    Some(SortName::Opaque(name)) => self.env.datatype(name),
+                    _ => None,
+                };
                 match &constructor.constraint {
-                    Some(constraint) if !index_term_has_var(&constraint.value) => Some(
+                    Some(constraint) if !index_term_has_var(&constraint.value, index_data) => Some(
                         Sort::Indexed(data.name.clone(), Box::new(constraint.value.clone())),
                     ),
                     _ => None,
@@ -1088,7 +1175,7 @@ impl<'a> Ctx<'a> {
             Sort::Opaque(name) => self.opaque(&name)?,
             Sort::Indexed(name, index) => {
                 let head = self.opaque(&name)?;
-                let index = lean_index_term(&index);
+                let index = self.index_term(&name, &index);
                 format!("{head} ({index})")
             }
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
@@ -1435,26 +1522,21 @@ pub(crate) fn typed_binder(sort: &Sort) -> bool {
 
 /// Whether an index term mentions a local index variable, so a constructor whose result index is
 /// constant can carry its own sort annotation while one constrained by a field's index infers it.
-fn index_term_has_var(term: &Term) -> bool {
+fn index_term_has_var(term: &Term, index_sort: Option<&ast::Data>) -> bool {
     match term {
-        Term::Var(_) => true,
+        Term::Var(name) => !index_sort.is_some_and(|sort| {
+            sort.constructors
+                .iter()
+                .any(|constructor| sort.term_name(constructor) == *name)
+        }),
+        Term::Int(_) => false,
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
-            index_term_has_var(a) || index_term_has_var(b)
+            index_term_has_var(a, index_sort) || index_term_has_var(b, index_sort)
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().any(|arg| index_term_has_var(arg, index_sort))
         }
         _ => false,
-    }
-}
-
-/// An index term as Lean's `ℤ` expression: variables and the arithmetic operators the index
-/// surface writes.
-fn lean_index_term(term: &Term) -> String {
-    match term {
-        Term::Var(name) => name.clone(),
-        Term::Int(value) => value.to_string(),
-        Term::Add(a, b) => format!("({} + {})", lean_index_term(a), lean_index_term(b)),
-        Term::Sub(a, b) => format!("({} - {})", lean_index_term(a), lean_index_term(b)),
-        Term::Mul(a, b) => format!("({} * {})", lean_index_term(a), lean_index_term(b)),
-        other => other.to_string(),
     }
 }
 

@@ -196,16 +196,33 @@ fn given(
     Ok(stated)
 }
 
-/// Every index variable a constructor's constraint mentions: the declaration's local variables
-/// (`k` in `at n = k + 1`), which the given binds over the integers.
-fn constraint_vars(term: &Term, into: &mut std::collections::BTreeSet<Name>) {
+/// Every local index variable a constructor's constraint mentions: the declaration's variables
+/// (`k` in `at n = k + 1`), which the given binds over the index sort. A declared-sort index's
+/// constructor terms are constructors, not local variables.
+fn constraint_vars(
+    term: &Term,
+    index_sort: Option<&Data>,
+    into: &mut std::collections::BTreeSet<Name>,
+) {
     match term {
         Term::Var(name) => {
-            into.insert(name.clone());
+            let constructor = index_sort.is_some_and(|sort| {
+                sort.constructors
+                    .iter()
+                    .any(|constructor| sort.term_name(constructor) == *name)
+            });
+            if !constructor {
+                into.insert(name.clone());
+            }
         }
         Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
-            constraint_vars(a, into);
-            constraint_vars(b, into);
+            constraint_vars(a, index_sort, into);
+            constraint_vars(b, index_sort, into);
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for argument in args {
+                constraint_vars(argument, index_sort, into);
+            }
         }
         _ => {}
     }
@@ -257,8 +274,16 @@ fn fibre_given(
         .constraint
         .as_ref()
         .ok_or_else(|| format!("{} writes no index constraint", constructor.name))?;
+    let index_sort = data
+        .index()
+        .map(|index| index.sort.clone())
+        .unwrap_or(SortName::Int);
+    let index_data = match &index_sort {
+        SortName::Opaque(name) => datatypes.sort(name),
+        _ => None,
+    };
     let mut local = std::collections::BTreeSet::new();
-    constraint_vars(&constraint.value, &mut local);
+    constraint_vars(&constraint.value, index_data, &mut local);
     let mut renamed = std::collections::BTreeMap::new();
     for variable in local {
         renamed.insert(variable, fresh.next("i"));
@@ -316,10 +341,14 @@ fn fibre_given(
             body: stated.boxed(),
         });
     }
+    let index_set = match &index_sort {
+        SortName::Int => Term::Ints,
+        other => Term::Var(other.to_string()),
+    };
     for name in renamed.values().rev() {
         stated = Formula::All(Bind {
             var: name.clone(),
-            set: Term::Ints,
+            set: index_set.clone(),
             body: stated.boxed(),
         });
     }

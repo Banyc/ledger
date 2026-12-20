@@ -650,6 +650,30 @@ fn an_indexed_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A value-indexed family at a declared sort: `Vec(A, n)` at a `Flag` index, its constructors
+/// comparing the index sort's own constructors, its laws, a structural definition, and a lemma by
+/// fibre induction.
+#[test]
+fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/indexed_nat_vec.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Flag",
+        "ok   data   Vec",
+        "ok   lemma Vec_vcons_inj",
+        "ok   lemma Vec_apart",
+        "ok   fun    Length",
+        "ok   lemma Length_vcons",
+        "ok   fun    Code",
+        "ok   lemma Code_vcons",
+        "ok   lemma Vec_code",
+        "9 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// Elimination at the fibre: fibre induction at the index motive, a `match` whose arms use the
 /// index refinement, a `fold` over the indexed family, and a description at the fibre.
 #[test]

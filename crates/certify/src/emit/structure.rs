@@ -356,7 +356,7 @@ fn lemma_text_of(
     let recorded = Recorded::default();
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
     ctx.qualify(file.named);
-    let mut index_names = BTreeSet::new();
+    let mut index_names = BTreeMap::new();
     for param in &lemma.params {
         if let Param::Value {
             sort: Some(sort), ..
@@ -367,7 +367,10 @@ fn lemma_text_of(
     }
     let index_binders: Vec<String> = index_names
         .into_iter()
-        .map(|name| format!("{{{name} : ℤ}}"))
+        .map(|(name, sort)| {
+            let sort = super::index_sort_qualified(&sort, env.datatypes().all(), file.named);
+            format!("{{{name} : {sort}}}")
+        })
         .collect();
     let mut binders = Vec::new();
     for param in &lemma.params {
@@ -449,14 +452,23 @@ fn lemma_text_of(
     })
 }
 
-fn collect_index_vars_from_sort(sort: &ast::SortName, env: &Env, into: &mut BTreeSet<Name>) {
+fn collect_index_vars_from_sort(
+    sort: &ast::SortName,
+    env: &Env,
+    into: &mut BTreeMap<Name, ast::SortName>,
+) {
     match sort {
-        ast::SortName::Indexed(_, arguments, terms) => {
+        ast::SortName::Indexed(family, arguments, terms) => {
+            let index_sort = env
+                .datatype(family)
+                .and_then(|data| data.index())
+                .map(|index| index.sort.clone())
+                .unwrap_or(ast::SortName::Int);
             for argument in arguments {
                 collect_index_vars_from_sort(argument, env, into);
             }
             for term in terms {
-                collect_index_vars_from_term(term, env, into);
+                collect_index_vars_from_term(term, env, Some(&index_sort), into);
             }
         }
         ast::SortName::Applied(_, arguments) => {
@@ -475,16 +487,27 @@ fn collect_index_vars_from_sort(sort: &ast::SortName, env: &Env, into: &mut BTre
     }
 }
 
-fn collect_index_vars_from_term(term: &ast::Term, env: &Env, into: &mut BTreeSet<Name>) {
+fn collect_index_vars_from_term(
+    term: &ast::Term,
+    env: &Env,
+    index_sort: Option<&ast::SortName>,
+    into: &mut BTreeMap<Name, ast::SortName>,
+) {
     match term {
         ast::Term::Var(name) => {
-            if !env.datatypes().parameter(name) {
-                into.insert(name.clone());
+            if !env.datatypes().parameter(name) && env.constructor(name).is_none() {
+                into.entry(name.clone())
+                    .or_insert_with(|| index_sort.cloned().unwrap_or(ast::SortName::Int));
             }
         }
         ast::Term::Add(a, b) | ast::Term::Sub(a, b) | ast::Term::Mul(a, b) => {
-            collect_index_vars_from_term(a, env, into);
-            collect_index_vars_from_term(b, env, into);
+            collect_index_vars_from_term(a, env, index_sort, into);
+            collect_index_vars_from_term(b, env, index_sort, into);
+        }
+        ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
+            for argument in args {
+                collect_index_vars_from_term(argument, env, index_sort, into);
+            }
         }
         _ => {}
     }
@@ -1862,7 +1885,8 @@ impl Walk<'_> {
             };
             if data.indexed() {
                 let constructor = &data.constructors[index];
-                let index_vars = super::constructor_index_vars(&data, constructor);
+                let index_vars =
+                    super::constructor_index_vars(&data, constructor, self.env.datatypes().all());
                 if index_vars.is_empty() && fields.is_empty() {
                     givens.push(held);
                     continue;
@@ -1922,10 +1946,15 @@ impl Walk<'_> {
         } else {
             format!("{binder} _")
         };
+        let index_sort = data
+            .index()
+            .map(|index| translate::sort_name(&index.sort))
+            .transpose()?
+            .unwrap_or(Sort::Int);
         let applied = match &fibre {
             Some((_, index_term)) => {
-                let (recorded, _) = self.positioned(number, &Sort::Int, index_term)?;
-                let index_text = self.render(&recorded, index_term, &Sort::Int)?;
+                let (recorded, _) = self.positioned(number, &index_sort, index_term)?;
+                let index_text = self.render(&recorded, index_term, &index_sort)?;
                 format!("{} {binder}", index_text)
             }
             None => binder.clone(),
@@ -1961,8 +1990,13 @@ impl Walk<'_> {
             &Term::Var(index_lean.clone()),
             &mut Fresh::default(),
         );
+        let index_sort = data
+            .index()
+            .map(|index| translate::sort_name(&index.sort))
+            .transpose()?
+            .unwrap_or(Sort::Int);
         let mut inner = scope.clone();
-        inner.bind(index_lean.clone(), Sort::Int);
+        inner.bind(index_lean.clone(), index_sort.clone());
         let holes = predicate_holes(
             "P",
             1,
@@ -1980,11 +2014,11 @@ impl Walk<'_> {
         translate::elaborate(self.env, self.sorts, &mut recorded, &normalized, &inner)?;
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
-        let index_sort = ctx.sort(&Sort::Int)?;
+        let index_type = ctx.sort(&index_sort)?;
         let hole_sort = ctx.sort(&element)?;
         let text = ctx.formula(&normalized)?;
         Ok(format!(
-            "fun ({index_lean} : {index_sort}) ({hole} : {hole_sort}) => {text}"
+            "fun ({index_lean} : {index_type}) ({hole} : {hole_sort}) => {text}"
         ))
     }
 

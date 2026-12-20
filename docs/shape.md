@@ -626,22 +626,32 @@ the sort does not take; and a parameter written with arguments. Each message is 
 
 #### A value-indexed family
 
-A `data` declaration may take one value index written at the parameter list as `name : Int`, and
-its constructors write their result index with `at index = term`:
+A `data` declaration may take one value index written at the parameter list as `name : Int` or as
+`name : S` where `S` is a declared parameterless `data` sort, and its constructors write their
+result index with `at index = term`:
 
 ```
 data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+data Flag = on | off(Flag)
+data Vec(A, n : Flag) = vnil at n = Flag_on | vcons(A, Vec(A, k)) at n = Flag_off(k)
 ```
 
-The index is an `Int` term; `SortName::Indexed` carries the sort parameters and the index term, so
-`Vec(A, 3)` and `Vec(A, k + 1)` are sorts, and `vcons(A, Vec(A, k))` names the local index variable
-`k` its recursive field determines. A recursive field must be at a local index variable, the
-constraint must mention every such variable (so the constructor determines its result index), and
-the index sort must be `Int` — a sort index such as `Seq Int` is refused, so an indexed family over
-sorts stays out. `tests/refusals/data_index_undetermined.ledger`,
-`data_index_field_outside.ledger`, `data_index_sort.ledger` and `data_index_malformed.ledger` pin the
-four messages; `tests/refusals/data_indexed_family.ledger` stays refused because the surface indexes
-an `Int` term on fixed sort parameters and does not reinterpret parameter reordering as an index.
+The index is an `Int` term or a constructor application at the declared index sort; `SortName::Indexed`
+carries the sort parameters and the index term, so `Vec(A, 3)`, `Vec(A, k + 1)` and
+`Vec(A, Flag_off(k))` are sorts, and `vcons(A, Vec(A, k))` names the local index variable `k` its
+recursive field determines. A recursive field must be at a local index variable, the constraint must
+mention every such variable (so the constructor determines its result index), and the index sort is
+`Int` or a declared parameterless data sort — a sort index such as `Seq Int` is refused, so an
+indexed family over sorts stays out. On a declared-sort index the constraint is read structurally as
+constructors of that sort over the local index variables; a constraint naming a constructor of
+another sort, or applying a constructor at the wrong arity, is refused, and the index sort's own
+`data_inj`/`data_disjoint` discharge index equalities and apartnesses rather than integer arithmetic.
+`tests/refusals/data_index_undetermined.ledger`, `data_index_field_outside.ledger`,
+`data_index_sort.ledger` and `data_index_malformed.ledger` pin the four Int messages;
+`data_index_constraint_undetermined.ledger` and `data_index_constraint_constructor.ledger` pin an
+undetermined declared-sort constraint and a constructor of another sort;
+`tests/refusals/data_indexed_family.ledger` stays refused because the surface indexes an `Int` term
+on fixed sort parameters and does not reinterpret parameter reordering as an index.
 
 A constructor application infers its result index from its recursive fields: `vcons(x, xs)` has
 sort `Vec(A, k + 1)` when `xs : Vec(A, k)`, and a term whose index does not match a constructor's
@@ -649,21 +659,29 @@ constraint is refused at sort unification. `tests/data/indexed_vec.ledger` state
 `data_inj` at `vcons`, `data_disjoint` between `vnil` and `vcons`, and the structural definition
 `Length(v : Vec(A, n)) : Int` recursing on the tail at its constrained index; `crates/cli/tests/data.rs`
 pins its `5 checked, 0 refused` and `crates/certify/tests/data.rs` pins its emission and Lean build.
+`tests/data/indexed_nat_vec.ledger` states the declared-sort form (`data Flag = on | off(Flag)`, the
+`Flag`-indexed `Vec`, its laws, the structural definitions `Length` and `Code`, and the fibre lemma
+`Vec_code`), pinned at `9 checked, 0 refused` in `crates/cli/tests/data.rs` and with its emission and
+Lean build in `crates/certify/tests/data.rs`.
 
 Lean emission writes the indexed `inductive Vec (A : Type) : ℤ → Type` with
-`| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, the injectivity law at the
-constructor's shared index, the apartness law with the index-equality hypothesis and the `HEq`
-premise (the proof solves the linear index equation and eliminates the constructor equality), a
-fibre `Vec_cases` disjunction over `HEq`, and `Vec_principle` as `Vec.rec` at the full index motive
-`P : (n : ℤ) → Vec A n → Prop`; `Length` emits with `{n : ℤ}` and recurses on the constrained field.
-Cross-index equality of one family is emitted as `False` (the kernel reads it only through
-`data_disjoint` on disjoint fibres); same-index equality is ordinary Lean equality.
+`| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, and at a declared-sort
+index the same over the sort's own Lean type: `inductive Vec (A : Type) : Flag → Type` with
+`| vnil : Vec A Flag.on` and `| vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)`. The
+injectivity law sits at the constructor's shared index; the apartness law carries the index-equality
+hypothesis and the `HEq` premise, proved on `Int` by solving the linear index equation and eliminated
+at a declared sort by the index sort's own apartness law; `Vec_cases` is the fibre disjunction over
+`HEq`; and `Vec_principle` is `Vec.rec` at the full index motive `P : (n : ℤ) → Vec A n → Prop` or
+`P : (n : Flag) → Vec A n → Prop`. `Length` emits with `{n : ℤ}` or `{n : Datatype.Flag}` and recurses
+on the constrained field. Cross-index equality of one family is emitted as `False` (the kernel reads
+it only through `data_disjoint` on disjoint fibres); same-index equality is ordinary Lean equality.
 
 Elimination at the fibre threads that index. `data_induction` over an indexed family (`all v in
-Vec(A, n): P(v)`) binds the constructor's local index variables over `Int` (for `vcons`, `all k in
-Z`), writes the motive at the constructor's constraint for each conclusion (`vnil` at `0`, `vcons` at
-`k + 1`) and at the recursive field's index for each induction hypothesis, and concludes at the
-variable fibre index. A given that states the motive at the variable index instead of discharging
+Vec(A, n): P(v)`) binds the constructor's local index variables over the index sort (`Int` for
+`all k in Z`, the declared sort for `all k in Flag`), writes the motive at the constructor's
+constraint for each conclusion (`vnil` at `0` or `Flag_on`, `vcons` at `k + 1` or `Flag_off(k)`) and
+at the recursive field's index for each induction hypothesis, and concludes at the variable fibre
+index. A given that states the motive at the variable index instead of discharging
 the constructor's constraint is refused (`the given for Vec_vnil is \`0 = 0\`, and the step says \`0 =
 n\``). The emitted step applies `Vec_principle` at the index motive `fun (m : ℤ) (v : Vec α m) => …`
 and supplies it the conclusion's index.
@@ -780,7 +798,7 @@ does for a `fold`'s entry.
 | --- | --- | --- |
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
-| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over `Int` first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
+| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over the index sort (`Int` or the declared sort) first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |
@@ -2113,7 +2131,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
 | a `data` index that is not a term index (`data_index_sort`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
-| an index constraint mentioning a variable no field's index binds (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| an index constraint mentioning a variable no field's index binds (`data_index_undetermined`, `data_index_constraint_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |

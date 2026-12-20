@@ -1,0 +1,5 @@
+# A declared-sort index constraint names a constructor of another declared sort: an index constraint
+# compares constructors of the index sort itself.
+data Flag = on | off(Flag)
+data Other = here
+data Bad(A, n : Flag) = c at n = Other_here
