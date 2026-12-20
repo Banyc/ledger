@@ -656,10 +656,36 @@ constructor's shared index, the apartness law with the index-equality hypothesis
 premise (the proof solves the linear index equation and eliminates the constructor equality), a
 fibre `Vec_cases` disjunction over `HEq`, and `Vec_principle` as `Vec.rec` at the full index motive
 `P : (n : ℤ) → Vec A n → Prop`; `Length` emits with `{n : ℤ}` and recurses on the constrained field.
-The kernel's `data_induction` rule and `match` refinement do not yet thread the fibre constraint and
-motive — that is O2, recorded in `docs/plan/expressiveness-next7.md` `## O1 measured`. Cross-index
-equality of one family is emitted as `False` (the kernel reads it only through `data_disjoint` on
-disjoint fibres); same-index equality is ordinary Lean equality.
+Cross-index equality of one family is emitted as `False` (the kernel reads it only through
+`data_disjoint` on disjoint fibres); same-index equality is ordinary Lean equality.
+
+Elimination at the fibre threads that index. `data_induction` over an indexed family (`all v in
+Vec(A, n): P(v)`) binds the constructor's local index variables over `Int` (for `vcons`, `all k in
+Z`), writes the motive at the constructor's constraint for each conclusion (`vnil` at `0`, `vcons` at
+`k + 1`) and at the recursive field's index for each induction hypothesis, and concludes at the
+variable fibre index. A given that states the motive at the variable index instead of discharging
+the constructor's constraint is refused (`the given for Vec_vnil is \`0 = 0\`, and the step says \`0 =
+n\``). The emitted step applies `Vec_principle` at the index motive `fun (m : ℤ) (v : Vec α m) => …`
+and supplies it the conclusion's index.
+
+A `match` on an indexed value refines the index variable in each arm from the constructor's constraint
+(`n = 0` in the `vnil` arm, `n = k + 1` in the `vcons` arm); the refinement joins sort unification, so
+a definition arm or a match term in a statement returns the scrutinee's fibre, and a nested match
+keeps working. An arm whose result does not fit the refinement is refused (`the vcons arm of match on
+Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the
+arm does not refine the fibre index`). Emission is Lean's indexed `match`, whose own dependent pattern
+matching refines the index; a constructor with a constant constraint carries its own annotation while
+one constrained by a field's index infers it from the fields.
+
+A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
+`Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
+step does not need a varying index checks: the emitted helper (`Vec_fold`) takes the index as an
+implicit parameter `{n : ℤ}` and recurses on the constrained tail, and its step binds only the payload
+and accumulator, so no fibre index enters the step. `tests/data/indexed_fibre.ledger` states the
+fibre induction `Vec_length`, the refined `match` `Reindex`, the indexed fold `SumCount`, and the
+fibre description `Desc_at_fibre` (`8 checked, 0 refused`), pinned in `crates/cli/tests/data.rs` and
+`crates/certify/tests/data.rs` with its Lean build; `tests/refusals/data_fibre_step.ledger` and
+`match_index_refinement.ledger` pin the two fibre refusals above.
 
 A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, under any depth of
 them, and under a declared container: a declared `data` sort with one parameter applied to the
@@ -732,17 +758,18 @@ arm (`on is written twice, and one constructor of Flag is one arm`), an arm at a
 arms have one sort, and the arms are Int and Flag`), and a non-declared scrutinee (`match reads Int,
 and Int is no declared sort`), pinned in `crates/cli/tests/refusals.rs` (`match_incomplete_arms`,
 `match_duplicate_arm`, `match_arm_wrong_sort`, `match_over_int`); the kernel also refuses a wrong
-field count and a duplicate binder. A nested match is parenthesised, since `|` separates both
-arms and set union. Emission is Lean's own `match`, one constructor pattern per arm with the
-constructor's field binders; reduction is the kernel's arm equation, and the structural check admits
-a recursive call on a recursive-field binder a nested match introduces, as it does for a `fold`'s
-entry.
+field count and a duplicate binder, and on an indexed scrutinee an arm that does not refine the
+constructor's index constraint (`match_index_refinement.ledger`). A nested match is parenthesised,
+since `|` separates both arms and set union. Emission is Lean's own `match`, one constructor pattern
+per arm with the constructor's field binders; reduction is the kernel's arm equation, and the
+structural check admits a recursive call on a recursive-field binder a nested match introduces, as it
+does for a `fold`'s entry.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
-| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))` | `all u in X: P(u)` |
+| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over `Int` first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |

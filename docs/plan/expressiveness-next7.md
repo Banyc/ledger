@@ -137,3 +137,47 @@ the O2 rule-level fibre induction is not landed). `match` refinement at the fibr
 `source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_vec.ledger` (5 checked) and the
 four refusal fixtures above; tests added in `crates/cli/tests/data.rs`,
 `crates/certify/tests/data.rs` and `crates/cli/tests/refusals.rs`.
+
+## O2 measured
+
+**Landed.** `data_induction` over an indexed family reads the conclusion's variable fibre index and
+builds each given at the constructor's constraint: the constructor's local index variables are bound
+over `Int` (`all k in Z`), the conclusion is the motive at the constraint (`vnil` at `0`, `vcons` at
+`k + 1`), and each recursive hypothesis is the motive at the field's index. A given that does not
+discharge the constraint is refused by `same` (`the given for Vec_vnil is \`0 = 0\`, and the step
+says \`0 = n\``). The emitted step applies `Vec_principle` at the index motive
+`fun (m : ℤ) (v : Vec α m) => …` and supplies the conclusion's index. `match` on an indexed
+scrutinee refines the index variable from each constructor's constraint in sort unification and in
+`arms_at_the_result`; a definition arm and a match term may return the scrutinee's fibre, and an arm
+whose body does not fit the constraint is refused (`the vcons arm of match on Vec has sort Vec[0],
+and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine
+the fibre index`). Nested matches and recursion through a match keep working, and indexed match
+emission leaves field-constrained constructors unannotated so Lean's dependent match refines the
+index. A fibre description `the(v, R(…))` sorts at the fibre and emits that fibre's constructor as
+its fallback. `fold` over an indexed family checks: `Data::fold_shape` recognises the constrained
+recursive field, `fold_element` reads the declaration's parameter, and the emitted helper
+`Vec_fold` takes `{n : ℤ}` and recurses on the tail, its step binding only the payload and
+accumulator (no varying index enters the surface step).
+
+**Fixtures and refusals.** `tests/data/indexed_fibre.ledger` checks `8 checked, 0 refused`
+(`data Vec`, `Length`, `Vec_length` by fibre induction, `Reindex` with arm refinement,
+`Reindex_vnil`, `SumCount` by fold over the indexed family, `SumCount_self`, `Desc_at_fibre`),
+pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs`, with
+`the_indexed_fibre_builds_in_lean` building under the pin. Refusals pinned in
+`crates/cli/tests/refusals.rs`: `tests/refusals/data_fibre_step.ledger` (undischarged index
+constraint in a step) and `tests/refusals/match_index_refinement.ledger` (unrefinable match arm).
+Fold at the fibre is not refused; its step's surface binders do not include the varying index.
+`rules` stays 38, no rule added, no `axiom`, no `source: lean:`/`from: lean:`.
+
+**Reduced.** The index remains over `Int` only (an index over a declared sort value stays O1's
+refusal). A nested match whose scrutinee index is a variable already refined by an enclosing arm
+keeps the inner constraint in place rather than conjoining the equations; no dependent-pair fixture
+is added. `Sort::Indexed` still carries the index term without the declaration's sort-parameter
+arguments (O1's shape), so a fold over a family instantiated at a concrete element sort is read at
+the declaration's parameter.
+
+**Measured.** `std/main.ledger` unchanged: `ledger check` 1348 declarations / 0 refused, `report`
+1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no axiom, no
+`source: lean:`/`from: lean:`. Fixtures added: `tests/data/indexed_fibre.ledger` (8 checked) and the
+two refusal files above; tests added in `crates/cli/tests/data.rs`,
+`crates/certify/tests/data.rs` and `crates/cli/tests/refusals.rs`.
