@@ -82,11 +82,12 @@ declared-sort index compares constructors of its own sort`. `tests/refusals/data
 (`Seq Int` as the index) keeps its existing message; `data_index_undetermined`,
 `data_index_field_outside`, `data_index_malformed` and `data_indexed_family` are unchanged.
 
-**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
-refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
-`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
-added. **Reduced:** none for P1; the positive-index projection (P2) and conjoined nested refinements
-(P3) remain the separate items below.
+**Measured at `289c1855`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0
+unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule
+or primitive added. **Reduced:** the fixture indexes by the custom declared sort `Flag` rather than
+`std/data/nat.ledger`'s `Nat`, so the structural path carries no sort-name test; the positive-index
+projection (P2) and conjoined nested refinements (P3) remain the separate items below.
 
 ## 2. The positive-index projection
 
@@ -128,13 +129,13 @@ its existing message. `tests/refusals/head_int_not_absurd.ledger` pins the absur
 not contradictory: `the vnil arm of match on Vec writes an absurd body, and the arm's index
 constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`.
 
-**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
-refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
-`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
-added. **Reduced:** Lean rejects an explicit impossible constructor pattern when the scrutinee's index
-is a constructor application, so the emitted `match` omits the unreachable arm and lets Lean's
-coverage check close it; the kernel's apartness proof is not emitted as text. Conjoined nested
-refinements (P3) remain the separate item below.
+**Measured at `b165f442`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0
+unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule
+or primitive added. **Reduced:** Lean rejects an explicit impossible constructor pattern when the
+scrutinee's index is a constructor application, so the emitted `match` omits the unreachable arm and
+lets Lean's coverage check close it; the kernel's apartness proof is not emitted as text. Conjoined
+nested refinements (P3) remain the separate item below.
 
 ## 3. Conjoined index refinements in a match
 
@@ -180,11 +181,12 @@ Vec(A, m)` and pins `the vnil arm of match on Vec has sort Vec[n], and Zip's res
 constructor's index constraint is Flag_on, so the arm does not refine the fibre index` in
 `crates/cli/tests/refusals.rs`; `tests/refusals/match_index_refinement.ledger` keeps its message.
 
-**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
-refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0 unbacked; no
-`axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule or primitive
-added. **Reduced:** none beyond the recorded `Int`-indexed pair refusal (no arithmetic apartness) and
-the distinct-index refusal; the emitted `Swap` omits the unreachable arms, as for `Head`.
+**Measured at `49a9885c`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `report` is 1136 proved / 0 attributed, `rules` 38, `primitives` 5, audit 0
+unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses added only under `tests/`; no rule
+or primitive added. **Reduced:** none beyond the recorded `Int`-indexed pair refusal (no arithmetic
+apartness) and the distinct-index refusal; the emitted `Swap` omits the unreachable arms, as for
+`Head`.
 
 ## 4. What stays refused and is the boundary
 
@@ -211,3 +213,75 @@ builds under the pin (the release gate runs), no statement weakened, no per-name
 item resists, land the smaller sound form (declared-sort index without the absurd arm; the absurd
 arm without conjoining nested refinements) and record the exact statement, the obstruction and the
 measurement in this file.
+
+## Final tally
+
+Measured at `49a9885c` plus this P5 docs-only record (P5 changes no `std/` file, rule, primitive or
+Lean emission path): `ledger check std/main.ledger` checks **1348 declarations, 0 refused**
+(sum of the 59 per-file `N checked, 0 refused` lines); `ledger report std/main.ledger` ends
+`tree: 1136 proved, 0 attributed`; `ledger rules` lists **38**; `ledger primitives` lists **5**;
+`ledger check --audit std/main.ledger` exits 0 with **0 `unbacked`** lines; `std/` declares no
+`axiom` and carries no `source: lean:` or `from: lean:`. The stage labels are `289c1855` (P1),
+`b165f442` (P2) and `49a9885c` (P3), each measuring the same 1348 / 1136 / 38 / 5 / 0 because no
+stage changed `std/`.
+
+### The five items
+
+| item | state | measured effect |
+| --- | --- | --- |
+| P1 | landed; reduced fixture sort only | A `data` index may be written at `Int` or at a declared parameterless `data` sort. `tests/data/indexed_nat_vec.ledger` declares `Flag` (`data Flag = on \| off(Flag)`), `Vec(A, n : Flag) = vnil at n = Flag_on \| vcons(A, Vec(A, k)) at n = Flag_off(k)`, `Vec_vcons_inj`, `Vec_apart`, `Length`/`Length_vcons`, `Code`/`Code_vcons` and the fibre lemma `Vec_code`; it checks `9 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::an_indexed_nat_vec_checks_with_its_laws_and_structural_definition`, and emitted/built by `crates/certify/tests/data.rs::an_indexed_nat_vec_emits_its_indexed_inductive_and_laws` and `the_indexed_nat_vec_builds_in_lean`. `Vec_vcons_inj` uses `data_inj` at the shared index, `Vec_apart` uses `data_disjoint` across the two constructors; the incompatible-constructor arm case is P2/P3 below, and a declaration constraint naming another sort is `data_index_constraint_constructor`. The emitted Lean is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `data_index_constraint_undetermined` (`c's constraint `n = Flag_off(k)` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_constraint_constructor` (`Bad's constraint `n = Other_here` names Other_here, which constructs Other, and the index sort Flag is not Other: a declared-sort index compares constructors of its own sort`), `data_index_undetermined` (`c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not determine the constructor's result index`), `data_index_field_outside` (`c's recursive field is at index k, and its constraint `n = 0` puts the result index outside that field's index`), `data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), `data_index_malformed` (`c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index variable`) and `data_indexed_family` (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`). The fixture's index sort is the custom `Flag`, not `Nat`; no requirement named `Nat` itself, and the structural path is unchanged. |
+| P2 | landed; one emission reduction | `absurd` is accepted only as a match arm body whose constructor index constraint contradicts the scrutinee's index by the index sort's `data_disjoint` (different constructors) or injectivity down a shared constructor (`data_inj` on the field), in a top-level or nested match, in a definition arm or a lemma statement. `tests/data/head_positive_index.ledger` declares `Head` (`vnil => absurd`), `Head_vcons`, `Pick`/`Pick_right`, `Head_match`, and the injectivity case `Nest`/`Take`/`Take_none`; it checks `11 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_head_positive_index_checks_its_absurd_arm`, and emitted/built by `crates/certify/tests/data.rs::a_head_positive_index_emits_the_indexed_projection` and `the_head_positive_index_builds_in_lean`. The emitted `Head` is quoted below. Refusals pinned in `crates/cli/tests/refusals.rs`: `head_positive_index` (`the vnil arm of match on Vec has sort Vec[0], and Head's result is A: the constructor's index constraint is 0, so the arm does not refine the fibre index`) and `head_int_not_absurd` (`the vnil arm of match on Vec writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k + 1 by the index sort's apartness`). Not separately fixtured: an `absurd` outside a match arm is refused with `absurd is the body of an unreachable match arm, and it stands nowhere else` (measured on a probe, exit 1, `0 checked, 1 refused`); no fixture or pin names this case. **Reduced:** Lean rejects an explicit impossible constructor pattern when the scrutinee's index is a constructor application, so the emitted match omits the unreachable arm and Lean's coverage check closes it; the nested-index apartness theorem (for `Nest`) is proved from the index sort's apartness and injectivity laws, not `cases h`. |
+| P3 | landed; two kept-refused forms recorded | `kernel::datatype::refine_index_arm` applies every enclosing arm's substitution to the inner scrutinee's index, `conjoin_constraint` structurally binds same-constructor local index variables, a constraint apart at the index sort leaves the arm unreachable (`absurd`), and `kernel::check::enter_arm_refinement` restores refinements in both `arms_at_the_result` and match checking; the emitter enters the same refinement before translating each arm. `tests/data/dependent_pair.ledger` declares `Flag`, `Vec`, `Swap`, `Swap_nil`, `Swap_vcons`; it checks `5 checked, 0 refused`, pinned by `crates/cli/tests/data.rs::a_dependent_pair_conjoins_its_nested_refinements` (with `crates/cli/tests/refusals.rs::a_dependent_pair_match_conjoins_at_one_index` as the converted accepted pin), and emitted/built by `crates/certify/tests/data.rs::a_dependent_pair_emits_its_conjoined_nested_matches` and `the_dependent_pair_builds_in_lean`. The emitted `Swap` is quoted below. Refusal pinned: `dependent_pair_indices` (`the vnil arm of match on Vec has sort Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is Flag_on, so the arm does not refine the fibre index`); `match_index_refinement` keeps its pinned message (`the vcons arm of match on Vec has sort Vec[0], and Bad's result is Vec[n]: the constructor's index constraint is k + 1, so the arm does not refine the fibre index`). Kept refused, recorded without a fixture: the `Int`-indexed `Swap` over `data Vec(A, n : Int) = vnil at n = 0 \| vcons(A, Vec(A, k)) at n = k + 1` with the same nested `Vec_vnil`/`Vec_vcons` arms refuses with `the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index constraint is k + 1, so the arm does not refine the fibre index` (measured on a probe, exit 1, `1 checked, 1 refused`); the obstruction is that `0 = k + 1` is satisfiable at `k = -1` and the `Int` index sort has no apartness. |
+| P4 | kept refused, unchanged | Verified at the tip, each exit 1: `boundary_term_family` (`f is not a set`), `boundary_funext` (`funext is not a lemma`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_quantified_relation` (`R is a Int, not a statement`), `data_field_set` (`bad's field writes Set Bad(A) and Set Bad(A) is no container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_field_non_container` (`bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container`), `data_index_sort`, `data_indexed_family`, `head_positive_index`, `head_int_not_absurd`, `match_index_refinement`, `dependent_pair_indices`, `data_index_constraint_undetermined` and `data_index_constraint_constructor`; the inline lambda/function-sort test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` remains (parser exit 2, `a declaration was expected`). Coinduction has no surface form: the probe `codata Stream(A) = scons(A, Stream(A))` exits 2 with `a declaration was expected` (no fixture). A propositional index equality likewise has no surface form: an index is a value term at `Int` or a declared-sort constructor, an equality between index variables is an ordinary statement, and cross-index equality of one family emits `False` with the kernel reading apartness only through `data_disjoint` (no fixture). No decision beyond the five primitives was added: `rules` 38 and `primitives` 5 stay. |
+| P5 | landed | This record: stage labels added to P1/P2/P3, the final tally and arithmetic below, the exact emitted Lean and pinned refusal messages verified against `crates/cli/tests/refusals.rs` and `ledger certify --emit-lean`, every per-file `N checked` claim in `README.md` and `docs/` compared against `ledger check std/main.ledger` (one stale gcd count corrected in `docs/inventory/euclid.md`), `docs/shape.md` corrected where it named only apartness for `absurd`, and `docs/plan/expressiveness-next7.md` bannered historical. No declaration, rule, primitive or statement moved. |
+
+### Exact Lean emission
+
+Copied from `ledger certify --emit-lean <dir>` on the three fixtures, matching the certify tests:
+
+```lean
+inductive Vec (A : Type) : Flag → Type where
+  | vnil : Vec A Flag.on
+  | vcons : {k : Flag} → A → Vec A k → Vec A (Flag.off k)
+```
+
+```lean
+theorem Vec_vcons_injective {A : Type} {k : Flag} (f0 : A) (f1 : Vec A k) (g0 : A) (g1 : Vec A k) (h : Vec.vcons f0 f1 = Vec.vcons g0 g1) : f0 = g0 ∧ f1 = g1 := by
+  exact (Vec.vcons.injEq f0 f1 g0 g1).mp h
+
+theorem Vec_vnil_vcons_apart {A : Type} {k : Flag} (g0 : A) (g1 : Vec A k) (hn : (Flag.on : Flag) = (Flag.off k : Flag)) (h : HEq (Vec.vnil : Vec A Flag.on) (Vec.vcons g0 g1 : Vec A (Flag.off k))) : False := by
+  exact Flag_on_off_apart k hn
+
+theorem Vec_cases {A : Type} {n : Flag} (u : Vec A n) : (n = Flag.on ∧ HEq u (Vec.vnil : Vec A Flag.on)) ∨ (∃ (k : Flag) (f0 : A) (f1 : Vec A k), n = Flag.off k ∧ HEq u (Vec.vcons f0 f1 : Vec A (Flag.off k))) := by
+  cases u with
+    | vnil => exact Or.inl ⟨rfl, HEq.refl _⟩
+    | vcons f0 f1 => exact Or.inr (⟨_, f0, f1, rfl, HEq.refl _⟩)
+
+theorem Vec_principle {A : Type} {P : (n : Flag) → Vec A n → Prop}
+  (h_vnil : P (Flag.on) (Vec.vnil : Vec A Flag.on))
+  (h_vcons : ∀ {k : Flag} (x0 : A) (x1 : Vec A k), P (k) x1 → P (Flag.off k) (Vec.vcons x0 x1 : Vec A (Flag.off k)))
+  : ∀ (n : Flag) (u : Vec A n), P n u := by
+  intro n u
+  exact Vec.rec h_vnil (fun {k} x0 x1 ih1 => h_vcons x0 x1 ih1) u
+```
+
+```lean
+def Head {α1 : Type} {k : Datatype.Flag} (v : Datatype.Vec α1 (Datatype.Flag.off k)) : α1 :=
+  match v with
+  | Datatype.Vec.vcons x xs => x
+```
+
+```lean
+def Swap {α0 : Type} {n : Datatype.Flag} (a : α0) (v : Datatype.Vec α0 (n)) (w : Datatype.Vec α0 (n)) : Datatype.Vec α0 (n) :=
+  match v with
+  | Datatype.Vec.vnil => (match w with | Datatype.Vec.vnil => (Datatype.Vec.vnil : Datatype.Vec α0 (Datatype.Flag.on)) )
+  | Datatype.Vec.vcons x xs => (match w with | Datatype.Vec.vcons «match.0» «match.1» => Datatype.Vec.vcons a «match.1» )
+```
+
+### The arithmetic
+
+**1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, 0 attributed and 0 unbacked; no
+`std/` file changed at P1–P5, so neither total moves. Rules stay **38**: no item retires a rule
+(P1's declared-sort index still uses the existing `data_inj`, `data_disjoint` and `data_induction`;
+P2's `absurd` is a match arm body, not a rule; P3's conjoining extends the existing `match`
+refinement; P4 keeps the boundary refused and P5 records), and none adds one. Primitives stay **5**.

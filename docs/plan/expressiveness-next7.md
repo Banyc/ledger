@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after match, carriers and mutual measures
 
+> Historical tally: the counts in this file are those at the end of next7 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next8.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38** and stays there (36 core rules plus `comprehend_in`/`comprehend_out`, the base
 of the definition form). The last plan closed the `match` term, plural carriers and mutual recursion
 with a measure. Probing the tip binary for this plan found that the remaining refusals of the

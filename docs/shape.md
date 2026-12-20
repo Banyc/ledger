@@ -810,7 +810,8 @@ since `|` separates both arms and set union. Emission is Lean's own `match`, one
 per arm with the constructor's field binders; reduction is the kernel's arm equation, and the
 structural check admits a recursive call on a recursive-field binder a nested match introduces, as it
 does for a `fold`'s entry. An arm's body `absurd` is accepted only when the arm's index constraint
-contradicts the scrutinee's index by the index sort's apartness, and refused otherwise.
+contradicts the scrutinee's index by the index sort's apartness — different constructors, or
+injectivity down a shared constructor — and refused otherwise.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
