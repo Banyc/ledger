@@ -671,8 +671,8 @@ A definition over the sort reads it at the fields the declaration types: `def Cr
 is the payload of either clause. A definition over the container of the declared sort matches the
 container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which is the descent a nested
 field hands a definition. A definition over the sort that folds the container writes the M2 fold term
-(`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next4.md`
-§`K3 measured` states the measurement.
+(`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next5.md`
+§`M2 measured` states the measurement.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -840,7 +840,7 @@ The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a defi
 measure (`def Pow(a : Int, k : Int) : Int decreasing k`), emitted together with its equations as
 `@[simp]` theorems (`Pow_eq_nonpos`, `Pow_eq_succ_pos`, `Pow_eq_succ`, `Pow_eq_zero`), and the two
 citations in `valuation` are `eq_refl` over the definition. `product_repeat_succ` and `product_equal`
-were the only two citations, so the rule count fell to 65; `primitives` is 5. `Div` in
+were the only two citations, so the rule count fell to 65 at that stage; `primitives` is 5. `Div` in
 `std/int/division.ledger` and `Gcd` in `std/int/gcd.ledger` are the same measured form beside the
 `Division` lemma and the `Divides`/`Is_gcd` predicates, and emit the same four equations per
 function. `powers_length` and `powers_nth` are retired the same way: `PowSeq` in
@@ -906,13 +906,14 @@ block**: the schedule reads the strongly connected components of the call graph 
 a cycle of definitions is accepted while `tests/refusals/cycle.ledger` (macros and lemmas) keeps its
 `refers to itself through another declaration` refusal. Each call to a peer must descend a binder of
 the caller's matched clause that carries a sort in the same mutual `data` block (or the caller's own
-sort); a peer call on the matched value stays refused — `BadA's mutual call BadB(n) is not on a field
-of Nat: a mutual call descends BadB's matched field, and n is not one; succ's recursive field is m`
+sort); a peer call on the matched value stays refused — ``BadA's mutual call `BadB(n)` is not on a field
+of Nat: a mutual call descends BadB's matched field, and n is not one; succ's recursive field is m``
 (`tests/refusals/function_mutual_non_structural.ledger`). The emitter writes Lean's `mutual … end`
 around the definitions, and Lean's structural recursion checker accepts the mutual descent with no
 `termination_by`. A mutual block that states a `decreasing` measure is refused (`… states a
-decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field`),
-because the measure prover is per definition; a single definition's measure form is unchanged.
+decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field`,
+`tests/refusals/function_mutual_measure.ledger`), because the measure prover is per definition; a
+single definition's measure form is unchanged.
 
 A measure may also be a **definition of the declaration's own sort**: `def Leaves(t : Tree) : Int
 decreasing Size(t)`, where `Size` is a definition of `Tree` into `Z`. The recursion then descends on
@@ -1098,9 +1099,9 @@ and its relation parameters are relations the caller supplies at the arity they 
 exactly as a defined predicate's are. Mutual and nested relations are not written; a relation whose
 clause binds a variable at no sort is refused with the variable named.
 
-#### The nine forms, in one place
+#### The declaration forms, in one place
 
-A declaration defines something by one of nine forms. Each is a term or formula former with its own
+A declaration defines something by one of these forms. Each is a term or formula former with its own
 justification, and none adds a rule or a trusted item:
 
 | form | written as | emitted Lean | why it is sound |
@@ -1114,7 +1115,6 @@ justification, and none adds a rule or a trusted item:
 | a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
 | a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; Lean checks the same `R.rec` the elimination rule applies |
-| a mutual definition whose call does not descend a field or a mutual block with a measure | `…'s mutual call … is not on a field of <S>: a mutual call descends …'s matched field, and … is not one; …`; `… states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field` |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
 The measure and relation forms' `decreasing_by` is Lean's obligation, not a step of this kernel's:
@@ -1135,11 +1135,11 @@ kernel and Lean agree on each equation because both read the same accepted arm; 
 The relation form's two directions are named and neither is a rule beyond the one elimination:
 introduction is the clause, cited by `<relation>_<clause>`, and elimination is `relation_induction`,
 the declaration's recursor. A relation is not a term, so nothing substitutes one for a value: the
-nine forms cover a value former, a formula former, a value former by a measure, a value former by a
-lexicographic measure, a value former by a stated well-founded relation, a term naming the one
-element a formula describes, a formula former generated by clauses, a measure definition whose
-equations are emitted as theorems, and a quotient — the classes of a declared sort under an
-equivalence relation the kernel checks.
+forms cover a value former, a formula former, a value former by a measure, a value former by a
+lexicographic measure, a value former by a stated well-founded relation, a value former by a measure
+into a declared sort, a term naming the one element a formula describes, a formula former generated
+by clauses, a measure definition whose equations are emitted as theorems, and a quotient — the
+classes of a declared sort under an equivalence relation the kernel checks.
 
 A recursion that descends on a stated relation has a dual, and it is a proof rule rather than a
 declaration form: `all x in S: P(x) by well_founded_induction(1, R = Desc, W = Desc_wf)` concludes a
@@ -1322,7 +1322,7 @@ at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any e
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
 lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
 conjunct makes each enumeration distinct. The laws that induction reads are
-`std/data/seq.ledger`'s: `Length_nonneg` is `length(l) >= 0` over `carrier A`, one statement every
+`std/data/seq.ledger`'s: `Length_nonneg` is `0 < Length(l) || 0 = Length(l)` over `carrier A`, one statement every
 element sort reads, and `Range_cons_zero`, `Range_cons_succ`, `Distinct_cons_head` and
 `Distinct_cons_tail` are the `cons` and `Distinct` laws a count reads below it, also at `Set A`. A
 length is non-negative only at a sort a formula names,
@@ -1708,8 +1708,8 @@ of the product and of relation composition. Both are `.ledger` files, not Rust.
 ```text
 file          := decl*
 decl          := "def" name params? "=" (formula | term)
-               | "def" name params? ":" sort "=" "match" name "with" arm+
-                 -- a definition by structural recursion: one arm per constructor of the matched sort
+               | "def" name params? ":" sort ("decreasing" measure)? "=" "match" name "with" arm+
+                 -- a definition by structural recursion or a stated measure: one arm per constructor of the matched sort
                | "lemma" name params? ":" premise* "prove" ":" formula
                  ("proof" ":" proof | "source" ":" source)
                | "example" params? ":" premise* "prove" ":" formula
@@ -1761,6 +1761,7 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
                | "Seq" ("(" sort ")")? | "nil" | "cons(" term "," term ")"
                | "product(" term ")" | "length(" term ")" | "nth(" term "," term ")"
                | "append(" term "," term ")" | "[" (term ("," term)*)? "]"
+               | "fold(" term "," term "," name "," name "," term ")"
                | ratio | "i" | ratio "i" | integer | name
                | call                 -- a `def` or a `symbol` applied, in term position
 ```
@@ -1795,8 +1796,9 @@ clause's fields in the declaration's order. An arm's body is a term *below* the 
 A `data` declaration is a name, its sort parameters, and its constructors with their fields
 (`data X(A) = c₀ | c₁(X(A), A)`). A field is the declared sort at the declaration's own parameters —
 a recursive argument — one of those parameters — the payload it carries — a sort §2.2 already has
-(`Z`, `Seq Int`, a set, a declared carrier, another declared sort), or the declared sort under `Seq`
-steps at any depth. A recursive field that writes
+(`Z`, `Seq Int`, a set, a declared carrier, another declared sort), the declared sort under `Seq`
+steps at any depth, or the declared sort under a declared one-parameter container; two or more
+declarations whose fields cite one another are one mutual block (§2.4). A recursive field that writes
 another name for the sort is refused at the declaration
 (`step's field writes Deed(S) and the declared sort is Deed(A), so a recursive field is the declared
 sort at the declaration's own parameters`), and a field of a parameter that carries arguments is
@@ -1992,6 +1994,14 @@ Each of these is a refusal with a message, not a silent pass:
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
 | a `relation_induction` given written at the declaration's own sorts | `the given for <name>'s clause <i> is <the given the rule built>, and the step says <the given the line states>` |
+| a `fold` over a sort that is neither a sequence nor a declared container | `fold reads <sort>, and <sort> is no declared container: a fold folds a sequence or a declared sort with one base constructor and one payload constructor` |
+| a `fold` whose identity and step have different sorts | `fold takes an identity at <sort> and a step at <sort>, and a fold's two arms have one sort` |
+| a mutual call not descending a matched field | ``<f>'s mutual call `<g>(<arg>)` is not on a field of <S>: a mutual call descends <g>'s matched field, and <arg> is not one; <c>'s recursive field is <field>`` |
+| a mutual block stating a `decreasing` measure | `<f> states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field` |
+| a measure into a declared sort naming no definition of that sort | ``<f>'s measure `<M>(t)` names `<M>`, and `<M>` is a <kind>: a measure into a declared sort is a definition of that sort into `Z`, whose equations the kernel unfolds`` |
+| a measure call the equations cannot put below the arm's size | ``<f>'s call `<f>(r)` does not decrease the measure `<M>(t)`: the kernel unfolds `<M>` at the call and at the arm, reads the sizes its equations leave as the arithmetic's own variables, and cannot prove that `<M>(r)` is below `<M>(l)` from the nonnegativity of every one of them and the facts the arm assumes`` |
+| a measure call whose argument the size definition's equations do not decide | ``<f>'s call `<f>(u, l)` reads `<M>(u)`, and `<M>`'s equations do not decide the form of `u`: it is no field the arm binds and no term the arm builds`` |
+| a size arm whose nonnegativity does not follow from the unfolded equations | ``the kernel cannot prove the body nonnegative from the equations it unfolds and the nonnegativity of its recursive calls: the missing fact is `<fact>` `` |
 
 A comprehension is entered and left only by `comprehend_in` and `comprehend_out`, and membership in
 `{}` is the membership of `Empty_set = {e in Set({}): false}`, so it yields `false` through those same

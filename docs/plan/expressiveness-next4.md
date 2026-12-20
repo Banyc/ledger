@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after 38 rules
 
+> Historical tally: the counts in this file are those at the end of next4 (1350 declarations, 1138
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next5.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38**, and the pool of rules that a definition can retire is now empty. Of the 38,
 36 are the logical core and the declarations' own elimination forms, and the other two —
 `comprehend_in`, `comprehend_out` — are the base a definition is built on, so they cannot become
@@ -89,7 +93,8 @@ statement weakened; a new fixture for the form and a pinned refusal for what sta
 emission builds in Lean (the release gate, since these items move the emitter and the generator); and
 the item's effect measured — declarations removed, helper copies deleted, `ledger rules` unchanged at
 38 unless a rule genuinely becomes a definition (a rule does not retire here by weakening anything).
-Counts in `README.md`, `docs/` and `crates/cli/tests/tree.rs` equal the binary at the tip.
+Counts in `README.md`, `docs/` and `crates/cli/tests/tree.rs` equal the binary at the tip of this
+revision.
 
 If an item is blocked: record the exact statement it was meant to state and the obstruction in this
 file, land the rest of the item's train, and keep the language's behaviour unchanged where it cannot
@@ -398,12 +403,12 @@ Counts: 1347 → **1350** declarations (`check`'s per-file sum: `Leaves`, `Leave
 
 ## Final tally
 
-Measured on the tree at the tip (the K4 commit `18557943` plus this record): `ledger rules` prints
+Measured on the tree at that revision (the K4 commit `18557943` plus this record): `ledger rules` prints
 **38** lines, `ledger primitives` **5** (four decisions and `well_ordering`), `ledger check
 std/main.ledger` checks **1350** declarations with **0** refused, `ledger report std/main.ledger`
 ends `tree: 1138 proved, 0 attributed`, and `ledger check --audit std/main.ledger` has **0**
-unbacked. Every count in `README.md`, `docs/` and `crates/cli/tests/tree.rs` is this tally or a
-historical tally stated as such and superseded here; the next plan's `## M1 measured` moves this
+unbacked. Every count in `README.md`, `docs/` and `crates/cli/tests/tree.rs` was this tally or a
+historical tally stated as such at that revision; the next plan's `## M1 measured` moves this
 tally to 1348 declarations and 1136 proved by deleting `length_nonneg_set` and
 `Length_nonneg_int`.
 

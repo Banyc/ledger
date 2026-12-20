@@ -109,8 +109,8 @@ every element sort. `Length_in_Nonneg` keeps its membership statement and cites 
 only statement removals are `Length_nonneg_int` and `length_nonneg_set` (whose law is `Length_nonneg`'s
 statement at the same sorts); all other edits are import lines and re-pointed citations.
 
-**Counts.** `ledger check std/main.ledger`: **1348** declarations, 0 refused (was 1350). `ledger
-report std/main.ledger`: **1136** proved, 0 attributed (was 1138). `ledger rules`: **38**.
+**Counts (measured at `b5acc451`).** `ledger check std/main.ledger`: **1348** declarations, 0 refused
+(was 1350). `ledger report std/main.ledger`: **1136** proved, 0 attributed (was 1138). `ledger rules`: **38**.
 `ledger primitives`: **5**. `ledger check --audit std/main.ledger`: 0 unbacked. No `axiom`, no
 `source: lean:` or `from: lean:`. Fixture `tests/generic/one_spelling.ledger` (4 declarations,
 0 refused) mixes `length(append(xs, ys))` citing `Length_append`, `Length(Append(xs, ys))` citing
@@ -152,10 +152,10 @@ field, with `Bag_fold` emitted; pinned by `crates/cli/tests/data.rs`, and for em
 Int is no declared container ...`), `fold_step_unbound` (`y is not in scope`) and
 `fold_step_wrong_sort` (`fold takes an identity at Int and a step at Set<Int> ...`).
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. K3/K4 refusals and fixtures are unchanged; no `std/` file
-changed.
+**Counts unchanged (measured at `6f6f78ab`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit:
+0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. K3/K4 refusals and fixtures are unchanged;
+no `std/` file changed.
 
 
 ## M3 measured
@@ -183,18 +183,19 @@ of the caller's matched clause (own sort or another mutual `data` member). The e
 block in Lean's `mutual … end`; structural mutual recursion builds without `termination_by`. The
 fixture's `CountEven`/`CountOdd` recurse through each other on the mutual fields, and their equation
 lemmas check by `eq_refl`. `tests/refusals/function_mutual_non_structural.ledger` stays refused,
-pinned at `BadA's mutual call \`BadB(n)\` is not on a field of Nat: a mutual call descends BadB's
-matched field, and n is not one; succ's recursive field is m`; `tests/refusals/cycle.ledger` keeps its
-non-function cycle refusal. A mutual block that states a `decreasing` measure is refused with `…
-states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor
-field`: the existing measure prover checks one definition's own calls, and no mutual termination
-prover was built. The fixture's 12 declarations check; Lean builds the mutual inductions, joint
-principle, mutual definitions and equation lemmas.
+pinned at ``BadA's mutual call `BadB(n)` is not on a field of Nat: a mutual call descends BadB's
+matched field, and n is not one; succ's recursive field is m``; `tests/refusals/cycle.ledger` keeps
+its non-function cycle refusal. A mutual block that states a `decreasing` measure is refused with
+``… states a decreasing measure in a mutual block, and a mutual block's recursion descends a
+constructor field`` (`tests/refusals/function_mutual_measure.ledger`): the existing measure prover
+checks one definition's own calls, and no mutual termination prover was built. The fixture's 12
+declarations check; Lean builds the mutual inductions, joint principle, mutual definitions and
+equation lemmas.
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. `certify std/main.ledger` and the certify Lean gate are
-green. No `std/` file changed.
+**Counts unchanged (measured at `52a8a402`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit:
+0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. `certify std/main.ledger` and the certify
+Lean gate are green. No `std/` file changed.
 
 ## M4 measured
 
@@ -230,13 +231,50 @@ rules; its check line is `12 checked, 0 refused`, pinned by the existing CLI mea
 The four K4 refusals stay pinned unchanged (`function_size_not_a_definition`,
 `function_size_not_decreasing`, `function_size_wrong_sort`, `function_size_undecided`), and a fifth
 pins a missing fact: `tests/refusals/function_size_arm_missing_fact.ledger` has `Sneak(a,b) =
-cond(b < a, a, b - 2)`, whose arm `1 + Sneak(Depth(l), Depth(r))` is refused with `… the kernel cannot
-prove the body nonnegative from the equations it unfolds and the nonnegativity of its recursive calls:
-the missing fact is 0 <= 1 + cond(Depth(r) < Depth(l), Depth(l), Depth(r) - 2)`. The import pass also
-binds definitions and functions in dependency order, so a file may import a function whose arm names
-a `def` macro (as `Depth` names `Max`).
+cond(b < a, a, b - 2)`, whose arm `1 + Sneak(Depth(l), Depth(r))` is refused with `… the kernel cannot prove the body
+nonnegative from the equations it unfolds and the nonnegativity of its recursive calls`; the refusal
+names the missing fact `0 <= 1 + cond(Depth(r) < Depth(l), Depth(l), Depth(r) - 2)`. The import pass
+also binds definitions and functions in dependency order, so a file may import a function whose arm
+names a `def` macro (as `Depth` names `Max`).
 
-**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
-report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
-`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed; `certify std/main.ledger` and the
-certify Lean gate are green.
+**Counts unchanged (measured at `fcc9047d`).** `ledger check std/main.ledger`: **1348** declarations,
+0 refused. `ledger report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit:
+0 unbacked. No `axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed; `certify
+std/main.ledger` and the certify Lean gate are green.
+
+## Final tally
+
+Measured at the tip, `fcc9047d` plus this docs-only record (M5 changes no `std/` file and adds no
+rule, primitive or Lean emission path): `ledger check std/main.ledger` is **1348** declarations, 0
+refused; `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`; `ledger rules` lists
+**38**; `ledger primitives` lists **5**; `ledger check --audit std/main.ledger` has **0** unbacked; no
+`axiom`, no `source: lean:` and no `from: lean:`.
+
+### The five items
+
+| item | state | measured effect |
+| --- | --- | --- |
+| M1 | landed | one normal form per keyword/definition pair: `Term::Length` elaborates to `Call("Length", …)` in `term` and `shorthand_term`, and a residual keyword spelling emits as the definition's spelling. `Length_nonneg_int` and `length_nonneg_set` deleted from `std/seq/mod.ledger`; their 18 citations re-pointed to `Length_nonneg` in `std/data/seq.ledger`. `Length_in_Nonneg` keeps its membership statement and cites `Length_nonneg`; no surviving `std/` statement changed. Fixture `tests/generic/one_spelling.ledger` (4 checked, 0 refused) |
+| M2 | landed | the fold term `fold(s, e, x, acc, body)`, the smaller form chosen over a `match` term: a `Seq` fold emits `List.foldr (fun x acc => body) e s`, and a declared container emits the structural helper `Datatype.<C>_fold` beside its inductive and a local recursive `let rec` in a definition arm. Fixture `tests/data/nested_size.ledger` (8 checked, 0 refused); refusals `fold_over_int`, `fold_over_application`, `fold_step_unbound`, `fold_step_wrong_sort` |
+| M3 | landed for mutual `data` and structural mutual definitions | mutual `data` SCCs emit one Lean `mutual inductive` block, per-sort laws and the joint principle `Even_Odd_principle`; mutual structural definitions emit Lean's `mutual … end` with no `termination_by`. Converted refusal `tests/refusals/data_mutual_recursion.ledger` to `tests/data/mutual_even_odd.ledger` (12 checked, 0 refused); new pinned refusal `tests/refusals/function_mutual_non_structural.ledger`. Blocked and still refused: a mutual block whose definitions state a `decreasing` measure, such as `def A(n : Nat, k : Int) : Int decreasing k = match n with | zero => 0 | succ(m) => B(m, k - 1)` beside `def B(n : Nat, k : Int) : Int decreasing k = match n with | zero => 0 | succ(m) => A(m, k - 1)`, refused with `A states a decreasing measure in a mutual block, and a mutual block's recursion descends a constructor field` because the measure prover checks one definition's own calls and no mutual termination prover was built (`tests/refusals/function_mutual_measure.ledger`) |
+| M4 | landed | accepted arms are `Z` expressions over literals, fields, calls on the recursive fields, arithmetic, and conditionals left by unfolding the macros named in the arm (`Max` in `Depth`), with nonnegativity and decrease proved from the unfolded equations; a tuple measure may carry a declared-sort size position, compared lexicographically. Emission keeps `termination_by` of the `Nat` image — `(Size t).toNat` or `((Size t).toNat, (n).toNat)` — beside `<Size>_nonneg` (`split_ifs <;> omega` for a conditional arm) and `ledger_sizes` in `decreasing_by`. Fixture `tests/data/size_measure.ledger` (12 checked, 0 refused, including `Max_left`, `Max_right`, `Max_nonneg`); four K4 refusals unchanged and `function_size_arm_missing_fact` added |
+| M5 | landed | this record: doc-only reconciliation of the counts, the earlier stage labels and the boundary fixtures; no declaration, rule or primitive moved |
+
+The arithmetic: **1350 − 2 = 1348** declarations and **1138 − 2 = 1136** proved, the two removed
+being the proved lemmas `Length_nonneg_int` and `length_nonneg_set`; `0` attributed and `0`
+unbacked. Rules stay **38**: M1 normalizes a keyword to an existing definition, M2 adds a term with
+reductions rather than a rule, M3 admits mutual declarations and definitions under the existing
+data rules and structural check, M4 broadens the existing measure checker, and M5 only records; no
+item retires a rule, and the previous plan had already emptied the pool of rules a definition can
+retire. Primitives stay **5**.
+
+### The first-order boundary
+
+Unchanged and still refused: a term-family parameter (`f/1`), a lambda term, a function sort,
+`funext`, and quantification over a function or a relation. The pinned fixtures exist and refuse:
+`tests/refusals/boundary_term_family.ledger` (`f is not a set`),
+`tests/refusals/boundary_funext.ledger` (`funext is not a lemma`),
+`tests/refusals/boundary_quantified_function.ledger` and
+`tests/refusals/boundary_quantified_relation.ledger` (`<name> is a Int, not a statement`); the
+lambda term and function sort are pinned by `the_first_order_boundary_has_no_surface_form` in
+`crates/cli/tests/refusals.rs`, which requires parser rejection `a declaration was expected`.

@@ -376,6 +376,11 @@ fn each_refusal_names_its_reason() {
              is m",
         ),
         (
+            "function_mutual_measure",
+            "states a decreasing measure in a mutual block, and a mutual block's recursion \
+             descends a constructor field",
+        ),
+        (
             "function_non_structural",
             "F's call `F(List_cons(x, xs))` is not on a field of List: `List_cons` is a term this arm \
              builds, and cons's recursive field is xs",
@@ -585,6 +590,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
 fn a_function_refusal_names_the_declaration_it_refuses() {
     for (name, declaration) in [
         ("function_mutual_non_structural", "BadA"),
+        ("function_mutual_measure", "A"),
         ("function_non_structural", "F"),
         ("function_call_on_the_matched_value", "F"),
         ("function_call_on_a_payload", "F"),
