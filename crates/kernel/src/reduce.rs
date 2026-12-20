@@ -2,7 +2,7 @@
 //! `append` over `nil`, `cons` and a literal index, `repeat` at a count at most zero, `powers` and
 //! `of_fn` with their length and their entry at a literal index, and `filter` at `nil`.
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, TBind, Term};
 
 /// The statement with every sequence operation reduced.
 pub fn formula(given: &Formula) -> Formula {
@@ -14,17 +14,24 @@ pub fn formula(given: &Formula) -> Formula {
         Formula::Imply(left, right) => {
             Formula::Imply(formula(left).boxed(), formula(right).boxed())
         }
-        Formula::All(bind) => Formula::All(bind_of(bind)),
-        Formula::Some(bind) => Formula::Some(bind_of(bind)),
+        Formula::All(bind) => Formula::All(bind_of(bind, &|_, _| None)),
+        Formula::Some(bind) => Formula::Some(bind_of(bind, &|_, _| None)),
     }
 }
 
-/// The term with every sequence operation reduced.
+/// The term with every sequence operation reduced, and no `match` equation applied.
 pub fn term(given: &Term) -> Term {
+    term_with(given, &|_, _| None)
+}
+
+/// The same, with a caller's `match` equation: a `Match` whose reduced scrutinee and arms the
+/// callback recognises reduces to the term it returns, and that term is reduced again.
+pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Term>) -> Term {
+    let term = |held: &Term| term_with(held, matches);
     match given {
         Term::Var(name) => Term::Var(name.clone()),
-        Term::Call(name, args) => Term::Call(name.clone(), terms(args)),
-        Term::Apply(name, args) => Term::Apply(name.clone(), terms(args)),
+        Term::Call(name, args) => Term::Call(name.clone(), terms(args, matches)),
+        Term::Apply(name, args) => Term::Apply(name.clone(), terms(args, matches)),
         Term::Int(value) => Term::Int(*value),
         Term::Rat(value) => Term::Rat(*value),
         Term::Imag(value) => Term::Imag(*value),
@@ -45,7 +52,7 @@ pub fn term(given: &Term) -> Term {
         Term::SUnion(inner) => Term::SUnion(term(inner).boxed()),
         Term::PairSet(left, right) => Term::PairSet(term(left).boxed(), term(right).boxed()),
         Term::Pair(left, right) => Term::Pair(term(left).boxed(), term(right).boxed()),
-        Term::Comprehend(bind) => Term::Comprehend(Box::new(bind_of(bind))),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(bind_of(bind, matches))),
         Term::Seq(sort) => Term::Seq(sort.clone()),
         Term::Nil => Term::Nil,
         Term::Cons(head, tail) => Term::Cons(term(head).boxed(), term(tail).boxed()),
@@ -75,15 +82,15 @@ pub fn term(given: &Term) -> Term {
             term(sequence),
             &FBind {
                 var: entry.var.clone(),
-                body: formula(&entry.body).boxed(),
+                body: formula_with(&entry.body, matches).boxed(),
             },
         ),
         Term::The(described) => Term::The(Box::new(FBind {
             var: described.var.clone(),
-            body: formula(&described.body).boxed(),
+            body: formula_with(&described.body, matches).boxed(),
         })),
         Term::Cond(condition, first, second) => {
-            let condition = formula(condition);
+            let condition = formula_with(condition, matches);
             let first = term(first);
             let second = term(second);
             match &condition {
@@ -95,12 +102,68 @@ pub fn term(given: &Term) -> Term {
                 _ => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
             }
         }
-        Term::Fold(sequence, identity, bind) => fold(term(sequence), term(identity), bind),
+        Term::Fold(sequence, identity, bind) => fold(term(sequence), term(identity), bind, matches),
+        Term::Match(scrutinee, arms) => {
+            let scrutinee = term(scrutinee);
+            let arms: Vec<MatchArm> = arms
+                .iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: term(&arm.term).boxed(),
+                })
+                .collect();
+            match matches(&scrutinee, &arms) {
+                Some(reduced) => term_with(&reduced, matches),
+                None => Term::Match(scrutinee.boxed(), arms),
+            }
+        }
     }
 }
 
-fn fold(sequence: Term, identity: Term, bind: &FoldBind) -> Term {
-    let body = term(&bind.body);
+fn formula_with(given: &Formula, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Term>) -> Formula {
+    let term = |held: &Term| term_with(held, matches);
+    match given {
+        Formula::Atom(Atom::Eq(left, right)) => Formula::Atom(Atom::Eq(term(left), term(right))),
+        Formula::Atom(Atom::Lt(left, right)) => Formula::Atom(Atom::Lt(term(left), term(right))),
+        Formula::Atom(Atom::In(left, right)) => Formula::Atom(Atom::In(term(left), term(right))),
+        Formula::Atom(Atom::Call(name, args)) => {
+            Formula::Atom(Atom::Call(name.clone(), terms(args, matches)))
+        }
+        Formula::Atom(Atom::Falsum) => Formula::falsum(),
+        Formula::Not(inner) => Formula::Not(formula_with(inner, matches).boxed()),
+        Formula::And(a, b) => Formula::And(
+            formula_with(a, matches).boxed(),
+            formula_with(b, matches).boxed(),
+        ),
+        Formula::Or(a, b) => Formula::Or(
+            formula_with(a, matches).boxed(),
+            formula_with(b, matches).boxed(),
+        ),
+        Formula::Imply(a, b) => Formula::Imply(
+            formula_with(a, matches).boxed(),
+            formula_with(b, matches).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(Bind {
+            var: bind.var.clone(),
+            set: term(&bind.set),
+            body: formula_with(&bind.body, matches).boxed(),
+        }),
+        Formula::Some(bind) => Formula::Some(Bind {
+            var: bind.var.clone(),
+            set: term(&bind.set),
+            body: formula_with(&bind.body, matches).boxed(),
+        }),
+    }
+}
+
+fn fold(
+    sequence: Term,
+    identity: Term,
+    bind: &FoldBind,
+    matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Term>,
+) -> Term {
+    let body = term_with(&bind.body, matches);
     match sequence {
         Term::Nil => identity,
         Term::Cons(head, tail) => {
@@ -118,7 +181,7 @@ fn fold(sequence: Term, identity: Term, bind: &FoldBind) -> Term {
                 &[(&bind.entry, &head), (&bind.acc, &rest)],
                 &mut crate::subst::Fresh::default(),
             ) {
-                Ok(replaced) => term(&replaced),
+                Ok(replaced) => term_with(&replaced, matches),
                 Err(_) => Term::Fold(
                     Term::Cons(head.boxed(), tail.boxed()).boxed(),
                     identity.boxed(),
@@ -154,8 +217,8 @@ fn ground_int(term: &Term) -> Option<i64> {
     }
 }
 
-fn terms(items: &[Term]) -> Vec<Term> {
-    items.iter().map(term).collect()
+fn terms(items: &[Term], matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Term>) -> Vec<Term> {
+    items.iter().map(|item| term_with(item, matches)).collect()
 }
 
 fn atom_of(atom: &Atom) -> Atom {
@@ -163,16 +226,16 @@ fn atom_of(atom: &Atom) -> Atom {
         Atom::Eq(left, right) => Atom::Eq(term(left), term(right)),
         Atom::Lt(left, right) => Atom::Lt(term(left), term(right)),
         Atom::In(left, right) => Atom::In(term(left), term(right)),
-        Atom::Call(name, args) => Atom::Call(name.clone(), terms(args)),
+        Atom::Call(name, args) => Atom::Call(name.clone(), terms(args, &|_, _| None)),
         Atom::Falsum => Atom::Falsum,
     }
 }
 
-fn bind_of(bind: &Bind) -> Bind {
+fn bind_of(bind: &Bind, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Term>) -> Bind {
     Bind {
         var: bind.var.clone(),
-        set: term(&bind.set),
-        body: formula(&bind.body).boxed(),
+        set: term_with(&bind.set, matches),
+        body: formula_with(&bind.body, matches).boxed(),
     }
 }
 
@@ -451,6 +514,16 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
                 acc: bind.acc.clone(),
                 body: repeat_guarded(&bind.body, premises).boxed(),
             }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            repeat_guarded(scrutinee, premises).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: repeat_guarded(&arm.term, premises).boxed(),
+                })
+                .collect(),
         ),
         Term::Cond(condition, a, b) => {
             let condition = repeat_guarded_formula(condition, premises);

@@ -356,6 +356,13 @@ fn term(
             term(identity, replace)?;
             term(&mut bind.body, replace)
         }
+        Term::Match(scrutinee, arms) => {
+            term(scrutinee, replace)?;
+            for arm in arms {
+                term(&mut arm.term, replace)?;
+            }
+            Ok(())
+        }
         Term::Comprehend(bind) => bind_of(bind, replace),
         Term::Int(_)
         | Term::Rat(_)

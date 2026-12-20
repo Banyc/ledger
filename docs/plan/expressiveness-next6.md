@@ -79,3 +79,38 @@ builds under the pin (the release gate runs), no statement weakened, no per-name
 sound form (the `match` term on one scrutinee sort; two carriers via a declared two-parameter sort
 instead of free `carrier` names; the measure check for one shared `Z` position before tuples) and
 record the exact statement, the obstruction and the measurement in this file.
+
+## N1 measured
+
+**Landed: the `match` term on a declared sort.** `Term::Match(scrutinee, arms)` (`ast::MatchArm`)
+is parsed in term position as `match t with | c(x…) => e | …`; `|` already separates arms and set
+union, so an arm body is below the union level and a nested match in an arm is parenthesised. A
+scrutinee's sort is read structurally by `Env::match_clauses`: a declared `data` sort's clauses, or
+the built-in sequence's `nil`/`cons`. The kernel sorts the scrutinee, requires every constructor of
+that sort named once with that constructor's field count, binds each field at its declared sort,
+requires every arm at one result sort `S`, and gives the match sort `S`. It refuses a non-declared
+scrutinee (`match reads Int, and Int is no declared sort`), an incomplete arm set (`match on Flag
+writes 1 arm(s), and the declaration has 2 clauses`), a duplicate arm (`on is written twice, and one
+constructor of Flag is one arm`), an arm at another sort (`match arms have one sort, and the arms are
+Int and Flag`), a wrong field count and a duplicate binder. A match equation is definitional:
+`reduce::term_with` applies `match cᵢ(a…) with | … | cᵢ(x…) => eᵢ | …` to `eᵢ[a…/x…]`, and
+`Env::match_step` reads a declared or sequence constructor at the scrutinee. `function::check_arm`
+collects the recursive-field binders a nested match introduces over an arm's recursive field, so a
+recursion through a match on its own parameter is structural, as a fold's entry is. Every AST walk
+(rename, canonical, substitution, replace, mentions, notations, unfold, defaulting, shadowing, the
+primitive sort gate) carries the node.
+
+**Emission.** A declared-sort match emits Lean's own `(match scrutinee with | Datatype.S.c b => body
+| …)`; a `Seq` match emits `List.nil`/`List.cons`. `crates/certify/tests/data.rs` asserts the
+emitted patterns and definitions, and its Lean test builds the fixture module under the pin.
+
+**Fixture and refusals.** `tests/data/match_term.ledger` declares `data Toggle = off | on(Toggle)`,
+`Flip` (a nested match in a definition arm), `Height` (a recursion through a match on a recursive
+field), and the lemmas `Match_on_is_field`, `Flip_off`, `Height_on`; it checks `6 checked, 0
+refused`, pinned by `crates/cli/tests/data.rs`. The four refusals are pinned in
+`crates/cli/tests/refusals.rs`: `match_incomplete_arms`, `match_duplicate_arm`,
+`match_arm_wrong_sort` and `match_over_int`.
+
+**Counts unchanged.** `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger
+report`: **1136** proved, 0 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No
+`axiom`, no `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.

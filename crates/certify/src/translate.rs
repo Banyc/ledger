@@ -668,6 +668,72 @@ impl<'a> Ctx<'a> {
                 let second = self.term(second, &at)?;
                 format!("(if {condition} then {first} else {second})")
             }
+            Term::Match(scrutinee, arms) => {
+                let scrutinee_sort = self.own(scrutinee)?;
+                let scrutinee_text = self.term(scrutinee, &scrutinee_sort)?;
+                let found = self.sorts.find(&scrutinee_sort);
+                let mut patterns = Vec::with_capacity(arms.len());
+                for arm in arms {
+                    let mut names = Vec::with_capacity(arm.binders.len());
+                    for binder in &arm.binders {
+                        let lean = format!("«match.{}»", self.collected.folds);
+                        self.collected.folds += 1;
+                        self.locals.push((binder.clone(), lean.clone()));
+                        names.push(lean);
+                    }
+                    let body = self.term(&arm.term, &at);
+                    for _ in 0..names.len() {
+                        self.locals.pop();
+                    }
+                    let body = body?;
+                    let pattern = match &found {
+                        Sort::Seq(_) => match arm.constructor.as_str() {
+                            "nil" => "List.nil".to_owned(),
+                            "cons" => format!("List.cons {}", names.join(" ")),
+                            other => {
+                                return Err(format!(
+                                    "{other} is no constructor of the sequence, and a match arm is \
+                                     written for one"
+                                ));
+                            }
+                        },
+                        Sort::Opaque(name) => {
+                            let data = self.env.datatype(name).ok_or_else(|| {
+                                format!("match reads {found}, and {found} is no declared sort")
+                            })?;
+                            let constructor = data
+                                .constructors
+                                .iter()
+                                .find(|constructor| constructor.name == arm.constructor)
+                                .ok_or_else(|| {
+                                    format!(
+                                        "{} is no constructor of {}, and a match arm is written \
+                                         for one",
+                                        arm.constructor, data.name
+                                    )
+                                })?;
+                            let base = format!(
+                                "{}.{}.{}",
+                                self.datatypes(&data.name),
+                                data.emitted_name(),
+                                constructor.name
+                            );
+                            if names.is_empty() {
+                                base
+                            } else {
+                                format!("{base} {}", names.join(" "))
+                            }
+                        }
+                        other => {
+                            return Err(format!(
+                                "match reads {other}, and {other} is no declared sort"
+                            ));
+                        }
+                    };
+                    patterns.push(format!("| {pattern} => {body}"));
+                }
+                format!("(match {scrutinee_text} with {} )", patterns.join(" "))
+            }
             Term::Fold(sequence, identity, bind) => {
                 let container = self.own(sequence)?;
                 let container = self.sorts.find(&container);
@@ -827,7 +893,8 @@ impl<'a> Ctx<'a> {
             | Term::Length(..)
             | Term::Nth(..)
             | Term::Gfold(..)
-            | Term::Fold(..) => match self.recorded.term(term, self.sorts) {
+            | Term::Fold(..)
+            | Term::Match(..) => match self.recorded.term(term, self.sorts) {
                 Some(own) => own,
                 None => return Ok(None),
             },

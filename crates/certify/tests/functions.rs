@@ -121,7 +121,7 @@ fn the_emitted_def_writes_the_kernel_s_equations() {
     let Decl::Function(function) = &declarations[1] else {
         panic!("a definition")
     };
-    let equations = function.equations(&ast::Clauses::declared(data));
+    let equations = function.clone().equations(&ast::Clauses::declared(data));
     let written = arms(&module);
     assert_eq!(written.len(), equations.len(), "{module}");
     for (equation, arm) in equations.iter().zip(&written) {
@@ -767,7 +767,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             "{}'s emitted `def` states no measure for Lean: {emitted}",
             function.name
         );
-        let equations = function.equations(clauses);
+        let equations = function.clone().equations(clauses);
         assert_eq!(
             equations.len(),
             2,
@@ -829,7 +829,7 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             "{}'s emitted `match` reads another parameter",
             function.name
         );
-        let equations = function.equations(clauses);
+        let equations = function.clone().equations(clauses);
         assert_eq!(
             written.arms.len(),
             equations.len(),

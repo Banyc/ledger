@@ -513,6 +513,13 @@ pub struct Arm {
     pub body: Body,
 }
 
+impl Arm {
+    /// Replace the term or statement this arm yields, keeping the owner of the field in one module.
+    pub fn set_body(&mut self, body: Body) {
+        self.body = body;
+    }
+}
+
 /// One equation a definition states, in the order the definition writes its arms: the clause of the
 /// matched sort it rewrites, the constructor applied to the arm's binders, and the arm's term or
 /// statement — the one reading the kernel's rewrite and the emitted Lean `def` agree on.
@@ -753,17 +760,18 @@ impl Function {
     /// The equations this definition states, read against the clauses of the sort its `match` reads:
     /// one per arm, in the order written, and none for an arm no clause of the sort writes. The
     /// kernel's rewrite and the printed form are this list.
-    pub fn equations(&self, clauses: &Clauses) -> Vec<Equation> {
+    pub fn equations(self, clauses: &Clauses) -> Vec<Equation> {
         let mut equations = Vec::new();
-        for arm in &self.arms {
+        for arm in self.arms {
             let Some(constructor) = clauses.position(&arm.constructor) else {
                 continue;
             };
-            let fields = arm.binders.iter().cloned().map(Term::Var).collect();
+            let fields = arm.binders.into_iter().map(Term::Var).collect();
+            let left = clauses.applied(constructor, fields);
             equations.push(Equation {
                 constructor,
-                left: clauses.applied(constructor, fields),
-                right: arm.body.clone(),
+                left,
+                right: arm.body,
             });
         }
         equations

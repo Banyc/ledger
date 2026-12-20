@@ -1,0 +1,6 @@
+data Flag = on | off
+
+lemma Missing_off(f : Flag):
+  prove: (match f with | on => 0) = 0
+  proof:
+    1. (match f with | on => 0) = 0 by eq_refl

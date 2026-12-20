@@ -382,10 +382,11 @@ pub fn declare_function_group(
         env.open_parameters(&function.params);
         env.defining_many(peers.keys().cloned());
         let result: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
-            arm.body = match &arm.body {
+            let body = match &arm.body {
                 Body::Term(term) => Body::Term(env.normalize_term_shallow(term)?),
                 Body::Formula(formula) => Body::Formula(env.normalize_shallow(formula)?),
             };
+            arm.set_body(body);
             Ok(())
         });
         env.defining(None);
@@ -469,10 +470,11 @@ fn declare_opened(
 ) -> Result<Function, String> {
     env.defining(Some(name));
     let normalized: Result<(), String> = held.arms.iter_mut().try_for_each(|arm| {
-        arm.body = match &arm.body {
+        let body = match &arm.body {
             Body::Term(term) => Body::Term(env.normalize_term_shallow(term)?),
             Body::Formula(formula) => Body::Formula(env.normalize_shallow(formula)?),
         };
+        arm.set_body(body);
         Ok(())
     });
     env.defining(None);
@@ -1661,6 +1663,23 @@ impl Checker {
             Term::Product(inner) | Term::Length(inner) => {
                 self.read_term(name, declared, inner, scope)
             }
+            Term::Match(scrutinee, arms) => {
+                self.read_term(name, declared, scrutinee, scope)?;
+                let sort = sort_of(scrutinee, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let clauses = self.env.match_clauses(&sort, &mut self.sorts)?;
+                for arm in arms {
+                    let Some(position) = clauses.position(&arm.constructor) else {
+                        continue;
+                    };
+                    let clause = clauses.clause(position);
+                    let mut inner = scope.clone();
+                    for (binder, field) in arm.binders.iter().zip(&clause.fields) {
+                        inner.bind(binder.clone(), sort_of_name(&field.sort));
+                    }
+                    self.read_term(name, declared, &arm.term, &inner)?;
+                }
+                Ok(())
+            }
         }
     }
 
@@ -2363,6 +2382,34 @@ fn walk_term(
             bound.0.pop();
             bound.0.pop();
             held
+        }
+        Term::Match(scrutinee, arms) => {
+            walk_term(scrutinee, env, declared, bound)?;
+            for arm in arms {
+                let binding = format!("the {} arm of match on {scrutinee}", arm.constructor);
+                let mut claimed = 0;
+                for binder in &arm.binders {
+                    if let Some(reason) = block::claimed(env, binder) {
+                        for _ in 0..claimed {
+                            bound.0.pop();
+                        }
+                        return Err(reason);
+                    }
+                    if let Err(reason) = bound.claim(binder, binding.clone(), declared) {
+                        for _ in 0..claimed {
+                            bound.0.pop();
+                        }
+                        return Err(reason);
+                    }
+                    claimed += 1;
+                }
+                let held = walk_term(&arm.term, env, declared, bound);
+                for _ in 0..claimed {
+                    bound.0.pop();
+                }
+                held?;
+            }
+            Ok(())
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),
         Term::Var(_)

@@ -2519,6 +2519,12 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
             walk_term(identity, visit);
             walk_term(&bind.body, visit);
         }
+        ast::Term::Match(scrutinee, arms) => {
+            walk_term(scrutinee, visit);
+            for arm in arms {
+                walk_term(&arm.term, visit);
+            }
+        }
         ast::Term::Var(_)
         | ast::Term::Int(_)
         | ast::Term::Rat(_)

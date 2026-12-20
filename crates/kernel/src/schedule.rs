@@ -924,6 +924,12 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(identity, named);
             collect_term(&bind.body, named);
         }
+        Term::Match(scrutinee, arms) => {
+            collect_term(scrutinee, named);
+            for arm in arms {
+                collect_term(&arm.term, named);
+            }
+        }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)
         | Term::Rat(_)

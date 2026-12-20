@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ast::{
-    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, FoldBind, Formula, Function, Name, Param,
-    SortName, TBind, Term,
+    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, FoldBind, Formula, Function, MatchArm, Name,
+    Param, SortName, TBind, Term,
 };
 
 use crate::datatype::Datatypes;
@@ -2026,6 +2026,9 @@ fn children(term: &Term) -> Vec<Term> {
                 (*bind.body).clone(),
             ]
         }
+        Term::Match(scrutinee, arms) => std::iter::once((**scrutinee).clone())
+            .chain(arms.iter().map(|arm| (*arm.term).clone()))
+            .collect(),
         Term::The(_) | Term::Cond(..) => Vec::new(),
         Term::Var(_)
         | Term::Int(_)
@@ -2100,6 +2103,10 @@ fn validate_size_term(
             validate_size_term(clauses, name, constructor, arm, taken)?;
             validate_size_term(clauses, name, constructor, arm, otherwise)
         }
+        Term::Match(..) => Err(format!(
+            "its body `{term}` is no integer expression built from literals, fields, its own calls, \
+             arithmetic, and conditionals"
+        )),
         Term::Call(called, _) | Term::Apply(called, _) => Err(format!(
             "its body reads `{called}`, whose equations do not make its value a nonnegative integer"
         )),
@@ -2220,7 +2227,22 @@ fn check_arm(
     };
     let mut entries = BTreeSet::new();
     match &arm.body {
-        Body::Term(body) => collect_fold_entries(body, &nested, &mut entries),
+        Body::Term(body) => {
+            collect_fold_entries(body, &nested, &mut entries);
+            let mut known = BTreeMap::new();
+            known.insert(function.matched.clone(), clauses.clone());
+            for (position, binder) in arm.binders.iter().enumerate() {
+                if recurses(clauses, datatypes, constructor, position)
+                    && let Some(field) = clause.fields.get(position)
+                {
+                    let held = datatypes
+                        .clauses(&field.sort)
+                        .unwrap_or_else(|| clauses.clone());
+                    known.insert(binder.clone(), held);
+                }
+            }
+            collect_match_binders(body, &known, &mut entries, datatypes);
+        }
         Body::Formula(_) => {}
     };
     let recursed = |binder: &str| recursed(binder).is_some() || entries.contains(binder);
@@ -2464,6 +2486,18 @@ fn rebuild(
                 body: rebuild(&bind.body, transform)?.boxed(),
             }),
         ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            rebuild(scrutinee, transform)?.boxed(),
+            arms.iter()
+                .map(|arm| {
+                    Ok(MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders: arm.binders.clone(),
+                        term: rebuild(&arm.term, transform)?.boxed(),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
         Term::Product(inner) => Term::Product(rebuild(inner, transform)?.boxed()),
         Term::Length(inner) => Term::Length(rebuild(inner, transform)?.boxed()),
         Term::Var(_)
@@ -2481,6 +2515,53 @@ fn rebuild(
         | Term::Nil => term.clone(),
     };
     transform(&built)
+}
+
+/// The arm binders a nested `match` introduces over a recursive field of the arm: a recursive call
+/// on one of them descends that field, as a call on the outer arm's recursive binder does. A match
+/// on any other scrutinee introduces no recursive binder.
+fn collect_match_binders(
+    term: &Term,
+    known: &BTreeMap<Name, Clauses>,
+    into: &mut BTreeSet<Name>,
+    datatypes: &Datatypes,
+) {
+    if let Term::Match(scrutinee, arms) = term {
+        let scrutinee_clauses = match scrutinee.as_ref() {
+            Term::Var(name) => known.get(name).cloned(),
+            _ => None,
+        };
+        if let Some(clauses) = scrutinee_clauses {
+            for arm in arms {
+                let mut deeper = known.clone();
+                if let Some(constructor) = clauses.position(&arm.constructor) {
+                    let clause = clauses.clause(constructor);
+                    let recursive = split_fields(&clauses, datatypes, constructor).0;
+                    for (position, binder) in arm.binders.iter().enumerate() {
+                        if recursive.contains(&position) {
+                            into.insert(binder.clone());
+                            if let Some(field) = clause.fields.get(position) {
+                                let held = datatypes
+                                    .clauses(&field.sort)
+                                    .unwrap_or_else(|| clauses.clone());
+                                deeper.insert(binder.clone(), held);
+                            }
+                        }
+                    }
+                }
+                collect_match_binders(&arm.term, &deeper, into, datatypes);
+            }
+        } else {
+            collect_match_binders(scrutinee, known, into, datatypes);
+            for arm in arms {
+                collect_match_binders(&arm.term, known, into, datatypes);
+            }
+        }
+        return;
+    }
+    for child in children(term) {
+        collect_match_binders(&child, known, into, datatypes);
+    }
 }
 
 /// The entry binders of folds over a nested recursive field of the matched arm: a recursive call on
@@ -2697,7 +2778,7 @@ def Map(R/2, l : List, m : List) =
         let Decl::Function(function) = &declarations[1] else {
             panic!("a definition")
         };
-        let equations = function.equations(&ast::Clauses::declared(data));
+        let equations = function.clone().equations(&ast::Clauses::declared(data));
         assert_eq!(equations.len(), 2);
         assert_eq!(equations[0].constructor, 0);
         assert_eq!(

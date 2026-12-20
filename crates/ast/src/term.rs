@@ -135,6 +135,36 @@ pub enum Term {
     /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
     Cond(Box<Formula>, Box<Term>, Box<Term>),
     Fold(Box<Term>, Box<Term>, Box<FoldBind>),
+    Match(Box<Term>, Vec<MatchArm>),
+}
+
+/// One arm of a `match` term: the constructor it is written for, one binder per field of that
+/// constructor in the declaration's order, and the term the arm yields.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MatchArm {
+    pub constructor: Name,
+    pub binders: Vec<Name>,
+    pub term: Box<Term>,
+}
+
+impl MatchArm {
+    /// The arm with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
+    /// `to` itself, as a comprehension's binder does.
+    pub(crate) fn rename(&self, name: &str, to: &Name) -> MatchArm {
+        if self
+            .binders
+            .iter()
+            .any(|binder| binder == name || binder == to)
+        {
+            self.clone()
+        } else {
+            MatchArm {
+                constructor: self.constructor.clone(),
+                binders: self.binders.clone(),
+                term: self.term.rename(name, to).boxed(),
+            }
+        }
+    }
 }
 
 /// A term body over the index `var`: the entry `of_fn` reads at that index. The only term binder, so
@@ -360,6 +390,10 @@ impl Term {
                 identity.rename(name, to).boxed(),
                 Box::new(bind.rename(name, to)),
             ),
+            Term::Match(scrutinee, arms) => Term::Match(
+                scrutinee.rename(name, to).boxed(),
+                arms.iter().map(|arm| arm.rename(name, to)).collect(),
+            ),
         }
     }
 }
@@ -451,6 +485,22 @@ impl Term {
                 bind.acc,
                 bind.body.text()
             ),
+            Term::Match(scrutinee, arms) => {
+                let mut text = format!("match {} with", scrutinee.text());
+                for arm in arms {
+                    if arm.binders.is_empty() {
+                        text.push_str(&format!(" | {} => {}", arm.constructor, arm.term.text()));
+                    } else {
+                        text.push_str(&format!(
+                            " | {}({}) => {}",
+                            arm.constructor,
+                            arm.binders.join(", "),
+                            arm.term.text()
+                        ));
+                    }
+                }
+                text
+            }
         }
     }
 }
@@ -511,7 +561,8 @@ fn binary(term: &Term) -> String {
         | Term::Mul(..)
         | Term::Union(..)
         | Term::Inter(..)
-        | Term::Comprehend(_) => format!("({})", term.text()),
+        | Term::Comprehend(_)
+        | Term::Match(..) => format!("({})", term.text()),
     }
 }
 
@@ -549,6 +600,7 @@ fn atom(term: &Term) -> String {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
+        | Term::Match(..)
         | Term::Call(..)
         | Term::Apply(..) => term.text(),
         Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {

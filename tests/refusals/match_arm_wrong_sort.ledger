@@ -1,0 +1,6 @@
+data Flag = on | off
+
+lemma Mixed_arms(f : Flag):
+  prove: (match f with | on => 0 | off => Flag_off) = 0
+  proof:
+    1. (match f with | on => 0 | off => Flag_off) = 0 by eq_refl

@@ -220,6 +220,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
+| `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort or at `Seq T`, every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; a recursive call on a nested match's recursive-field binder is structural, and a match over any other sort is refused |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -673,6 +674,24 @@ container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which i
 field hands a definition. A definition over the sort that folds the container writes the M2 fold term
 (`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next5.md`
 §`M2 measured` states the measurement.
+
+A `match` term eliminates a declared sort (or `Seq T`) in any term position: a definition's arm
+body, a lemma statement, a comprehension's body or a `fold`'s body. `tests/data/match_term.ledger`
+states a nested match in a definition arm, a match in a lemma statement, and a recursion through a
+nested match on a recursive field; `crates/cli/tests/data.rs` pins its `6 checked, 0 refused`, and
+`crates/certify/tests/data.rs` pins the emission and builds the module under the Lean pin. The
+scrutinee's sort is read structurally (`Env::match_clauses`): a declared `data` sort's constructors,
+or the built-in sequence's `nil`/`cons`; an `Int` or any other sort is refused. The kernel refuses an
+incomplete arm set (`match on Flag writes 1 arm(s), and the declaration has 2 clause(s)`), a duplicate
+arm (`on is written twice, and one constructor of Flag is one arm`), an arm at another sort (`match
+arms have one sort, and the arms are Int and Flag`), a wrong field count, and a non-declared
+scrutinee (`match reads Int, and Int is no declared sort`), each pinned in
+`crates/cli/tests/refusals.rs` (`match_incomplete_arms`, `match_duplicate_arm`,
+`match_arm_wrong_sort`, `match_over_int`). A nested match is parenthesised, since `|` separates both
+arms and set union. Emission is Lean's own `match`, one constructor pattern per arm with the
+constructor's field binders; reduction is the kernel's arm equation, and the structural check admits
+a recursive call on a recursive-field binder a nested match introduces, as it does for a `fold`'s
+entry.
 
 | rule | premises | conclusion |
 | --- | --- | --- |
@@ -1762,6 +1781,7 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
                | "product(" term ")" | "length(" term ")" | "nth(" term "," term ")"
                | "append(" term "," term ")" | "[" (term ("," term)*)? "]"
                | "fold(" term "," term "," name "," name "," term ")"
+               | "match" term "with" ("|" name ("(" name ("," name)* ")")? "=>" term)+
                | ratio | "i" | ratio "i" | integer | name
                | call                 -- a `def` or a `symbol` applied, in term position
 ```
@@ -1916,6 +1936,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a definition with a predicate parameter | `Map is a predicate parameter, and a definition takes values` |
 | a definition whose arms are not one per constructor | `Half matches on Nat and writes 1 arm(s), and the declaration has 2 clause(s)` |
 | a definition whose arm is not at the result sort | `succ's arm is a Nat, and Half's result is Int` |
+| a match term with an incomplete arm set | `match on Flag writes 1 arm(s), and the declaration has 2 clause(s)` |
+| a match term with a duplicate constructor | `on is written twice, and one constructor of Flag is one arm` |
+| a match term whose arms have different sorts | `match arms have one sort, and the arms are Int and Flag` |
+| a match term over a sort that is no declared sort | `match reads Int, and Int is no declared sort` |
 | a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |
 | a hole written twice in one argument | `the argument for P names `x` twice, and one hole is one variable` |
 | a hole the argument does not leave free | `the argument for P names `x` as a hole, and it is not free in the statement` |

@@ -1,9 +1,9 @@
-use ast::{Atom, Bind, FBind, FoldBind, Formula, Ratio, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Ratio, TBind, Term};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
 use crate::decl::sort_name;
-use crate::lexeme::{ident, integer, keyword, qualified, ratio, refuse, symbol};
+use crate::lexeme::{ident, integer, keyword, qualified, ratio, refuse, symbol, word};
 
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
@@ -305,6 +305,12 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
             body: body.boxed(),
         })));
     }
+    if keyword(input, "match").is_ok() {
+        let scrutinee = term(input)?;
+        keyword(input, "with")?;
+        let arms = match_arms(input)?;
+        return Ok(Term::Match(scrutinee.boxed(), arms));
+    }
     if keyword(input, "cond").is_ok() {
         symbol(input, "(")?;
         let condition = formula(input)?;
@@ -388,6 +394,31 @@ fn atom(input: &mut &str) -> ModalResult<Term> {
         Some(arguments) => Term::Call(name, arguments),
         None => Term::Var(name),
     })
+}
+
+/// One arm per line, each `| constructor(binders…) => term`. `|` separates arms, so an arm's body
+/// is a term below the union level, and a nested match in an arm is parenthesised to end its arms.
+fn match_arms(input: &mut &str) -> ModalResult<Vec<MatchArm>> {
+    let mut all = Vec::new();
+    while symbol(input, "|").is_ok() {
+        let constructor = word(input)?;
+        let mut binders = Vec::new();
+        if symbol(input, "(").is_ok() {
+            binders = comma_list(ident)(input)?;
+            symbol(input, ")")?;
+        }
+        symbol(input, "=>")?;
+        let body = term_without_union(input)?;
+        all.push(MatchArm {
+            constructor,
+            binders,
+            term: body.boxed(),
+        });
+    }
+    if all.is_empty() {
+        return refuse();
+    }
+    Ok(all)
 }
 
 /// A sort's set constant, read from the sort table: each row's constant prints the one word the

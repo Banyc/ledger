@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, Function, Lemma, Name,
-    Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, Function, Lemma,
+    MatchArm, Name, Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
 };
 
 use crate::datatype::Datatypes;
@@ -499,6 +499,29 @@ impl Env {
     /// the built-in sequence's two.
     pub fn clauses(&self, sort: &ast::SortName) -> Option<Clauses> {
         self.datatypes.clauses(sort)
+    }
+
+    /// The clauses a `match` term reads at the scrutinee's sort: a declared sort's constructors, or
+    /// the built-in sequence's two. Any other sort is refused, naming the sort it found.
+    pub fn match_clauses(&self, sort: &Sort, sorts: &mut Sorts) -> Result<Clauses, String> {
+        let found = sorts.find(sort);
+        match &found {
+            Sort::Seq(element) => {
+                let name = sort_name_of(&sorts.find(element)).ok_or_else(|| {
+                    format!("match reads {found}, and {found} is no declared sort")
+                })?;
+                Ok(Clauses::sequence(name))
+            }
+            Sort::Opaque(name) => match self.datatype(name) {
+                Some(data) => Ok(Clauses::declared(data)),
+                None => Err(format!(
+                    "match reads {found}, and {found} is no declared sort"
+                )),
+            },
+            _ => Err(format!(
+                "match reads {found}, and {found} is no declared sort"
+            )),
+        }
     }
 
     /// The declaration a constructor term belongs to, and the clause that writes it.
@@ -1112,9 +1135,10 @@ impl Env {
             rewritten = self.functions.rewrite(&unfolded, premises)?;
         }
         let reduced = if reduce {
-            let reduced = crate::reduce::term(&rewritten);
+            let step = |scrutinee: &Term, arms: &[MatchArm]| self.match_step(scrutinee, arms);
+            let reduced = crate::reduce::term_with(&rewritten, &step);
             let guarded = crate::reduce::repeat_guarded(&reduced, premises);
-            crate::reduce::term(&guarded)
+            crate::reduce::term_with(&guarded, &step)
         } else {
             rewritten
         };
@@ -1320,7 +1344,53 @@ impl Env {
                     }),
                 )
             }
+            Term::Match(scrutinee, arms) => {
+                let mut rebuilt = Vec::with_capacity(arms.len());
+                for arm in arms {
+                    let mut premises: Vec<Formula> = self.premises.clone();
+                    for binder in &arm.binders {
+                        premises = crate::function::scoped(&premises, binder).to_vec();
+                    }
+                    rebuilt.push(MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders: arm.binders.clone(),
+                        term: self.normalize_term_at(&arm.term, false, &premises)?.boxed(),
+                    });
+                }
+                Term::Match(self.unfold_term(scrutinee)?.boxed(), rebuilt)
+            }
         })
+    }
+
+    /// One `match` term's equation: a constructor at the scrutinee picks its arm and substitutes the
+    /// fields for the arm's binders. No other scrutinee reduces.
+    fn match_step(&self, scrutinee: &Term, arms: &[MatchArm]) -> Option<Term> {
+        let (clause, fields) = match scrutinee {
+            Term::Nil => ("nil".to_owned(), Vec::new()),
+            Term::Cons(head, tail) => ("cons".to_owned(), vec![(**head).clone(), (**tail).clone()]),
+            Term::Var(name) | Term::Call(name, _) if self.constructor(name).is_some() => {
+                let (data, index) = self.constructor(name)?;
+                (
+                    data.constructors[index].name.clone(),
+                    match scrutinee {
+                        Term::Call(_, args) => args.clone(),
+                        _ => Vec::new(),
+                    },
+                )
+            }
+            _ => return None,
+        };
+        let arm = arms.iter().find(|arm| arm.constructor == clause)?;
+        if arm.binders.len() != fields.len() {
+            return None;
+        }
+        let bindings: Vec<(&str, &Term)> = arm
+            .binders
+            .iter()
+            .map(String::as_str)
+            .zip(fields.iter())
+            .collect();
+        instantiate_term(&arm.term, &bindings, &mut Fresh::default()).ok()
     }
 
     /// Unfold every definition in a binder, leaving the sequence operations to `reduce`.
@@ -1995,6 +2065,78 @@ fn sort_of_unrecorded(
             })?;
             sorts.find(&result)
         }
+        Term::Match(scrutinee, arms) => {
+            let found = sort_of_shadowed(scrutinee, scope, env, sorts, recorded, shadow)?;
+            let found = sorts.find(&found);
+            let clauses = env.match_clauses(&found, sorts)?;
+            let mut seen = BTreeSet::new();
+            let mut result: Option<Sort> = None;
+            for arm in arms {
+                let Some(constructor) = clauses.position(&arm.constructor) else {
+                    return Err(format!(
+                        "{} is no constructor of {}, and an arm is written for one",
+                        arm.constructor,
+                        clauses.name()
+                    ));
+                };
+                if !seen.insert(constructor) {
+                    return Err(format!(
+                        "{} is written twice, and one constructor of {} is one arm",
+                        arm.constructor,
+                        clauses.name()
+                    ));
+                }
+                let clause = clauses.clause(constructor);
+                if clause.fields.len() != arm.binders.len() {
+                    return Err(format!(
+                        "{} carries {} field(s), and this arm binds {}",
+                        arm.constructor,
+                        clause.fields.len(),
+                        arm.binders.len()
+                    ));
+                }
+                let mut inner = scope.clone();
+                let mut deeper = shadow.clone();
+                let mut bound = BTreeSet::new();
+                for (binder, field) in arm.binders.iter().zip(&clause.fields) {
+                    if !bound.insert(binder.clone()) {
+                        return Err(format!(
+                            "{binder} is bound twice in the {} arm, and a binder is one name",
+                            arm.constructor
+                        ));
+                    }
+                    inner.bind(binder.clone(), sort_of_name(&field.sort));
+                    deeper.insert(binder.clone());
+                }
+                let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
+                let arm_sort = sorts.find(&arm_sort);
+                match &result {
+                    Some(held) => {
+                        let held = sorts.find(held);
+                        sorts.unify(&held, &arm_sort).map_err(|_| {
+                            format!(
+                                "match arms have one sort, and the arms are {held} and {arm_sort}"
+                            )
+                        })?;
+                    }
+                    None => result = Some(arm_sort),
+                }
+            }
+            if seen.len() != clauses.count() {
+                return Err(format!(
+                    "match on {} writes {} arm(s), and the declaration has {} clause(s)",
+                    clauses.name(),
+                    seen.len(),
+                    clauses.count()
+                ));
+            }
+            result.ok_or_else(|| {
+                format!(
+                    "match on {} writes no arm, and a match needs one per constructor",
+                    clauses.name()
+                )
+            })?
+        }
     })
 }
 
@@ -2264,6 +2406,18 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
                 body: default_term(&bind.body, sorts, recorded)?.boxed(),
             }),
         ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            default_term(scrutinee, sorts, recorded)?.boxed(),
+            arms.iter()
+                .map(|arm| {
+                    Ok(MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders: arm.binders.clone(),
+                        term: default_term(&arm.term, sorts, recorded)?.boxed(),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
         terms => terms.clone(),
     })
 }
@@ -2464,6 +2618,16 @@ fn canonical_witness(term: &Term) -> Term {
                 acc: bind.acc.clone(),
                 body: canonical_witness(&bind.body).boxed(),
             }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            canonical_witness(scrutinee).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: canonical_witness(&arm.term).boxed(),
+                })
+                .collect(),
         ),
     }
 }

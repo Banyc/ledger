@@ -2,7 +2,7 @@
 //! citation that leaves one undetermined is refused, never defaulted.
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, Name, SortName, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Name, SortName, TBind, Term};
 
 use crate::env::sort_name_of;
 use crate::sort::Sort;
@@ -180,6 +180,16 @@ pub fn read_term(term: &Term, parameters: &[Name], bound: &BTreeMap<Name, Sort>)
                 acc: bind.acc.clone(),
                 body: read_term(&bind.body, parameters, bound).boxed(),
             }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            scrutinee.boxed_at(parameters, bound),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: read_term(&arm.term, parameters, bound).boxed(),
+                })
+                .collect(),
         ),
     }
 }

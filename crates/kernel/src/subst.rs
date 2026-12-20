@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, Name, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Name, TBind, Term};
 
 /// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
 /// the names a relation's own sort is the sort of do not, since a body is a statement whose own
@@ -116,6 +116,17 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             inner.remove(&bind.entry);
             inner.remove(&bind.acc);
             free.extend(inner);
+        }
+        Term::Match(scrutinee, arms) => {
+            collect_term(scrutinee, free, reach);
+            for arm in arms {
+                let mut inner = BTreeSet::new();
+                collect_term(&arm.term, &mut inner, reach);
+                for binder in &arm.binders {
+                    inner.remove(binder);
+                }
+                free.extend(inner);
+            }
         }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
     }
@@ -394,6 +405,37 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
                 }
             }
             Term::Fold(sequence, identity, Box::new(FoldBind { entry, acc, body }))
+        }
+        Term::Match(scrutinee, arms) => {
+            let scrutinee = rename_binders(scrutinee, bound, next).boxed();
+            let arms = arms
+                .iter()
+                .map(|arm| {
+                    let binders: Vec<Name> =
+                        arm.binders.iter().map(|_| canonical_name(next)).collect();
+                    let mut held = Vec::new();
+                    for (old, fresh) in arm.binders.iter().zip(&binders) {
+                        held.push((old.clone(), bound.insert(old.clone(), fresh.clone())));
+                    }
+                    let body = rename_binders(&arm.term, bound, next).boxed();
+                    for (old, previous) in held.into_iter().rev() {
+                        match previous {
+                            Some(previous) => {
+                                bound.insert(old, previous);
+                            }
+                            None => {
+                                bound.remove(&old);
+                            }
+                        }
+                    }
+                    MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders,
+                        term: body,
+                    }
+                })
+                .collect();
+            Term::Match(scrutinee, arms)
         }
         Term::Comprehend(bind) => {
             let set = rename_binders(&bind.set, bound, next).boxed();
@@ -805,6 +847,38 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(identity, hole, to, fresh).boxed(),
             Box::new(subst_fold(bind, hole, to, fresh, subst_term)),
         ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            subst_term(scrutinee, hole, to, fresh).boxed(),
+            arms.iter()
+                .map(|arm| subst_match_arm(arm, hole, to, fresh, subst_term))
+                .collect(),
+        ),
+    }
+}
+
+fn subst_match_arm(
+    arm: &MatchArm,
+    hole: &str,
+    to: &Term,
+    fresh: &mut Fresh,
+    walk: fn(&Term, &str, &Term, &mut Fresh) -> Term,
+) -> MatchArm {
+    if arm.binders.iter().any(|binder| binder == hole) {
+        return arm.clone();
+    }
+    let mut binders = arm.binders.clone();
+    let mut body = arm.term.clone();
+    for binder in binders.iter_mut() {
+        if term_vars(to).contains(binder) {
+            let renamed = fresh.next(binder);
+            body = body.rename(binder, &renamed).boxed();
+            *binder = renamed;
+        }
+    }
+    MatchArm {
+        constructor: arm.constructor.clone(),
+        binders,
+        term: walk(&body, hole, to, fresh).boxed(),
     }
 }
 
@@ -1299,6 +1373,19 @@ fn walk_predicate_term(
                 body: walk_predicate_term(&bind.body, name, written, hole, body, fresh)?.boxed(),
             }),
         ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            walk_predicate_term(scrutinee, name, written, hole, body, fresh)?.boxed(),
+            arms.iter()
+                .map(|arm| {
+                    Ok(MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders: arm.binders.clone(),
+                        term: walk_predicate_term(&arm.term, name, written, hole, body, fresh)?
+                            .boxed(),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
     })
 }
 
@@ -1429,6 +1516,30 @@ fn replace_in_fold(bind: &FoldBind, from: &Term, to: &Term, fresh: &mut Fresh) -
     }
 }
 
+fn replace_in_match_arm(arm: &MatchArm, from: &Term, to: &Term, fresh: &mut Fresh) -> MatchArm {
+    if arm
+        .binders
+        .iter()
+        .any(|binder| term_vars(from).contains(binder))
+    {
+        return arm.clone();
+    }
+    let mut binders = arm.binders.clone();
+    let mut body = arm.term.clone();
+    for binder in binders.iter_mut() {
+        if term_vars(to).contains(binder) {
+            let renamed = fresh.next(binder);
+            body = body.rename(binder, &renamed).boxed();
+            *binder = renamed;
+        }
+    }
+    MatchArm {
+        constructor: arm.constructor.clone(),
+        binders,
+        term: replace_in_term(&body, from, to, fresh).boxed(),
+    }
+}
+
 fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Term {
     if term == from {
         return to.clone();
@@ -1529,6 +1640,12 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(sequence, from, to, fresh).boxed(),
             replace_in_term(identity, from, to, fresh).boxed(),
             Box::new(replace_in_fold(bind, from, to, fresh)),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            replace_in_term(scrutinee, from, to, fresh).boxed(),
+            arms.iter()
+                .map(|arm| replace_in_match_arm(arm, from, to, fresh))
+                .collect(),
         ),
         Term::Product(inner) => Term::Product(replace_in_term(inner, from, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(replace_in_term(inner, from, to, fresh).boxed()),
@@ -1683,6 +1800,15 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(identity, names);
             mention_term(&bind.body, names);
         }
+        Term::Match(scrutinee, arms) => {
+            mention_term(scrutinee, names);
+            for arm in arms {
+                for binder in &arm.binders {
+                    names.insert(binder.clone());
+                }
+                mention_term(&arm.term, names);
+            }
+        }
         Term::Product(inner) | Term::Length(inner) => mention_term(inner, names),
     }
 }
@@ -1736,6 +1862,9 @@ fn mentions_term(term: &Term, name: &str) -> bool {
             mentions_term(sequence, name)
                 || mentions_term(identity, name)
                 || mentions_term(&bind.body, name)
+        }
+        Term::Match(scrutinee, arms) => {
+            mentions_term(scrutinee, name) || arms.iter().any(|arm| mentions_term(&arm.term, name))
         }
         Term::Product(inner) | Term::Length(inner) => mentions_term(inner, name),
         Term::Seq(_)
@@ -1969,6 +2098,29 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 }),
             )
         }
+        Term::Match(scrutinee, arms) => {
+            let scrutinee = walk_atom_term(scrutinee, name, body, fresh);
+            let arms = arms
+                .iter()
+                .map(|arm| {
+                    let mut binders = arm.binders.clone();
+                    let mut inner = arm.term.clone();
+                    for binder in binders.iter_mut() {
+                        if free_vars(body).contains(binder) {
+                            let renamed = fresh.next(binder);
+                            inner = inner.rename(binder, &renamed).boxed();
+                            *binder = renamed;
+                        }
+                    }
+                    MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders,
+                        term: walk_atom_term(&inner, name, body, fresh).boxed(),
+                    }
+                })
+                .collect();
+            Term::Match(scrutinee.boxed(), arms)
+        }
         Term::Seq(_)
         | Term::Nil
         | Term::Var(_)
@@ -2177,6 +2329,16 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
                 acc: bind.acc.clone(),
                 body: substitute_relation_term(&bind.body, formal, actual).boxed(),
             }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            substitute_relation_term(scrutinee, formal, actual).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: substitute_relation_term(&arm.term, formal, actual).boxed(),
+                })
+                .collect(),
         ),
     }
 }

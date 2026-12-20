@@ -1,7 +1,7 @@
 //! `nth`, `append`, `repeat` elaborated to the definitions in scope, their fallback kept
 //! otherwise. `nth` supplies the element sort's default for the definition's third argument.
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, TBind, Term};
 
 use crate::env::{Env, Recorded};
 use crate::sort::{Sort, Sorts};
@@ -287,6 +287,18 @@ pub fn term(
                 body: term(&bind.body, env, sorts, recorded)?.boxed(),
             }),
         ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            term(scrutinee, env, sorts, recorded)?.boxed(),
+            arms.iter()
+                .map(|arm| {
+                    Ok(MatchArm {
+                        constructor: arm.constructor.clone(),
+                        binders: arm.binders.clone(),
+                        term: term(&arm.term, env, sorts, recorded)?.boxed(),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
     })
 }
 
@@ -461,6 +473,16 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
                 acc: bind.acc.clone(),
                 body: shorthand_term(&bind.body, env).boxed(),
             }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            shorthand_term(scrutinee, env).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    binders: arm.binders.clone(),
+                    term: shorthand_term(&arm.term, env).boxed(),
+                })
+                .collect(),
         ),
     }
 }

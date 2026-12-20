@@ -74,7 +74,8 @@ impl Scalar for Rational {
             | Term::Filter(..)
             | Term::The(..)
             | Term::Cond(..)
-            | Term::Fold(..) => None,
+            | Term::Fold(..)
+            | Term::Match(..) => None,
         }
     }
 

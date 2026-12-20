@@ -145,7 +145,8 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Filter(..)
         | Term::The(..)
         | Term::Cond(..)
-        | Term::Fold(..) => None,
+        | Term::Fold(..)
+        | Term::Match(..) => None,
     }
 }
 

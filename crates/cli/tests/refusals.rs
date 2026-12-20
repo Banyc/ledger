@@ -525,6 +525,22 @@ fn each_refusal_names_its_reason() {
             "fold takes an identity at Int and a step at Set<Int>, and a fold's two arms have one \
              sort",
         ),
+        (
+            "match_incomplete_arms",
+            "match on Flag writes 1 arm(s), and the declaration has 2 clause(s)",
+        ),
+        (
+            "match_arm_wrong_sort",
+            "match arms have one sort, and the arms are Int and Flag",
+        ),
+        (
+            "match_over_int",
+            "match reads Int, and Int is no declared sort",
+        ),
+        (
+            "match_duplicate_arm",
+            "on is written twice, and one constructor of Flag is one arm",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

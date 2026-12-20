@@ -1,0 +1,4 @@
+lemma Match_on_int(x : Int):
+  prove: (match x with | nonpos => 0 | succ(m) => m) = x
+  proof:
+    1. (match x with | nonpos => 0 | succ(m) => m) = x by eq_refl

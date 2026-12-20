@@ -20,7 +20,7 @@ pub use decl::{
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};
 pub use formula::{Atom, Bind, Formula};
-pub use term::{FBind, FoldBind, Ratio, TBind, Term};
+pub use term::{FBind, FoldBind, MatchArm, Ratio, TBind, Term};
 
 /// An identifier as written. Interning is a parser concern, not a wire-format one.
 pub type Name = String;

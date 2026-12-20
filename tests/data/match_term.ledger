@@ -1,0 +1,37 @@
+# A `match` term on a declared sort: every constructor's arm binds its fields, the result sort is
+# the arms', a nested match reduces in a definition arm, and a recursion through a match on a
+# recursive field is structural.
+data Toggle = off | on(Toggle)
+
+def Flip(t : Toggle) : Toggle =
+  match t with
+  | off => Toggle_on(Toggle_off)
+  | on(x) => (match x with
+      | off => Toggle_on(Toggle_off)
+      | on(y) => Toggle_on(Toggle_on(y)))
+
+def Height(t : Toggle) : Int =
+  match t with
+  | off => 0
+  | on(x) => (match x with
+      | off => 1
+      | on(y) => 1 + Height(y))
+
+lemma Match_on_is_field:
+  prove: (match Toggle_on(Toggle_off) with
+      | off => Toggle_off
+      | on(x) => x) = Toggle_off
+  proof:
+    1. (match Toggle_on(Toggle_off) with
+        | off => Toggle_off
+        | on(x) => x) = Toggle_off by eq_refl
+
+lemma Flip_off:
+  prove: Flip(Toggle_off) = Toggle_on(Toggle_off)
+  proof:
+    1. Flip(Toggle_off) = Toggle_on(Toggle_off) by eq_refl
+
+lemma Height_on:
+  prove: Height(Toggle_on(Toggle_off)) = 1
+  proof:
+    1. Height(Toggle_on(Toggle_off)) = 1 by eq_refl

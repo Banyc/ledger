@@ -800,3 +800,44 @@ fn a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition() {
         "the Max-valued measure's nonnegativity is not proved from its equations: {tree}"
     );
 }
+
+/// A `match` term emits Lean's own `match`, with each arm's constructor pattern naming the declared
+/// sort's constructor and its binders, so the nested match in a definition arm is Lean's.
+#[test]
+fn a_match_term_emits_lean_match() {
+    let scratch = Scratch::new("match-term-emit");
+    let main = installed_as(&scratch, "match_term.ledger", "match_term");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("match_term.lean")).expect("the module is written");
+    for line in [
+        "def Flip (t : Datatype.Toggle) : Datatype.Toggle",
+        "(match x with | Datatype.Toggle.off => Datatype.Toggle.on Datatype.Toggle.off",
+        "def Height (t : Datatype.Toggle) : ℤ",
+        "theorem Match_on_is_field",
+        "theorem Flip_off",
+        "theorem Height_on",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the emitted `match` terms, the nested match in `Flip` and the
+/// structural recursion through a match in `Height` build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_match_term_builds_in_lean() {
+    let scratch = Scratch::new("match-term-lean");
+    let (_, module) = certified(&scratch, "match_term.ledger", "match_term");
+    for line in [
+        "def Flip",
+        "def Height",
+        "theorem Match_on_is_field",
+        "theorem Height_on",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

@@ -629,3 +629,23 @@ fn the_nested_step_refuses_a_given_without_the_container_s_hypothesis() {
         "the expected given names the container's hypothesis: {text}"
     );
 }
+
+/// A `match` term on a declared sort: a nested match in a definition arm, a match in a lemma
+/// statement, and a recursion through a match on a recursive field, all definitional.
+#[test]
+fn a_match_term_checks_in_an_arm_a_statement_and_a_nested_match() {
+    let file = tree("data/match_term.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Toggle",
+        "ok   fun    Flip",
+        "ok   fun    Height",
+        "ok   lemma Match_on_is_field",
+        "ok   lemma Flip_off",
+        "ok   lemma Height_on",
+        "6 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
