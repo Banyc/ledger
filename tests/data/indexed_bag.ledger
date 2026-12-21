@@ -1,0 +1,50 @@
+# A value-indexed family at a declared parameterised sort applied to the family's parameter: `Bag`
+# is the index sort at `A`, `Vec(A, n)` is indexed by `Bag A`, and each constructor writes its
+# result index with a `Bag` constructor term at `A`. `docs/shape.md` §2.4 states the form.
+data Bag(A) = bempty | badd(A, Bag(A))
+data Vec(A, n : Bag A) = vnil at n = Bag_bempty | vcons(x : A, Vec(A, k)) at n = Bag_badd(x, k)
+
+# The element field is fixed by the result index, and the recursive field is injective at it.
+lemma Vec_vcons_inj(x : A, xs : Vec(A, k), ys : Vec(A, k)):
+  given 1: Vec_vcons(x, xs) = Vec_vcons(x, ys)
+  prove: x = x && xs = ys
+  proof:
+    2. x = x && xs = ys by data_inj(1)
+
+# The two constructors constrain disjoint index fibres by `Bag`'s own apartness.
+lemma Vec_apart(x : A, xs : Vec(A, k)):
+  given 1: Vec_vnil = Vec_vcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition descending on the recursive field at the constrained tail index.
+def Length(v : Vec(A, n)) : Int =
+  match v with
+  | vnil => 0
+  | vcons(x, xs) => 1 + Length(xs)
+
+lemma Length_vcons(x : A, xs : Vec(A, k)):
+  prove: Length(Vec_vcons(x, xs)) = 1 + Length(xs)
+  proof:
+    1. Length(Vec_vcons(x, xs)) = 1 + Length(xs) by eq_refl
+
+# A structural definition whose result is the `Bag` index: the elements of a vector.
+def Elements(v : Vec(A, n)) : Bag A =
+  match v with
+  | vnil => Bag_bempty
+  | vcons(x, xs) => Bag_badd(x, Elements(xs))
+
+lemma Elements_vcons(x : A, xs : Vec(A, k)):
+  prove: Elements(Vec_vcons(x, xs)) = Bag_badd(x, Elements(xs))
+  proof:
+    1. Elements(Vec_vcons(x, xs)) = Bag_badd(x, Elements(xs)) by eq_refl
+
+# Fibre induction: the motive mentions the `Bag A` index, each step discharges its `Bag`
+# constructor constraint, and the recursive hypothesis sits at the tail's `Bag` index.
+lemma Vec_elements(n : Bag A):
+  given 1: Elements(Vec_vnil) = Bag_bempty
+  given 2: all k in Bag(A): all x in A: all xs in Vec(A, k): Elements(xs) = k => Elements(Vec_vcons(x, xs)) = Bag_badd(x, k)
+  prove: all v in Vec(A, n): Elements(v) = n
+  proof:
+    3. all v in Vec(A, n): Elements(v) = n by data_induction(1, 2, P = Elements(v) = n)

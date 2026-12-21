@@ -371,6 +371,22 @@ fn each_refusal_names_its_reason() {
              index (a family indexed by types) stays out of scope",
         ),
         (
+            "data_index_sort_parameters",
+            "Bad's index n is written at Bag(B), and an indexed family's index is an Int or a declared \
+             data sort applied to the family's own parameters: a sort index (a family indexed by \
+             types) stays out of scope",
+        ),
+        (
+            "data_index_sort_sequence",
+            "Bad's index n is written at Seq A, and an indexed family's index is an Int: a sort index \
+             (a family indexed by types) stays out of scope",
+        ),
+        (
+            "data_index_constraint_constructor_applied",
+            "Bad's constraint `n = Nat_zero` names Nat_zero, which constructs Nat, and the index sort \
+             Bag is not Nat: a declared-sort index compares constructors of its own sort",
+        ),
+        (
             "data_index_malformed",
             "c's recursive field writes Bad(A, k + 1), and a recursive field is at a local index \
              variable",
@@ -722,9 +738,12 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_undetermined", "Bad"),
         ("data_index_field_outside", "Bad"),
         ("data_index_sort", "Bad"),
+        ("data_index_sort_parameters", "Bad"),
+        ("data_index_sort_sequence", "Bad"),
         ("data_index_malformed", "Bad"),
         ("data_index_constraint_undetermined", "Bad"),
         ("data_index_constraint_constructor", "Bad"),
+        ("data_index_constraint_constructor_applied", "Bad"),
         ("data_multi_index_undetermined", "Bad"),
         ("data_multi_index_tuple", "Bad"),
         ("data_multi_index_malformed", "Bad"),

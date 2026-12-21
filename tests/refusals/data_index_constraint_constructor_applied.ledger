@@ -1,0 +1,5 @@
+# An applied index sort's constraint names a constructor of another sort: an index constraint
+# compares constructors of the index sort itself.
+data Nat = zero | succ(Nat)
+data Bag(A) = bempty | badd(A, Bag(A))
+data Bad(A, n : Bag A) = c at n = Nat_zero

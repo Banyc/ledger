@@ -283,14 +283,15 @@ fn fibre_given(
         if let Some(variable) = &field.index_var {
             renamed.insert(variable.clone(), names[position].clone());
         }
+        if let Some(name) = &field.name {
+            renamed.insert(name.clone(), names[position].clone());
+        }
     }
     let mut extra: Vec<(Name, SortName)> = Vec::new();
     for (position, constraint) in constructor.constraints.iter().enumerate() {
         let index_sort = &data.indices[position].sort;
-        let index_data = match index_sort {
-            SortName::Opaque(name) => datatypes.sort(name),
-            _ => None,
-        };
+        let index_data = data.index_data(&data.indices[position], datatypes.all());
+        let _ = datatypes;
         let mut local = std::collections::BTreeSet::new();
         constraint_vars(&constraint.value, index_data, &mut local);
         for variable in local {
@@ -363,6 +364,7 @@ fn fibre_given(
     for (name, sort) in extra.iter().rev() {
         let index_set = match sort {
             SortName::Int => Term::Ints,
+            SortName::Applied(..) => ast::sort::constant(sort),
             other => Term::Var(other.to_string()),
         };
         stated = Formula::All(Bind {

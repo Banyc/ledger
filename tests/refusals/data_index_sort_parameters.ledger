@@ -1,0 +1,4 @@
+# An index sort applied to a parameter that is not the family's: a declared sort index is applied to
+# the family's own sort parameters.
+data Bag(A) = bempty | badd(A, Bag(A))
+data Bad(A, n : Bag B) = c at n = Bag_bempty

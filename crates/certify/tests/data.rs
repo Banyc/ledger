@@ -1099,6 +1099,60 @@ fn the_indexed_nat_vec_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A value-indexed family at a declared parameterised sort applied to the family's parameter emits
+/// Lean's indexed `inductive` over that sort applied to the parameter, its constructor laws, the
+/// recursor principle, and the structural definitions and fibre lemma.
+#[test]
+fn an_indexed_bag_family_emits_its_indexed_inductive_and_laws() {
+    let scratch = Scratch::new("indexed-bag-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/indexed_bag.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the applied-sort indexed fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("indexed_bag.lean")).expect("the module is written");
+    for line in [
+        "inductive Bag (A : Type) where\n",
+        "inductive Vec (A : Type) : Bag A → Type where\n",
+        "  | vnil : Vec A Bag.bempty\n",
+        "  | vcons : {k : Bag A} → (x : A) → Vec A k → Vec A (Bag.badd x k)\n",
+        "theorem Vec_vcons_injective {A : Type} {k : Bag A} (f0 : A) (f1 : Vec A k) (g1 : Vec A k) (h : Vec.vcons f0 f1 = Vec.vcons f0 g1) : f0 = f0 ∧ f1 = g1 := by\n  have h' := (Vec.vcons.injEq f0 f1 g1).mp h\n  exact And.intro (rfl) (h')\n",
+        "theorem Vec_vnil_vcons_apart",
+        "exact Bag_bempty_badd_apart g0 k hn",
+        "theorem Vec_cases",
+        "theorem Vec_principle",
+        "def Length {α",
+        "def Elements {α",
+        "theorem Elements_vcons",
+        "theorem Vec_elements",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The applied-sort indexed family builds under the pin: the indexed inductive over `Bag A`, its
+/// laws and recursor, its structural definitions and fibre lemma all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_bag_family_builds_in_lean() {
+    let scratch = Scratch::new("indexed-bag-lean");
+    let (_, module) = certified_direct(&scratch, "indexed_bag.ledger", "indexed_bag");
+    for line in [
+        "inductive Vec (A : Type) : Bag A → Type where",
+        "theorem Vec_vcons_injective",
+        "theorem Vec_vnil_vcons_apart",
+        "theorem Vec_cases",
+        "theorem Vec_principle",
+        "def Length",
+        "def Elements",
+        "theorem Vec_elements",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A tuple-indexed family and the equality family emit Lean's multi-index inductives, their laws
 /// and recursors, and the structural definitions and fibre lemmas over them.
 #[test]

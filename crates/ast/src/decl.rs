@@ -79,13 +79,13 @@ pub struct Constructor {
     pub constraints: Vec<IndexConstraint>,
 }
 
-/// One field: its sort and the names it is written at, or the index variable of a synthesized
-/// index field.
+/// One field: its sort, the names it is written at, its name (`x : A`), or a synthesized index
+/// field's variable (`refl`'s `x`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub sort: SortName,
     pub arguments: Vec<Name>,
-    /// The local index variable a synthesized index field binds (`refl`'s `x`), `None` otherwise.
+    pub name: Option<Name>,
     pub index_var: Option<Name>,
 }
 
@@ -154,10 +154,15 @@ impl Field {
 
     /// The field as the surface writes it: the sort, and the names it is applied to.
     pub fn text(&self) -> String {
-        if self.arguments.is_empty() {
-            return self.sort.to_string();
+        let written = if self.arguments.is_empty() {
+            self.sort.to_string()
+        } else {
+            format!("{}({})", self.sort, self.arguments.join(", "))
+        };
+        match &self.name {
+            Some(name) => format!("{name} : {written}"),
+            None => written,
         }
-        format!("{}({})", self.sort, self.arguments.join(", "))
     }
 }
 
@@ -338,6 +343,29 @@ impl Data {
         !self.indices.is_empty()
     }
 
+    /// The declared data sort an index component is written at, when that is a declared data sort:
+    /// a parameterless sort, or a sort applied to this family's own sort parameters.
+    pub fn index_data<'a>(
+        &self,
+        index: &IndexParam,
+        containers: &'a BTreeMap<Name, Data>,
+    ) -> Option<&'a Data> {
+        match &index.sort {
+            SortName::Opaque(name) => containers.get(name).filter(|data| {
+                !data.builtin() && data.params.is_empty() && data.indices.is_empty()
+            }),
+            SortName::Applied(name, arguments) => containers.get(name).filter(|data| {
+                !data.builtin()
+                    && data.indices.is_empty()
+                    && data.params.len() == arguments.len()
+                    && arguments.iter().all(|argument| {
+                        matches!(argument, SortName::Opaque(param) if self.params.contains(param))
+                    })
+            }),
+            _ => None,
+        }
+    }
+
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
     pub fn refusal(&self) -> Result<(), String> {
         self.refusal_with(&BTreeMap::new())
@@ -348,14 +376,18 @@ impl Data {
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         if self.indexed() {
             for index in &self.indices {
-                let declared_index = match &index.sort {
-                    SortName::Int => None,
-                    SortName::Opaque(name) => containers
-                        .get(name)
-                        .filter(|data| data.params.is_empty() && data.indices.is_empty()),
-                    _ => None,
-                };
+                let declared_index = self.index_data(index, containers);
                 if index.sort != SortName::Int && declared_index.is_none() {
+                    if let SortName::Applied(name, _) = &index.sort
+                        && containers.get(name).is_some_and(|data| !data.builtin())
+                    {
+                        return Err(format!(
+                            "{}'s index {} is written at {}, and an indexed family's index is an Int \
+                             or a declared data sort applied to the family's own parameters: a sort \
+                             index (a family indexed by types) stays out of scope",
+                            self.name, index.name, index.sort
+                        ));
+                    }
                     return Err(format!(
                         "{}'s index {} is written at {}, and an indexed family's index is an Int: a \
                          sort index (a family indexed by types) stays out of scope",
@@ -387,7 +419,11 @@ impl Data {
                         ));
                     }
                     let mut bound = Vec::new();
+                    let mut named = BTreeSet::new();
                     for field in &constructor.fields {
+                        if let Some(name) = &field.name {
+                            named.insert(name.clone());
+                        }
                         if let SortName::Indexed(name, _, terms) = &field.sort {
                             if name != &self.name {
                                 return Err(format!(
@@ -425,13 +461,7 @@ impl Data {
                         }
                     }
                     let mut value_vars = BTreeSet::new();
-                    let declared_index = match &index.sort {
-                        SortName::Int => None,
-                        SortName::Opaque(name) => containers
-                            .get(name)
-                            .filter(|data| data.params.is_empty() && data.indices.is_empty()),
-                        _ => None,
-                    };
+                    let declared_index = self.index_data(index, containers);
                     if let Some(sort) = declared_index {
                         check_index_term(
                             self.name.as_str(),
@@ -447,7 +477,7 @@ impl Data {
                         index_vars(&constraint.value, &mut value_vars);
                     }
                     for variable in &value_vars {
-                        if !bound.contains(variable) {
+                        if !bound.contains(variable) && !named.contains(variable) {
                             return Err(format!(
                                 "{}'s constraint `{} = {}` mentions {variable}, which no field's index \
                                  binds, so it does not determine the constructor's result index",
@@ -474,15 +504,14 @@ impl Data {
                     .iter()
                     .map(|(name, _)| name.clone())
                     .collect();
+                let named: BTreeSet<Name> = constructor
+                    .fields
+                    .iter()
+                    .filter_map(|field| field.name.clone())
+                    .collect();
                 for (position, index) in self.indices.iter().enumerate() {
                     let value = &resolution.values[position];
-                    let declared_index = match &index.sort {
-                        SortName::Int => None,
-                        SortName::Opaque(name) => containers
-                            .get(name)
-                            .filter(|data| data.params.is_empty() && data.indices.is_empty()),
-                        _ => None,
-                    };
+                    let declared_index = self.index_data(index, containers);
                     let mut value_vars = BTreeSet::new();
                     if let Some(sort) = declared_index {
                         check_index_term(
@@ -500,7 +529,10 @@ impl Data {
                     }
                     let bound: BTreeSet<Name> = constructor_bound_vars(self, constructor)?;
                     for variable in &value_vars {
-                        if !bound.contains(variable) && !free.contains(variable) {
+                        if !bound.contains(variable)
+                            && !free.contains(variable)
+                            && !named.contains(variable)
+                        {
                             return Err(format!(
                                 "{}'s constraint for {} mentions {variable}, which no field's index \
                                  binds, so it does not determine component {}",
@@ -882,6 +914,7 @@ impl Clauses {
                     fields: vec![Field {
                         sort: SortName::Int,
                         arguments: Vec::new(),
+                        name: None,
                         index_var: None,
                     }],
                 }
@@ -899,11 +932,13 @@ impl Clauses {
                         Field {
                             sort: element.clone(),
                             arguments: Vec::new(),
+                            name: None,
                             index_var: None,
                         },
                         Field {
                             sort: SortName::Seq(Box::new(element.clone())),
                             arguments: Vec::new(),
+                            name: None,
                             index_var: None,
                         },
                     ],
@@ -2828,6 +2863,7 @@ pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Resul
             out.constructors[position].fields.push(Field {
                 sort,
                 arguments: Vec::new(),
+                name: None,
                 index_var: Some(variable),
             });
         }
@@ -2957,6 +2993,7 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
                         *field = Field {
                             sort: SortName::Indexed(data.name.clone(), arguments, terms),
                             arguments: Vec::new(),
+                            name: field.name.clone(),
                             index_var: None,
                         };
                     }

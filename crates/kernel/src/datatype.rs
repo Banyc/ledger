@@ -37,11 +37,13 @@ pub fn sequence() -> Data {
                     Field {
                         sort: element.clone(),
                         arguments: Vec::new(),
+                        name: None,
                         index_var: None,
                     },
                     Field {
                         sort: SortName::Seq(Box::new(element)),
                         arguments: Vec::new(),
+                        name: None,
                         index_var: None,
                     },
                 ],

@@ -582,6 +582,9 @@ pub fn enter_arm_refinement(
         if let Some(variable) = &field.index_var {
             bindings.insert(variable.clone(), Term::Var(binder.clone()));
         }
+        if let Some(name) = &field.name {
+            bindings.insert(name.clone(), Term::Var(binder.clone()));
+        }
     }
     let value: Vec<Term> = data.constructors[clause]
         .constraints

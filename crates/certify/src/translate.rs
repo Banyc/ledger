@@ -191,14 +191,12 @@ impl<'a> Ctx<'a> {
     /// `ℤ`, or constructor applications at a declared parameterless data sort. `component` selects
     /// the index sort of the tuple's component.
     fn index_term(&self, family: &Name, component: usize, term: &Term) -> String {
-        let index_sort = match self
-            .env
-            .datatype(family)
-            .and_then(|data| data.indices.get(component))
-            .map(|index| &index.sort)
-        {
-            Some(SortName::Opaque(name)) => self.env.datatype(name),
-            _ => None,
+        let index_sort = match self.env.datatype(family) {
+            Some(data) => data
+                .indices
+                .get(component)
+                .and_then(|index| data.index_data(index, self.env.datatypes().all())),
+            None => None,
         };
         self.index_term_in(index_sort, term)
     }
@@ -996,11 +994,9 @@ impl<'a> Ctx<'a> {
                 if data.indexed() {
                     let constant = constructor.constraints.iter().enumerate().all(
                         |(component, constraint)| {
-                            let index_data =
-                                match data.indices.get(component).map(|index| &index.sort) {
-                                    Some(SortName::Opaque(name)) => self.env.datatype(name),
-                                    _ => None,
-                                };
+                            let index_data = data.indices.get(component).and_then(|index| {
+                                data.index_data(index, self.env.datatypes().all())
+                            });
                             !index_term_has_var(&constraint.value, index_data)
                         },
                     );

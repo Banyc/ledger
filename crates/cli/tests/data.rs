@@ -674,6 +674,30 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A value-indexed family at a declared parameterised sort applied to the family's parameter:
+/// `Vec(A, n)` is indexed by `Bag A`, its constraints are `Bag`'s constructor terms at `A`, and its
+/// laws, structural definitions and fibre lemma check.
+#[test]
+fn an_indexed_bag_family_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/indexed_bag.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bag",
+        "ok   data   Vec",
+        "ok   lemma Vec_vcons_inj",
+        "ok   lemma Vec_apart",
+        "ok   fun    Length",
+        "ok   lemma Length_vcons",
+        "ok   fun    Elements",
+        "ok   lemma Elements_vcons",
+        "ok   lemma Vec_elements",
+        "9 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a tuple of indices: `Pair(A, n, m)` at two declared-sort components
 /// and the equality family `Id(A, x, y)` whose constructor equates its two index components. The
 /// fixture uses data_inj/data_disjoint, structural recursion, fibre induction and match refinement.

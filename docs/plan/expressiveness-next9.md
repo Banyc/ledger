@@ -153,6 +153,59 @@ message). Fixture in `tests/data/indexed_bag.ledger`, pinned in CLI and certify 
 cannot be made sound before items 1–2 (it is the smallest of the three), record the exact statement
 and obstruction and land the rest.
 
+## Q3 measured
+
+**Landed.** An index sort may be a declared `data` sort applied to the family's own sort parameters.
+The surface writes the application in a sort position by juxtaposition or parentheses
+(`n : Bag A`, the same as `n : Bag(A)`), and a constructor field may be named (`x : A`) so a
+constraint can name the field it places in the index. The fixture's exact declarations are:
+`data Bag(A) = bempty | badd(A, Bag(A))` and `data Vec(A, n : Bag A) = vnil at n = Bag_bempty |
+vcons(x : A, Vec(A, k)) at n = Bag_badd(x, k)`. `Bag A` is a sort, `Vec(A, n)` and `Bag(A)` bind
+its sorts normally, the constructor constraints are `Bag`'s constructor terms at `A`, and
+`data_disjoint`/`data_inj` read them through `Bag`'s own promoter laws; the constraint must still
+mention the recursive field's local index variable (`k`), and every variable it mentions is a
+constructor field (`x`) or that index variable. A constraint naming a constructor of the wrong sort
+uses the declared-sort message with the index sort `Bag` named.
+
+**Kernel and emission.** A field a constructor's result index names is forced by Lean's homogeneous
+indexed equality, so the constructor's injectivity law binds that field once and concludes all
+field equalities (the forced field's own equality is `f0 = f0` at the shared fibre, matching the
+kernel's `data_inj` conjunction). The emitted Lean is `inductive Vec (A : Type) : Bag A → Type
+where | vnil : Vec A Bag.bempty | vcons : {k : Bag A} → (x : A) → Vec A k → Vec A (Bag.badd x k)`,
+its `Vec_vcons_injective`, `Vec_vnil_vcons_apart` (closed by `Bag_bempty_badd_apart g0 k hn`),
+`Vec_cases`, `Vec_principle` with `P : (idx0 : Bag A) → Vec A idx0 → Prop` and
+`Vec.rec` at the full index motive, plus `Length`, `Elements : Vec A n → Bag A` and the fibre lemma
+`Vec_elements` by `data_induction` (binder `n : Bag A`, step binds `k` over `Bag(A)`). All build
+under the pin (`the_indexed_bag_family_builds_in_lean`). The parameterless declared-sort (`Nat`,
+`Flag`) and `Int` families are unchanged, and `Seq Int`/`Seq A` stay refused with their existing
+message; `Bag B` (an applied sort whose arguments are not the family's parameters) is refused with
+`Bad's index n is written at Bag(B), and an indexed family's index is an Int or a declared data sort
+applied to the family's own parameters: a sort index (a family indexed by types) stays out of
+scope`.
+
+**Fixtures and refusals.** `tests/data/indexed_bag.ledger` declares `Bag`, `Vec`, `Vec_vcons_inj`,
+`Vec_apart`, `Length`/`Length_vcons`, `Elements`/`Elements_vcons` and `Vec_elements`; it checks `9
+checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::an_indexed_bag_family_checks_with_its_laws_and_structural_definition`,
+and for emission and the Lean build in
+`crates/certify/tests/data.rs::an_indexed_bag_family_emits_its_indexed_inductive_and_laws` and
+`the_indexed_bag_family_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`:
+`data_index_sort_parameters` (above), `data_index_sort_sequence` (`Bad's index n is written at Seq
+A, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of
+scope`), and `data_index_constraint_constructor_applied` (`Bad's constraint `n = Nat_zero` names
+Nat_zero, which constructs Nat, and the index sort Bag is not Nat: a declared-sort index compares
+constructors of its own sort`). `data_index_sort` (`Seq Int`) keeps its exact existing message.
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38, `ledger primitives` is
+5, and `check --audit` reports 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses are
+added only under `tests/`; no rule or primitive was added. **Reduced:** the kernel's term-sort table
+still erases a declared sort's parameters (`Sort::Opaque`), so the applied index sort is recognised
+structurally in the `data` declaration and emitted over the family's parameter, and the fixture
+shares the parameter name `A` between `Bag` and `Vec`; the parameter substitution is not threaded
+through `Sort::Indexed` for a differently named instantiation. Named constructor fields are the one
+surface addition (`x : A`), read wherever a field sort is written.
+
 ## 4. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field,

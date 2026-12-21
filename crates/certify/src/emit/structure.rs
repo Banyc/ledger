@@ -365,13 +365,11 @@ fn lemma_text_of(
             collect_index_vars_from_sort(sort, env, &mut index_names);
         }
     }
-    let index_binders: Vec<String> = index_names
-        .into_iter()
-        .map(|(name, sort)| {
-            let sort = super::index_sort_qualified(&sort, env.datatypes().all(), file.named);
-            format!("{{{name} : {sort}}}")
-        })
-        .collect();
+    let mut index_binders = Vec::new();
+    for (name, sort) in index_names {
+        let sort = ctx.sort(&translate::sort_name(&sort)?)?;
+        index_binders.push(format!("{{{name} : {sort}}}"));
+    }
     let mut binders = Vec::new();
     for param in &lemma.params {
         match param {
@@ -1710,8 +1708,49 @@ impl Walk<'_> {
         }
         let law = law_text(self.named, builtin, &sort, &format!("{before}_injective"));
         let held = self.name(refs, 0)?;
-        let mut arguments = before_fields;
-        arguments.extend(after_fields);
+        let fixed: Vec<bool> = self
+            .env
+            .datatype(&sort)
+            .and_then(|data| data.constructors.iter().find(|c| c.name == before))
+            .map(|constructor| {
+                fn mentions(term: &ast::Term, name: &str) -> bool {
+                    match term {
+                        ast::Term::Var(held) => held == name,
+                        ast::Term::Add(a, b) | ast::Term::Sub(a, b) | ast::Term::Mul(a, b) => {
+                            mentions(a, name) || mentions(b, name)
+                        }
+                        ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
+                            args.iter().any(|arg| mentions(arg, name))
+                        }
+                        _ => false,
+                    }
+                }
+                constructor
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        field.name.as_ref().is_some_and(|name| {
+                            constructor
+                                .constraints
+                                .iter()
+                                .any(|constraint| mentions(&constraint.value, name))
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut arguments = Vec::new();
+        if fixed.iter().any(|fixed| *fixed) {
+            for position in 0..before_fields.len() {
+                arguments.push(before_fields[position].clone());
+                if !fixed.get(position).copied().unwrap_or(false) {
+                    arguments.push(after_fields[position].clone());
+                }
+            }
+        } else {
+            arguments = before_fields;
+            arguments.extend(after_fields);
+        }
         arguments.push(held);
         // The law states the fields `injEq`'s way; the step's conjunction is the surface's.
         Ok(lines_at(

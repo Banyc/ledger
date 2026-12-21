@@ -244,6 +244,14 @@ fn constructor(input: &mut &str) -> ModalResult<Constructor> {
 /// applied to names — `Tree(A)` — folds into that one shape; an application inside a family stays the
 /// sort tree it writes, so `Seq (Rose(A))` is `Seq` of `Rose` at `A`.
 fn field(input: &mut &str) -> ModalResult<Field> {
+    let before = *input;
+    let named = match ident(input) {
+        Ok(name) if symbol(input, ":").is_ok() => Some(name.to_string()),
+        _ => {
+            *input = before;
+            None
+        }
+    };
     let sort = sort_name(input)?;
     if let SortName::Applied(name, arguments) = &sort {
         let names: Option<Vec<String>> = arguments
@@ -257,6 +265,7 @@ fn field(input: &mut &str) -> ModalResult<Field> {
             return Ok(Field {
                 sort: SortName::Opaque(name.clone()),
                 arguments,
+                name: named,
                 index_var: None,
             });
         }
@@ -269,6 +278,7 @@ fn field(input: &mut &str) -> ModalResult<Field> {
     Ok(Field {
         sort,
         arguments,
+        name: named,
         index_var: None,
     })
 }
@@ -288,6 +298,34 @@ pub(crate) fn sort_name(input: &mut &str) -> ModalResult<SortName> {
 }
 
 fn sort_atom(input: &mut &str) -> ModalResult<SortName> {
+    let base = sort_atom_plain(input)?;
+    let SortName::Opaque(name) = base else {
+        return Ok(base);
+    };
+    let mut arguments = Vec::new();
+    while input
+        .trim_start()
+        .chars()
+        .next()
+        .is_some_and(|character| character.is_ascii_uppercase())
+    {
+        let before = *input;
+        match sort_atom_plain(input) {
+            Ok(argument) => arguments.push(argument),
+            Err(_) => {
+                *input = before;
+                break;
+            }
+        }
+    }
+    if arguments.is_empty() {
+        Ok(SortName::Opaque(name))
+    } else {
+        Ok(SortName::Applied(name, arguments))
+    }
+}
+
+fn sort_atom_plain(input: &mut &str) -> ModalResult<SortName> {
     if symbol(input, "(").is_ok() {
         let inner = sort_name(input)?;
         symbol(input, ")")?;

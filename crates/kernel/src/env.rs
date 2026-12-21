@@ -1814,6 +1814,9 @@ fn sort_of_unrecorded(
                         field.text(),
                     )
                 };
+                if let Some(field_name) = &field.name {
+                    indices.insert(field_name.clone(), argument.clone());
+                }
                 if let SortName::Indexed(family, _, terms) = &field.sort
                     && family == &data.name
                 {
@@ -2209,6 +2212,9 @@ fn sort_of_unrecorded(
                     for (binder, field) in arm.binders.iter().zip(&clause.fields) {
                         if let Some(variable) = &field.index_var {
                             bindings.insert(variable.clone(), Term::Var(binder.clone()));
+                        }
+                        if let Some(name) = &field.name {
+                            bindings.insert(name.clone(), Term::Var(binder.clone()));
                         }
                     }
                     let value: Vec<Term> = data.constructors[constructor]

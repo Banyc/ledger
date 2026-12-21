@@ -1,0 +1,2 @@
+# A sort index that is a sequence at a parameter: a sort index stays out of scope.
+data Bad(A, n : Seq(A)) = c at n = 0
