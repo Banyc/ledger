@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after the indexed family
 
+> Historical tally: the counts in this file are those at the end of next8 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next9.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan added the value-indexed `data` family over `Int`
 (`data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1`), the fibre induction,
