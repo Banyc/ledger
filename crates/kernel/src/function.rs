@@ -121,8 +121,22 @@ pub fn match_formal(
             }
             other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
-        Sort::Indexed(left_name, _) => match found {
-            Sort::Indexed(right_name, _) if *left_name == right_name => Ok(()),
+        Sort::Indexed(left_name, formal_terms) => match found {
+            Sort::Indexed(right_name, actual_terms)
+                if *left_name == right_name && formal_terms.len() == actual_terms.len() =>
+            {
+                for (formal_term, actual_term) in formal_terms.iter().zip(&actual_terms) {
+                    if let Term::Var(name) = formal_term
+                        && !sorts.is_meta(name)
+                    {
+                        continue;
+                    }
+                    let formal_term = sorts.resolve_term(formal_term);
+                    let actual_term = sorts.resolve_term(actual_term);
+                    sorts.unify_term(&formal_term, &actual_term)?;
+                }
+                Ok(())
+            }
             other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
         other => unify_or_embed(other, &found, sorts),

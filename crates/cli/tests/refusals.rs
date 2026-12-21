@@ -418,6 +418,15 @@ fn each_refusal_names_its_reason() {
              variable tuple of 2 component(s)",
         ),
         (
+            "data_value_parameter_sort",
+            "definition Use argument 1 has sort Box[3], and its signature says Box[4]",
+        ),
+        (
+            "data_value_parameter_index_undetermined",
+            "c writes no constraint for component m, so its result index component m is \
+             undetermined",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -745,6 +754,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_constraint_constructor", "Bad"),
         ("data_index_constraint_constructor_applied", "Bad"),
         ("data_multi_index_undetermined", "Bad"),
+        ("data_value_parameter_index_undetermined", "Bad"),
         ("data_multi_index_tuple", "Bad"),
         ("data_multi_index_malformed", "Bad"),
         ("data_field_unsorted", "A"),

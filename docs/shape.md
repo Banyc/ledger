@@ -781,6 +781,46 @@ binds each index component in the motive (`fun («fibre.index0» : Nat) («fibre
 …) => …`), each step binds its constructor's local index tuple and component constraints, and a match
 on `Id` reads the forced field from the scrutinee's own index component.
 
+#### A value parameter on a `data` sort
+
+A `data` header item `x : S` at `Int` or a declared `data` sort `S` that **no constructor
+constrains** is a value parameter, not an index. It is written in the same parameter list as the
+sort parameters and the index (`data Box(x : Int) = box`, `data Tag(A, x : Int) = tag`, and the mix
+`data Vec2(A, x : Int, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec2(A, x, k)) at n =
+Nat_succ(k)`). The split is structural: leading header items that no constructor writes an `at`
+constraint for become value parameters; the first header item a constructor constrains starts the
+index list, and every later header item is an index, so a header item some constructor omits keeps
+the existing undetermined-index refusal (`data_multi_index_undetermined` and the new
+`data_value_parameter_index_undetermined` both print `c writes no constraint for component m, so its
+result index component m is undetermined`). A value parameter is not constrained by any constructor:
+every constructor is available at every value of it (`Box_box : Box(k)` for every `k`), the sort at
+any value term is a sort (`Box(3)`, `Box(k)`, `Tag(A, k)`, `Vec2(A, k, n)`), and `Box(3)` and
+`Box(4)` are distinct sorts — a value at one does not check where the other is required, pinned as
+`tests/refusals/data_value_parameter_sort.ledger` (`definition Use argument 1 has sort Box[3], and
+its signature says Box[4]`).
+
+A constructor's sort at a parameter value is that value, `data_inj` reads its fields at the same
+parameter value, and `data_induction` works at a fixed parameter: the motive ranges over the sort at
+that parameter and the emitted recursor is parametric in the value binder. For `Box(x)` the Lean
+`inductive Box (x : ℤ) where | box : Box x` has `Box.box {x : ℤ} : Box x` and `Box.rec {x : ℤ}
+{motive : Box x → Sort u} : motive Box.box → (t : Box x) → motive t`; `Tag` emits `inductive Tag
+(A : Type) (x : ℤ) where | tag : Tag A x`, and the mixed `Vec2` keeps the index on the arrow:
+`inductive Vec2 (A : Type) (x : ℤ) : Nat → Type where | vnil : Vec2 A x Nat.zero | vcons : {k :
+Nat} → A → Vec2 A x k → Vec2 A x (Nat.succ k)`. The derived laws are parametric in the value
+binders (`theorem Box_cases {x : ℤ} (u : Box x) : u = Box.box`, `theorem Box_principle {x : ℤ} {P :
+Box x → Prop} (h_box : P (Box.box)) : ∀ u, P u`, and likewise `Tag`/`Vec2`, with the index fibre
+laws for `Vec2` keeping the value parameter fixed); a definition over `Box(x)` matches its single
+`box` arm and a definition over `Vec2(A, x, n)` recurses on the constrained tail. A value parameter
+that is itself a declared sort applied to the family's parameters (`data Hom(A, B, x : Bag A) = …`)
+is parsed and classified by the same rule, though the fixture does not add one.
+
+`tests/data/value_parameter.ledger` states `Box` with `Box_read`, `Box_read_box` and `Box_ind`, `Tag`
+with `Tag_read`, `Tag_read_tag` and `Tag_ind`, and `Vec2` with `Vec2_vcons_inj`, `Vec2_apart`,
+`Code`, `Code_vcons` and the fibre lemma `Vec2_code` (`15 checked, 0 refused`), pinned in
+`crates/cli/tests/data.rs` and with emission and a Lean build in `crates/certify/tests/data.rs`. The
+two pinned refusals are `data_value_parameter_sort` and `data_value_parameter_index_undetermined`
+(beside the unchanged `data_index_undetermined` and `data_multi_index_undetermined`).
+
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
 step does not need a varying index checks: the emitted helper (`Vec_fold`) takes the index as an
@@ -2262,6 +2302,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a multi-index constructor omitting an index component constraint (`data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
 | a multi-index recursive index tuple whose variable no component constraint determines (`data_multi_index_tuple`) | `<c>'s recursive field index tuple binds <v>, and its constraints do not mention it, so they do not determine component <m>` |
 | a multi-index recursive field whose index tuple has the wrong arity (`data_multi_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable tuple of <n> component(s)` |
+| a value-parameter value checked where another value of the parameter is required (`data_value_parameter_sort`) | `definition <f> argument <i> has sort <S>[<v>], and its signature says <S>[<w>]` |
+| a leading value parameter followed by an index some constructor omits (`data_value_parameter_index_undetermined`, `data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
+| a value parameter written at a sort that is neither `Int` nor a declared sort applied to the family's parameters | `<X>'s value parameter <p> is written at <sort>, and a value parameter is an Int or a declared data sort applied to the family's own parameters` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |

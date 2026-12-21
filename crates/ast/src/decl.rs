@@ -42,11 +42,12 @@ impl Decl {
     }
 }
 
-/// A datatype declaration: a sort, its parameters, its value indices and its constructors.
+/// A datatype declaration: a sort, its parameters, its value parameters, indices and constructors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub name: Name,
     pub params: Vec<Name>,
+    pub value_params: Vec<IndexParam>,
     /// The value indices the declaration takes; one `Int` index makes an indexed family.
     pub indices: Vec<IndexParam>,
     pub constructors: Vec<Constructor>,
@@ -169,8 +170,8 @@ impl Field {
 impl Display for Data {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let mut written_params: Vec<String> = self.params.clone();
-        for index in &self.indices {
-            written_params.push(format!("{} : {}", index.name, index.sort));
+        for parameter in self.value_params.iter().chain(&self.indices) {
+            written_params.push(format!("{} : {}", parameter.name, parameter.sort));
         }
         if written_params.is_empty() {
             write!(f, "data {}", self.name)?;
@@ -321,8 +322,8 @@ impl Data {
     /// The sort the declaration declares, as the surface writes it.
     pub fn sort_text(&self) -> String {
         let mut written: Vec<String> = self.params.clone();
-        for index in &self.indices {
-            written.push(format!("{} : {}", index.name, index.sort));
+        for parameter in self.value_params.iter().chain(&self.indices) {
+            written.push(format!("{} : {}", parameter.name, parameter.sort));
         }
         if written.is_empty() {
             return self.name.clone();
@@ -343,6 +344,40 @@ impl Data {
         !self.indices.is_empty()
     }
 
+    /// Whether the declaration carries term arguments on its sort, value parameters or indices.
+    pub fn parameterised(&self) -> bool {
+        !self.value_params.is_empty() || !self.indices.is_empty()
+    }
+
+    /// The term arguments a sort names: value parameters first, then indices.
+    pub fn term_arity(&self) -> usize {
+        self.value_params.len() + self.indices.len()
+    }
+
+    /// Split the written header items into leading value parameters (no constructor constrains them)
+    /// and the indices every constructor after the first index is expected to constrain.
+    pub fn classify_parameters(&mut self) {
+        let mut value_params = Vec::new();
+        let mut indices = Vec::new();
+        let mut indexed_started = false;
+        for parameter in std::mem::take(&mut self.indices) {
+            let constrained = self.constructors.iter().any(|constructor| {
+                constructor
+                    .constraints
+                    .iter()
+                    .any(|constraint| constraint.name == parameter.name)
+            });
+            if !indexed_started && !constrained {
+                value_params.push(parameter);
+            } else {
+                indexed_started = true;
+                indices.push(parameter);
+            }
+        }
+        self.value_params.extend(value_params);
+        self.indices = indices;
+    }
+
     /// The declared data sort an index component is written at, when that is a declared data sort:
     /// a parameterless sort, or a sort applied to this family's own sort parameters.
     pub fn index_data<'a>(
@@ -352,11 +387,15 @@ impl Data {
     ) -> Option<&'a Data> {
         match &index.sort {
             SortName::Opaque(name) => containers.get(name).filter(|data| {
-                !data.builtin() && data.params.is_empty() && data.indices.is_empty()
+                !data.builtin()
+                    && data.params.is_empty()
+                    && data.indices.is_empty()
+                    && data.value_params.is_empty()
             }),
             SortName::Applied(name, arguments) => containers.get(name).filter(|data| {
                 !data.builtin()
                     && data.indices.is_empty()
+                    && data.value_params.is_empty()
                     && data.params.len() == arguments.len()
                     && arguments.iter().all(|argument| {
                         matches!(argument, SortName::Opaque(param) if self.params.contains(param))
@@ -374,6 +413,15 @@ impl Data {
     /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
     /// declared container or refused as what it is not.
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
+        for parameter in &self.value_params {
+            if parameter.sort != SortName::Int && self.index_data(parameter, containers).is_none() {
+                return Err(format!(
+                    "{}'s value parameter {} is written at {}, and a value parameter is an Int or a \
+                     declared data sort applied to the family's own parameters",
+                    self.name, parameter.name, parameter.sort
+                ));
+            }
+        }
         if self.indexed() {
             for index in &self.indices {
                 let declared_index = self.index_data(index, containers);
@@ -433,7 +481,8 @@ impl Data {
                                     field.text()
                                 ));
                             }
-                            if terms.len() != 1 {
+                            let arity = self.term_arity();
+                            if terms.len() != arity {
                                 return Err(format!(
                                     "{}'s recursive field writes {}, and a recursive field is at a \
                                      local index variable",
@@ -441,7 +490,18 @@ impl Data {
                                     field.text()
                                 ));
                             }
-                            if let Some(Term::Var(variable)) = terms.first() {
+                            let (leading, trailing) = terms.split_at(self.value_params.len());
+                            for (term, parameter) in leading.iter().zip(&self.value_params) {
+                                if *term != Term::Var(parameter.name.clone()) {
+                                    return Err(format!(
+                                        "{}'s recursive field writes {}, and its value parameter is {}",
+                                        constructor.name,
+                                        field.text(),
+                                        parameter.name
+                                    ));
+                                }
+                            }
+                            if let Some(Term::Var(variable)) = trailing.first() {
                                 bound.push(variable.clone());
                             } else {
                                 return Err(format!(
@@ -2412,7 +2472,7 @@ pub fn constructor_bound_vars(
     for field in &constructor.fields {
         match &field.sort {
             SortName::Indexed(name, _, terms) if name == &data.name => {
-                if terms.len() != data.indices.len() {
+                if terms.len() != data.term_arity() {
                     return Err(format!(
                         "{}'s recursive field writes {}, and {} declares {} index component(s), \
                          not {}",
@@ -2420,10 +2480,11 @@ pub fn constructor_bound_vars(
                         field.text(),
                         data.name,
                         data.indices.len(),
-                        terms.len()
+                        terms.len().saturating_sub(data.value_params.len())
                     ));
                 }
-                for term in terms {
+                let (_, trailing) = terms.split_at(data.value_params.len());
+                for term in trailing {
                     match term {
                         Term::Var(variable) => {
                             bound.insert(variable.clone());
@@ -2911,12 +2972,17 @@ fn index_vars(term: &Term, into: &mut BTreeSet<Name>) {
 /// the kernel and the emitter read one shape for a family at its index: `Vec(A, n)` written with a
 /// bare variable becomes the same `Indexed` node as `Vec(A, n + 1)`.
 pub fn normalize_indexed(declarations: &mut [Decl]) {
+    for declaration in declarations.iter_mut() {
+        if let Decl::Data(data) = declaration {
+            data.classify_parameters();
+        }
+    }
     let mut shape: BTreeMap<Name, (usize, usize)> = BTreeMap::new();
     for declaration in declarations.iter() {
         if let Decl::Data(data) = declaration
-            && !data.indices.is_empty()
+            && data.parameterised()
         {
-            shape.insert(data.name.clone(), (data.params.len(), data.indices.len()));
+            shape.insert(data.name.clone(), (data.params.len(), data.term_arity()));
         }
     }
     if shape.is_empty() {
@@ -2965,12 +3031,12 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
             }
         }
         Decl::Data(data) => {
-            for index in &mut data.indices {
-                normalize_sort(&mut index.sort, shape);
+            for parameter in data.value_params.iter_mut().chain(&mut data.indices) {
+                normalize_sort(&mut parameter.sort, shape);
             }
             let self_params = data.params.len();
-            let self_indices = data.indices.len();
-            let self_indexed = !data.indices.is_empty() && shape.contains_key(&data.name);
+            let self_indices = data.term_arity();
+            let self_indexed = data.parameterised() && shape.contains_key(&data.name);
             for constructor in &mut data.constructors {
                 for constraint in &mut constructor.constraints {
                     normalize_term(&mut constraint.value, shape);

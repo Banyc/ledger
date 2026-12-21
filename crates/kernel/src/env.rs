@@ -1183,7 +1183,7 @@ impl Env {
             },
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
-                    if data.indexed() && args.len() == data.params.len() + data.indices.len() {
+                    if data.parameterised() && args.len() == data.params.len() + data.term_arity() {
                         return Ok(Term::Call(
                             name.clone(),
                             args.iter()
@@ -1657,11 +1657,21 @@ fn sort_of_unrecorded(
             }
             None if env.constructor(name).is_some() => {
                 let (data, index) = env.constructor(name).expect("the constructor is declared");
-                if data.indexed() {
-                    let result =
-                        crate::datatype::constructor_result_index(data, index, &BTreeMap::new())?
-                            .expect("an indexed constructor has a result index");
-                    Sort::Indexed(data.name.clone(), result)
+                if data.parameterised() {
+                    let mut terms: Vec<Term> = Vec::new();
+                    for _ in &data.value_params {
+                        terms.push(sorts.fresh_term());
+                    }
+                    if data.indexed() {
+                        let result = crate::datatype::constructor_result_index(
+                            data,
+                            index,
+                            &BTreeMap::new(),
+                        )?
+                        .expect("an indexed constructor has a result index");
+                        terms.extend(result);
+                    }
+                    Sort::Indexed(data.name.clone(), terms)
                 } else {
                     Sort::Opaque(data.name.clone())
                 }
@@ -1762,17 +1772,30 @@ fn sort_of_unrecorded(
                 return Ok(Sort::Opaque(quotient.base.clone()));
             }
             if let Some(data) = env.datatype(name) {
-                if data.indexed() {
-                    if args.len() != data.params.len() + data.indices.len() {
+                if data.parameterised() {
+                    if args.len() != data.params.len() + data.term_arity() {
                         return Err(format!(
                             "{name} is applied to {} argument(s), and it takes {}",
                             args.len(),
-                            data.params.len() + data.indices.len()
+                            data.params.len() + data.term_arity()
                         ));
                     }
-                    let mut index_terms = Vec::new();
+                    let mut term_arguments = Vec::new();
+                    for (position, parameter) in data.value_params.iter().enumerate() {
+                        let term = args[data.params.len() + position].clone();
+                        let found = sort_of_shadowed(&term, scope, env, sorts, recorded, shadow)?;
+                        let wanted = sort_of_name(&parameter.sort);
+                        sorts.unify(&found, &wanted).map_err(|_| {
+                            format!(
+                                "{name}'s value parameter {position} `{term}` is {found}, \
+                                 and a value parameter is {wanted}"
+                            )
+                        })?;
+                        term_arguments.push(term);
+                    }
+                    let offset = data.params.len() + data.value_params.len();
                     for (position, index) in data.indices.iter().enumerate() {
-                        let index_term = args[data.params.len() + position].clone();
+                        let index_term = args[offset + position].clone();
                         let found =
                             sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
                         let wanted = sort_of_name(&index.sort);
@@ -1782,11 +1805,11 @@ fn sort_of_unrecorded(
                                  and an indexed family's index is {wanted}"
                             )
                         })?;
-                        index_terms.push(index_term);
+                        term_arguments.push(index_term);
                     }
                     return Ok(Sort::Set(Box::new(Sort::Indexed(
                         data.name.clone(),
-                        index_terms,
+                        term_arguments,
                     ))));
                 }
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
@@ -1804,6 +1827,11 @@ fn sort_of_unrecorded(
             }
             let mut parameters: BTreeMap<Name, Sort> = BTreeMap::new();
             let mut indices: BTreeMap<Name, Term> = BTreeMap::new();
+            let mut value_terms: BTreeMap<Name, Term> = BTreeMap::new();
+            for value in &data.value_params {
+                let fresh = sorts.fresh_term();
+                value_terms.insert(value.name.clone(), fresh);
+            }
             for (argument, field) in args.iter().zip(&declared.fields) {
                 let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                 let found = sorts.find(&found);
@@ -1834,8 +1862,27 @@ fn sort_of_unrecorded(
                             field.text()
                         ));
                     }
-                    crate::datatype::bind_index_tuple(terms, actual, &mut indices)
-                        .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
+                    if actual.len() != data.term_arity() {
+                        return Err(format!(
+                            "{name}'s recursive field writes {} and the application supplies \
+                             `{argument}` at {found}",
+                            field.text()
+                        ));
+                    }
+                    let leading = data.value_params.len();
+                    for (pattern, actual_term) in terms[..leading].iter().zip(&actual[..leading]) {
+                        let resolved = crate::datatype::substitute_index(pattern, &value_terms)?;
+                        let resolved = sorts.resolve_term(&resolved);
+                        sorts.unify_term(&resolved, actual_term).map_err(|reason| {
+                            format!("{name}'s {} field: {reason}", field.text())
+                        })?;
+                    }
+                    crate::datatype::bind_index_tuple(
+                        &terms[leading..],
+                        &actual[leading..],
+                        &mut indices,
+                    )
+                    .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
                     continue;
                 }
                 if let Some(variable) = &field.index_var {
@@ -1873,10 +1920,21 @@ fn sort_of_unrecorded(
                 let wanted = self::sort_of_name(&field.sort);
                 sorts.unify(&found, &wanted).map_err(|_| refused())?;
             }
-            if data.indexed() {
-                let result = crate::datatype::constructor_result_index(data, index, &indices)?
-                    .expect("an indexed constructor has a result index");
-                Sort::Indexed(data.name.clone(), result)
+            if data.parameterised() {
+                let mut terms = Vec::new();
+                for value in &data.value_params {
+                    let raw = value_terms
+                        .get(&value.name)
+                        .cloned()
+                        .unwrap_or_else(|| Term::Var(value.name.clone()));
+                    terms.push(sorts.resolve_term(&raw));
+                }
+                if data.indexed() {
+                    let result = crate::datatype::constructor_result_index(data, index, &indices)?
+                        .expect("an indexed constructor has a result index");
+                    terms.extend(result);
+                }
+                Sort::Indexed(data.name.clone(), terms)
             } else {
                 Sort::Opaque(data.name.clone())
             }
@@ -2977,13 +3035,28 @@ fn well_sorted_atom(
             let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = match (sorts.find(&a), sorts.find(&b)) {
                 (Sort::Indexed(left, ia), Sort::Indexed(right, ib)) if left == right => {
-                    if ia.len() == ib.len()
-                        && ia
+                    let leading = env
+                        .datatype(&left)
+                        .map(|data| data.value_params.len())
+                        .unwrap_or(0);
+                    let index_same = ia.len() == ib.len()
+                        && ia[leading.min(ia.len())..]
                             .iter()
-                            .zip(&ib)
-                            .all(|(left, right)| crate::sort::index_equal(left, right))
-                    {
-                        sorts.find(&a)
+                            .zip(&ib[leading.min(ib.len())..])
+                            .all(|(left, right)| crate::sort::index_equal(left, right));
+                    if index_same {
+                        let left_values = &ia[..leading.min(ia.len())];
+                        let right_values = &ib[..leading.min(ib.len())];
+                        let metas = left_values
+                            .iter()
+                            .chain(right_values)
+                            .any(|term| sorts.term_has_meta(term));
+                        if sorts.unify_terms(left_values, right_values).is_ok() {
+                            sorts.find(&a)
+                        } else {
+                            let _ = metas;
+                            return Err(format!("{} is not {}", sorts.find(&a), sorts.find(&b)));
+                        }
                     } else {
                         Sort::Indexed(left, vec![Term::Int(0); ia.len()])
                     }

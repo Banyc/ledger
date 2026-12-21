@@ -24,6 +24,7 @@ pub fn sequence() -> Data {
     Data {
         name: ast::SEQUENCE.to_owned(),
         params: vec!["A".to_owned()],
+        value_params: Vec::new(),
         indices: Vec::new(),
         constructors: vec![
             Constructor {
@@ -246,7 +247,7 @@ impl Datatypes {
             }
             Term::Call(name, args) => {
                 let data = self.sorts.get(name)?;
-                let count = data.params.len() + data.indices.len();
+                let count = data.params.len() + data.term_arity();
                 if args.len() != count {
                     return None;
                 }
@@ -268,7 +269,7 @@ impl Datatypes {
             return None;
         };
         let data = self.sorts.get(name)?;
-        if !data.indexed() || args.len() != data.params.len() + data.indices.len() {
+        if !data.parameterised() || args.len() != data.params.len() + data.term_arity() {
             return None;
         }
         Some((data, args[data.params.len()..].to_vec()))

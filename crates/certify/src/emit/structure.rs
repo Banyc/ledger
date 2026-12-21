@@ -356,6 +356,11 @@ fn lemma_text_of(
     let recorded = Recorded::default();
     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
     ctx.qualify(file.named);
+    let explicit: BTreeSet<Name> = lemma
+        .params
+        .iter()
+        .map(|param| param.name().to_owned())
+        .collect();
     let mut index_names = BTreeMap::new();
     for param in &lemma.params {
         if let Param::Value {
@@ -367,6 +372,9 @@ fn lemma_text_of(
     }
     let mut index_binders = Vec::new();
     for (name, sort) in index_names {
+        if explicit.contains(&name) {
+            continue;
+        }
         let sort = ctx.sort(&translate::sort_name(&sort)?)?;
         index_binders.push(format!("{{{name} : {sort}}}"));
     }
@@ -460,9 +468,10 @@ fn collect_index_vars_from_sort(
             let index_sorts: Vec<ast::SortName> = env
                 .datatype(family)
                 .map(|data| {
-                    data.indices
+                    data.value_params
                         .iter()
-                        .map(|index| index.sort.clone())
+                        .chain(&data.indices)
+                        .map(|parameter| parameter.sort.clone())
                         .collect()
                 })
                 .unwrap_or_default();
@@ -1884,7 +1893,7 @@ impl Walk<'_> {
         };
         let over_sequences = matches!(self.sorts.find(&element), Sort::Seq(_));
         let fibre = if data.indexed() {
-            let (_, index_terms) = self
+            let (_, all_terms) = self
                 .env
                 .datatypes()
                 .indexed_instance(&bind.set)
@@ -1895,6 +1904,12 @@ impl Walk<'_> {
                         bind.set
                     )
                 })?;
+            let leading = data.value_params.len();
+            let mut value_terms = Vec::new();
+            for value_term in &all_terms[..leading.min(all_terms.len())] {
+                value_terms.push(self.env.normalize_term(value_term)?);
+            }
+            let index_terms = all_terms[leading.min(all_terms.len())..].to_vec();
             let mut variables = Vec::new();
             let mut normalized_terms = Vec::new();
             for index_term in index_terms {
@@ -1910,14 +1925,19 @@ impl Walk<'_> {
                 }
                 normalized_terms.push(term);
             }
-            Some((variables, normalized_terms))
+            Some((variables, normalized_terms, value_terms))
         } else {
             None
         };
         let predicate = match &fibre {
-            Some((index_vars, _)) => {
-                self.fibre_predicate_text(number, &data, index_vars, &predicate.clone(), &named)?
-            }
+            Some((index_vars, _, value_terms)) => self.fibre_predicate_text(
+                number,
+                &data,
+                value_terms,
+                index_vars,
+                &predicate.clone(),
+                &named,
+            )?,
             None => self.predicate_text(
                 number,
                 "P",
@@ -2007,7 +2027,7 @@ impl Walk<'_> {
             format!("{binder} _")
         };
         let applied = match &fibre {
-            Some((_, index_terms)) => {
+            Some((_, index_terms, _)) => {
                 let mut pieces = Vec::new();
                 for (component, index_term) in index_terms.iter().enumerate() {
                     let index_sort = data
@@ -2039,6 +2059,7 @@ impl Walk<'_> {
         &mut self,
         number: u32,
         data: &ast::Data,
+        value_terms: &[Term],
         index_vars: &[Name],
         body: &Formula,
         named: &[Name],
@@ -2083,13 +2104,9 @@ impl Walk<'_> {
         )?
         .ok_or_else(|| "the argument for P must have one free variable".to_owned())?;
         let hole = holes.holes[0].clone();
-        let element = Sort::Indexed(
-            data.name.clone(),
-            index_leanes
-                .iter()
-                .map(|lean| Term::Var(lean.clone()))
-                .collect(),
-        );
+        let mut element_terms = value_terms.to_vec();
+        element_terms.extend(index_leanes.iter().map(|lean| Term::Var(lean.clone())));
+        let element = Sort::Indexed(data.name.clone(), element_terms);
         inner.bind(hole.clone(), element.clone());
         let normalized = self.env.normalize(&body)?;
         let mut recorded = Recorded::default();

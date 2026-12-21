@@ -192,10 +192,13 @@ impl<'a> Ctx<'a> {
     /// the index sort of the tuple's component.
     fn index_term(&self, family: &Name, component: usize, term: &Term) -> String {
         let index_sort = match self.env.datatype(family) {
-            Some(data) => data
-                .indices
-                .get(component)
-                .and_then(|index| data.index_data(index, self.env.datatypes().all())),
+            Some(data) => {
+                let parameter = data.value_params.get(component).or_else(|| {
+                    data.indices
+                        .get(component.saturating_sub(data.value_params.len()))
+                });
+                parameter.and_then(|index| data.index_data(index, self.env.datatypes().all()))
+            }
             None => None,
         };
         self.index_term_in(index_sort, term)
@@ -475,16 +478,21 @@ impl<'a> Ctx<'a> {
                 }
                 text
             }
-            Term::Call(name, fields) if self.env.datatype(name).is_some_and(ast::Data::indexed) => {
+            Term::Call(name, fields)
+                if self
+                    .env
+                    .datatype(name)
+                    .is_some_and(ast::Data::parameterised) =>
+            {
                 let data = self
                     .env
                     .datatype(name)
                     .expect("the branch read a declared sort");
-                if fields.len() != data.params.len() + data.indices.len() {
+                if fields.len() != data.params.len() + data.term_arity() {
                     return Err(format!(
                         "{name} is applied to {} argument(s), and it takes {}",
                         fields.len(),
-                        data.params.len() + data.indices.len()
+                        data.params.len() + data.term_arity()
                     ));
                 }
                 let indices = fields[data.params.len()..].to_vec();
@@ -990,8 +998,19 @@ impl<'a> Ctx<'a> {
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
-            let result =
-                if data.indexed() {
+            let expected_terms = match expected.map(|sort| self.sorts.find(sort)) {
+                Some(Sort::Indexed(family, terms))
+                    if family == data.name && terms.len() == data.term_arity() =>
+                {
+                    Some(terms)
+                }
+                _ => None,
+            };
+            let result = if data.parameterised() {
+                let value_terms = expected_terms
+                    .as_ref()
+                    .map(|terms| terms[..data.value_params.len()].to_vec());
+                let index_result = if data.indexed() {
                     let constant = constructor.constraints.iter().enumerate().all(
                         |(component, constraint)| {
                             let index_data = data.indices.get(component).and_then(|index| {
@@ -1001,33 +1020,39 @@ impl<'a> Ctx<'a> {
                         },
                     );
                     if constant {
-                        Some(Sort::Indexed(
-                            data.name.clone(),
+                        Some(
                             constructor
                                 .constraints
                                 .iter()
                                 .map(|constraint| constraint.value.clone())
-                                .collect(),
-                        ))
+                                .collect::<Vec<_>>(),
+                        )
                     } else if constructor
                         .fields
                         .iter()
                         .any(|field| field.index_var.is_some())
                     {
-                        match expected.map(|sort| self.sorts.find(sort)) {
-                            Some(Sort::Indexed(family, indices)) if family == data.name => {
-                                Some(Sort::Indexed(family, indices))
-                            }
-                            _ => None,
-                        }
+                        expected_terms
+                            .as_ref()
+                            .map(|terms| terms[data.value_params.len()..].to_vec())
                     } else {
                         None
                     }
-                } else if !data.params.is_empty() {
-                    Some(Sort::Opaque(data.name.clone()))
                 } else {
-                    None
+                    Some(Vec::new())
                 };
+                match (value_terms, index_result) {
+                    (Some(mut values), Some(indices)) => {
+                        values.extend(indices);
+                        Some(Sort::Indexed(data.name.clone(), values))
+                    }
+                    _ => None,
+                }
+            } else if !data.params.is_empty() {
+                Some(Sort::Opaque(data.name.clone()))
+            } else {
+                None
+            };
             (
                 data.name.clone(),
                 data.emitted_name().to_owned(),
@@ -1164,12 +1189,13 @@ impl<'a> Ctx<'a> {
                 let second = self.default_of(&right)?;
                 Ok(format!("({first}, {second})"))
             }
-            Sort::Indexed(name, indices) => {
+            Sort::Indexed(name, terms) => {
                 let Some(data) = self.env.datatype(&name) else {
                     return Err(format!(
                         "a description at {name} has no default value for its fallback arm"
                     ));
                 };
+                let indices = &terms[data.value_params.len().min(terms.len())..];
                 let index_text = indices
                     .iter()
                     .map(ToString::to_string)
@@ -1184,7 +1210,7 @@ impl<'a> Ctx<'a> {
                             && constructor
                                 .constraints
                                 .iter()
-                                .zip(&indices)
+                                .zip(indices)
                                 .all(|(constraint, index)| {
                                     kernel::sort::index_equal(
                                         &kernel::sort::normalize_index(&constraint.value),

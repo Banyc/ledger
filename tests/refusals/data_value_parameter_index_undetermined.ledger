@@ -1,0 +1,3 @@
+# After a leading value parameter, a header item some constructor constrains is an index and must
+# be constrained by every constructor: `m` is still undetermined.
+data Bad(A, x : Int, n : Int, m : Int) = c(A) at n = 0

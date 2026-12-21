@@ -139,8 +139,7 @@ impl Display for Sort {
     }
 }
 
-/// Union-find over sorts, so a parameter's sort is decided by its first use, and the applications a
-/// predicate parameter was applied at.
+/// Union-find over sorts: sort bindings, predicate applications, containers, refinements, term metas.
 #[derive(Clone, Default)]
 pub struct Sorts {
     bindings: Vec<Option<Sort>>,
@@ -148,6 +147,9 @@ pub struct Sorts {
     containers: std::collections::BTreeMap<Name, SortName>,
     /// Arm refinements, restored after each arm.
     refinements: Vec<(Name, Term)>,
+    /// Term metavariables of value parameters: `None` unsolved, `Some(term)` bound.
+    metas: std::collections::BTreeMap<Name, Option<Term>>,
+    next_meta: u32,
 }
 
 impl Sorts {
@@ -173,11 +175,156 @@ impl Sorts {
     /// An index term with every arm refinement substituted, normalized so the constraint equation
     /// is read as the declaration states it.
     pub fn refine_index(&self, term: &Term) -> Term {
-        let mut held = term.clone();
+        let mut held = self.resolve_term(term);
         for (name, to) in &self.refinements {
             held = replace_index_var(&held, name, to);
         }
         normalize_index(&held)
+    }
+
+    /// A fresh term metavariable, for a value parameter a nullary constructor leaves to its use.
+    pub fn fresh_term(&mut self) -> Term {
+        let name = format!("@p{}", self.next_meta);
+        self.next_meta += 1;
+        self.metas.insert(name.clone(), None);
+        Term::Var(name)
+    }
+
+    /// Whether the name is one of this table's term metavariables.
+    pub fn is_meta(&self, name: &str) -> bool {
+        self.metas.contains_key(name)
+    }
+
+    /// A term with every bound term metavariable replaced by its binding.
+    pub fn resolve_term(&self, term: &Term) -> Term {
+        match term {
+            Term::Var(name) => match self.metas.get(name) {
+                Some(Some(bound)) => self.resolve_term(bound),
+                _ => term.clone(),
+            },
+            Term::Add(a, b) => Term::Add(
+                Box::new(self.resolve_term(a)),
+                Box::new(self.resolve_term(b)),
+            ),
+            Term::Sub(a, b) => Term::Sub(
+                Box::new(self.resolve_term(a)),
+                Box::new(self.resolve_term(b)),
+            ),
+            Term::Mul(a, b) => Term::Mul(
+                Box::new(self.resolve_term(a)),
+                Box::new(self.resolve_term(b)),
+            ),
+            Term::Call(name, args) => Term::Call(
+                name.clone(),
+                args.iter().map(|arg| self.resolve_term(arg)).collect(),
+            ),
+            Term::Apply(name, args) => Term::Apply(
+                name.clone(),
+                args.iter().map(|arg| self.resolve_term(arg)).collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// Resolve the term metavariables inside a sort's index tuple.
+    fn resolve_sort(&self, sort: Sort) -> Sort {
+        match sort {
+            Sort::Indexed(name, terms) => Sort::Indexed(
+                name,
+                terms.iter().map(|term| self.resolve_term(term)).collect(),
+            ),
+            Sort::Set(inner) => Sort::Set(Box::new(self.resolve_sort(*inner))),
+            Sort::Seq(inner) => Sort::Seq(Box::new(self.resolve_sort(*inner))),
+            Sort::Product(left, right) => Sort::Product(
+                Box::new(self.resolve_sort(*left)),
+                Box::new(self.resolve_sort(*right)),
+            ),
+            other => other,
+        }
+    }
+
+    /// Whether binding the metavariable would make it occur in the term it is bound to.
+    fn meta_occurs(&self, name: &str, term: &Term) -> bool {
+        match self.resolve_term(term) {
+            Term::Var(held) => held == name,
+            Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+                self.meta_occurs(name, &a) || self.meta_occurs(name, &b)
+            }
+            Term::Call(_, args) | Term::Apply(_, args) => {
+                args.iter().any(|arg| self.meta_occurs(name, arg))
+            }
+            _ => false,
+        }
+    }
+
+    /// Unify two index terms, binding a value parameter metavariable where one side is one.
+    pub fn unify_term(&mut self, left: &Term, right: &Term) -> Result<(), String> {
+        let left = self.resolve_term(left);
+        let right = self.resolve_term(right);
+        let left = normalize_index(&left);
+        let right = normalize_index(&right);
+        if index_equal(&left, &right) {
+            return Ok(());
+        }
+        match (&left, &right) {
+            (Term::Var(name), _) if self.metas.contains_key(name) => {
+                if self.meta_occurs(name, &right) {
+                    return Err(format!(
+                        "value parameter {name} occurs in {right}, and no binding makes a term its \
+                         own part"
+                    ));
+                }
+                self.metas.insert(name.clone(), Some(right.clone()));
+                Ok(())
+            }
+            (_, Term::Var(name)) if self.metas.contains_key(name) => {
+                if self.meta_occurs(name, &left) {
+                    return Err(format!(
+                        "value parameter {name} occurs in {left}, and no binding makes a term its \
+                         own part"
+                    ));
+                }
+                self.metas.insert(name.clone(), Some(left.clone()));
+                Ok(())
+            }
+            (Term::Call(a, xs), Term::Call(b, ys)) if a == b && xs.len() == ys.len() => {
+                for (x, y) in xs.iter().zip(ys) {
+                    self.unify_term(x, y)?;
+                }
+                Ok(())
+            }
+            (Term::Add(a, b), Term::Add(c, d))
+            | (Term::Sub(a, b), Term::Sub(c, d))
+            | (Term::Mul(a, b), Term::Mul(c, d)) => {
+                self.unify_term(a, c)?;
+                self.unify_term(b, d)
+            }
+            _ => Err(format!("index {left} is not {right}")),
+        }
+    }
+
+    /// Whether a term mentions one of this table's term metavariables.
+    pub fn term_has_meta(&self, term: &Term) -> bool {
+        match term {
+            Term::Var(name) => self.metas.contains_key(name),
+            Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+                self.term_has_meta(a) || self.term_has_meta(b)
+            }
+            Term::Call(_, args) | Term::Apply(_, args) => {
+                args.iter().any(|arg| self.term_has_meta(arg))
+            }
+            _ => false,
+        }
+    }
+
+    pub fn unify_terms(&mut self, left: &[Term], right: &[Term]) -> Result<(), String> {
+        if left.len() != right.len() {
+            return Err("term tuples differ in length".to_owned());
+        }
+        for (a, b) in left.iter().zip(right) {
+            self.unify_term(a, b)?;
+        }
+        Ok(())
     }
 
     pub fn container(&self, name: &str) -> Option<&SortName> {
@@ -215,17 +362,18 @@ impl Sorts {
     }
 
     pub fn find(&mut self, sort: &Sort) -> Sort {
-        let Sort::Var(index) = sort else {
-            return sort.clone();
+        let found = match sort {
+            Sort::Var(index) => match self.slot(*index as usize).clone() {
+                None => sort.clone(),
+                Some(bound) => {
+                    let resolved = self.find(&bound);
+                    *self.slot(*index as usize) = Some(resolved.clone());
+                    resolved
+                }
+            },
+            other => other.clone(),
         };
-        match self.slot(*index as usize).clone() {
-            None => sort.clone(),
-            Some(bound) => {
-                let resolved = self.find(&bound);
-                *self.slot(*index as usize) = Some(resolved.clone());
-                resolved
-            }
-        }
+        self.resolve_sort(found)
     }
 
     /// A sort with every variable inside it resolved: `find` resolves the top one, and a `Set`, a
@@ -237,7 +385,7 @@ impl Sorts {
             Sort::Product(left, right) => {
                 Sort::Product(Box::new(self.settle(&left)), Box::new(self.settle(&right)))
             }
-            other => other,
+            other => self.resolve_sort(other),
         }
     }
 
@@ -272,7 +420,7 @@ impl Sorts {
     pub fn compatible(&mut self, left: &Sort, right: &Sort) -> bool {
         let left = self.find(left);
         let right = self.find(right);
-        match (left, right) {
+        match (left.clone(), right.clone()) {
             (Sort::Var(_), _) | (_, Sort::Var(_)) => true,
             (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.compatible(&a, &b),
             (Sort::Product(a, b), Sort::Product(c, d)) => {
@@ -282,7 +430,9 @@ impl Sorts {
                 a == b
                     && x.len() == y.len()
                     && x.iter().zip(&y).all(|(left, right)| {
-                        index_equal(&self.refine_index(left), &self.refine_index(right))
+                        let left = self.resolve_term(left);
+                        let right = self.resolve_term(right);
+                        index_equal(&self.refine_index(&left), &self.refine_index(&right))
                     })
             }
             (a, b) => a == b,
@@ -292,7 +442,7 @@ impl Sorts {
     pub fn unify(&mut self, left: &Sort, right: &Sort) -> Result<(), String> {
         let left = self.find(left);
         let right = self.find(right);
-        match (left, right) {
+        match (left.clone(), right.clone()) {
             (Sort::Var(a), Sort::Var(b)) if a == b => Ok(()),
             (Sort::Var(index), other) | (other, Sort::Var(index)) => self.bind(index, &other),
             (Sort::Set(a), Sort::Set(b)) | (Sort::Seq(a), Sort::Seq(b)) => self.unify(&a, &b),
@@ -300,14 +450,11 @@ impl Sorts {
                 self.unify(&a, &c)?;
                 self.unify(&b, &d)
             }
-            (Sort::Indexed(a, x), Sort::Indexed(b, y))
-                if a == b
-                    && x.len() == y.len()
-                    && x.iter().zip(&y).all(|(left, right)| {
-                        index_equal(&self.refine_index(left), &self.refine_index(right))
-                    }) =>
-            {
-                Ok(())
+            (Sort::Indexed(a, x), Sort::Indexed(b, y)) if a == b && x.len() == y.len() => {
+                let refined_x: Vec<Term> = x.iter().map(|term| self.refine_index(term)).collect();
+                let refined_y: Vec<Term> = y.iter().map(|term| self.refine_index(term)).collect();
+                self.unify_terms(&refined_x, &refined_y)
+                    .map_err(|_| format!("{} is not {}", left, right))
             }
             (a, b) if a == b => Ok(()),
             (a, b) => Err(format!("{a} is not {b}")),

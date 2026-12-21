@@ -1210,6 +1210,66 @@ fn the_indexed_multi_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A value parameter emits Lean's parameterised `inductive Box (x : ℤ)` / `Tag (A : Type) (x : ℤ)`,
+/// its laws are parametric in the term binder, and `Vec2` fixes `x` while keeping index `n` on the arrow.
+#[test]
+fn a_value_parameter_emits_its_parameterised_inductive_and_laws() {
+    let scratch = Scratch::new("value-parameter-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/value_parameter.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the value-parameter fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("value_parameter.lean")).expect("the module is written");
+    for line in [
+        "inductive Box (x : ℤ) where\n",
+        "| box : Box x\n",
+        "theorem Box_cases {x : ℤ} (u : Box x) : u = Box.box",
+        "theorem Box_principle {x : ℤ} {P : Box x → Prop} (h_box : P (Box.box))",
+        "inductive Tag (A : Type) (x : ℤ) where\n",
+        "| tag : Tag A x\n",
+        "theorem Tag_cases {A : Type} {x : ℤ} (u : Tag A x)",
+        "theorem Tag_principle {A : Type} {x : ℤ}",
+        "inductive Vec2 (A : Type) (x : ℤ) : Nat → Type where\n",
+        "| vnil : Vec2 A x Nat.zero\n",
+        "| vcons : {k : Nat} → A → Vec2 A x k → Vec2 A x (Nat.succ k)\n",
+        "theorem Vec2_vcons_injective {A : Type} {x : ℤ} {k : Nat}",
+        "theorem Vec2_vnil_vcons_apart {A : Type} {x : ℤ} {k : Nat}",
+        "theorem Vec2_cases {A : Type} {x : ℤ}",
+        "theorem Vec2_principle {A : Type} {x : ℤ}",
+        "def Box_read (x : ℤ) (u : Datatype.Box (x))",
+        "def Tag_read {α0 : Type} (x : ℤ) (u : Datatype.Tag α0 (x))",
+        "def Code {α3 : Type} {n : Datatype.Nat} {x : ℤ}",
+        "theorem Vec2_code",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The value-parameter fixture builds under the pin: Lean's parameterised `inductive Box (x : ℤ)`,
+/// `Tag` and indexable `Vec2`, their recursors, definitions, matches and fibre lemma typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_value_parameter_family_builds_in_lean() {
+    let scratch = Scratch::new("value-parameter-lean");
+    let (_, module) = certified_direct(&scratch, "value_parameter.ledger", "value_parameter");
+    for line in [
+        "inductive Box (x : ℤ) where",
+        "inductive Tag (A : Type) (x : ℤ) where",
+        "inductive Vec2 (A : Type) (x : ℤ) : Nat → Type where",
+        "theorem Box_principle",
+        "theorem Tag_principle",
+        "theorem Vec2_principle",
+        "theorem Vec2_code",
+        "def Box_read",
+        "def Code",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]

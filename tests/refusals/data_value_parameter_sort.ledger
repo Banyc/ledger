@@ -1,0 +1,12 @@
+# A value parameter determines the sort: a `Box(3)` value does not check where `Box(4)` is
+# required, because `Box(3)` and `Box(4)` are distinct sorts.
+data Box(x : Int) = box
+
+def Use(k : Box(4)) : Int = match k with
+  | box => 0
+
+lemma Bad(u : Box(3)):
+  given 1: Use(u) = 0
+  prove: Use(u) = 0
+  proof:
+    2. Use(u) = 0 by hypothesis(1)

@@ -1,0 +1,72 @@
+# A value parameter on a data sort: a leading header item `x : Int` no constructor constrains.
+# `Box(x)` and `Tag(A, x)` have one element at every value of `x` (distinct sorts at distinct
+# values), `Vec2(A, x, n)` fixes `x` as a parameter while each constructor constrains the index
+# `n`, and the laws, definitions and fibre induction check. `docs/shape.md` §2.4 states the form,
+# its laws and its emission.
+data Box(x : Int) = box
+
+def Box_read(x : Int, u : Box(x)) : Int =
+  match u with
+  | box => x
+
+lemma Box_read_box(x : Int):
+  given 1: Box_read(x, Box_box) = x
+  prove: Box_read(x, Box_box) = x
+  proof:
+    2. Box_read(x, Box_box) = x by hypothesis(1)
+
+lemma Box_ind(x : Int):
+  given 1: Box_read(x, Box_box) = x
+  prove: all u in Box(x): Box_read(x, u) = x
+  proof:
+    2. all u in Box(x): Box_read(x, u) = x by data_induction(1, P = Box_read(x, u) = x)
+
+data Tag(A, x : Int) = tag
+
+def Tag_read(x : Int, u : Tag(A, x)) : Int =
+  match u with
+  | tag => x
+
+lemma Tag_read_tag(x : Int):
+  given 1: Tag_read(x, Tag_tag) = x
+  prove: Tag_read(x, Tag_tag) = x
+  proof:
+    2. Tag_read(x, Tag_tag) = x by hypothesis(1)
+
+lemma Tag_ind(x : Int):
+  given 1: Tag_read(x, Tag_tag) = x
+  prove: all u in Tag(A, x): Tag_read(x, u) = x
+  proof:
+    2. all u in Tag(A, x): Tag_read(x, u) = x by data_induction(1, P = Tag_read(x, u) = x)
+
+data Nat = zero | succ(Nat)
+data Vec2(A, x : Int, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec2(A, x, k)) at n = Nat_succ(k)
+
+lemma Vec2_vcons_inj(a : A, xs : Vec2(A, x, k), b : A, ys : Vec2(A, x, k)):
+  given 1: Vec2_vcons(a, xs) = Vec2_vcons(b, ys)
+  prove: a = b && xs = ys
+  proof:
+    2. a = b && xs = ys by data_inj(1)
+
+lemma Vec2_apart(a : A, xs : Vec2(A, x, k)):
+  given 1: Vec2_vnil = Vec2_vcons(a, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def Code(v : Vec2(A, x, n)) : Nat =
+  match v with
+  | vnil => Nat_zero
+  | vcons(a, xs) => Nat_succ(Code(xs))
+
+lemma Code_vcons(a : A, xs : Vec2(A, x, k)):
+  prove: Code(Vec2_vcons(a, xs)) = Nat_succ(Code(xs))
+  proof:
+    1. Code(Vec2_vcons(a, xs)) = Nat_succ(Code(xs)) by eq_refl
+
+lemma Vec2_code(x : Int, n : Nat):
+  given 1: Code(Vec2_vnil) = Nat_zero
+  given 2: all k in Nat: all a in A: all xs in Vec2(A, x, k): Code(xs) = k => Code(Vec2_vcons(a, xs)) = Nat_succ(k)
+  prove: all v in Vec2(A, x, n): Code(v) = n
+  proof:
+    3. all v in Vec2(A, x, n): Code(v) = n by data_induction(1, 2, P = Code(v) = n)

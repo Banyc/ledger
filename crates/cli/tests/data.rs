@@ -698,6 +698,34 @@ fn an_indexed_bag_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A value parameter: `Box(x)` and `Tag(A, x)` have one element at every value, `Vec2(A, x, n)`
+/// fixes `x` while constructors constrain index `n`; the laws, definitions and fibre induction check.
+#[test]
+fn a_value_parameter_family_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/value_parameter.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Box",
+        "ok   fun    Box_read",
+        "ok   lemma Box_read_box",
+        "ok   lemma Box_ind",
+        "ok   data   Tag",
+        "ok   fun    Tag_read",
+        "ok   lemma Tag_read_tag",
+        "ok   lemma Tag_ind",
+        "ok   data   Vec2",
+        "ok   lemma Vec2_vcons_inj",
+        "ok   lemma Vec2_apart",
+        "ok   fun    Code",
+        "ok   lemma Code_vcons",
+        "ok   lemma Vec2_code",
+        "15 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a tuple of indices: `Pair(A, n, m)` at two declared-sort components
 /// and the equality family `Id(A, x, y)` whose constructor equates its two index components. The
 /// fixture uses data_inj/data_disjoint, structural recursion, fibre induction and match refinement.

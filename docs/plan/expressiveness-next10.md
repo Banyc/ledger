@@ -45,6 +45,56 @@ recursor generalizes). Requirements:
 Fixture: `tests/data/value_parameter.ledger` (`Box`, `Tag`, a parameter-plus-index family, their
 laws and a definition), pinned in the CLI and certify tests with a Lean build.
 
+## R1 measured
+
+**Landed.** A value parameter is a leading `data` header item `x : Sort` at `Int` or a declared sort
+that no constructor constrains; `Data::classify_parameters` splits the parsed header structurally
+before normalization, keeping leading unconstrained items as `Data::value_params` and treating every
+header item from the first constrained one on as an index, so `data Vec2(A, x : Int, n : Nat) = vnil
+at n = Nat_zero | vcons(A, Vec2(A, x, k)) at n = Nat_succ(k)` has parameter `x` and index `n`, while
+`data Bad(A, n : Int, m : Int) = c at n = 0` keeps the existing `data_multi_index_undetermined`
+refusal and `data_index_undetermined` is unchanged. The sort terms are carried in `Sort::Indexed` /
+`SortName::Indexed` as value-parameter terms followed by index terms; a constructor of a
+value-parameter family introduces fresh term metavariables for its unconstrained value parameters,
+and `Sorts` unifies them with the expected or recursive-field term (a value parameter of a
+constructor's recursive field is required to be the declaration's own parameter). `Box(3)` and
+`Box(4)` are distinct sorts, and a value at one does not check where the other is required.
+
+**Laws.** A constructor is available at every value of the parameter (`Box_box : Box(k)` for any
+`k`), `data_inj` reads a constructor's fields at the same value, `data_induction` works at a fixed
+parameter (for `Box(x)`/`Tag(A, x)` by the existing non-indexed given; for `Vec2(A, x, n)` by fibre
+induction over the trailing index `n` with `x` fixed), `match` on `Box(x)` has the one `box` arm,
+and a definition over `Box(x)` or recursing over `Vec2(A, x, n)` checks.
+
+**Emission.** Lean accepts a term parameter directly, so the emission is Lean's parameterised
+inductive: `inductive Box (x : ℤ) where | box : Box x` (whose `Box.box` is `{x : ℤ} → Box x` and
+`Box.rec` is `{x : ℤ} → {motive : Box x → Sort u} → motive Box.box → (t : Box x) → motive t`),
+`inductive Tag (A : Type) (x : ℤ) where | tag : Tag A x`, and `inductive Vec2 (A : Type) (x : ℤ) :
+Nat → Type where | vnil : Vec2 A x Nat.zero | vcons : {k : Nat} → A → Vec2 A x k → Vec2 A x
+(Nat.succ k)`. The laws are parametric in the value binder (`Box_cases {x : ℤ}`, `Box_principle {x
+: ℤ} {P : Box x → Prop}`, with `Tag` and `Vec2` likewise and `Vec2_principle` at the index fibre
+with `x` fixed). The emitted `Vec2` fixture builds under the pin; no fallback to the post-hoc
+indexable form was needed.
+
+**Fixtures and refusals.** `tests/data/value_parameter.ledger` declares `Box` with `Box_read`,
+`Box_read_box`, `Box_ind`, `Tag` with `Tag_read`, `Tag_read_tag`, `Tag_ind`, `Nat`, and `Vec2` with
+`Vec2_vcons_inj`, `Vec2_apart`, `Code`, `Code_vcons`, `Vec2_code`; it checks `15 checked, 0
+refused`, pinned in `crates/cli/tests/data.rs::a_value_parameter_family_checks_with_its_laws_and_structural_definition`
+and in `crates/certify/tests/data.rs::a_value_parameter_emits_its_parameterised_inductive_and_laws`
+and `the_value_parameter_family_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`:
+`data_value_parameter_sort` (`definition Use argument 1 has sort Box[3], and its signature says
+Box[4]`) and `data_value_parameter_index_undetermined` (`c writes no constraint for component m, so
+its result index component m is undetermined`); the existing `data_index_undetermined` and
+`data_multi_index_undetermined` messages are unchanged.
+
+**Measured at this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
+`ledger primitives` is 5, and `check --audit` reports 0 unbacked; no `axiom`, no
+`source: lean:`/`from: lean:`. Witnesses are added only under `tests/`; no rule or primitive was
+added. **Reduced:** none for the value parameter and its mix with an index; the optional
+`Hom(A, B, x : Bag A)` declared-sort value-parameter fixture is not added (the sort template and
+emission path accept `Bag A`, but the fixture states `Box`, `Tag` and `Vec2`).
+
 ## 2. A field's sort at an index term (the telescope)
 
 Let a constructor field's sort apply a family at an index **term** built from the constructor's

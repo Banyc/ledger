@@ -198,6 +198,7 @@ fn data_declaration(input: &mut &str, origin: &str) -> ModalResult<Data> {
     Ok(Data {
         name,
         params,
+        value_params: Vec::new(),
         indices,
         constructors,
         from: backing(input, origin)?,

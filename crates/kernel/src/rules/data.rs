@@ -320,9 +320,11 @@ fn fibre_given(
     for (position, field) in constructor.fields.iter().enumerate().rev() {
         if field.recurs(data) {
             let tail_index: Vec<Term> = match &field.sort {
-                SortName::Indexed(_, _, terms) if !terms.is_empty() => {
-                    terms.iter().map(renamed_component).collect()
-                }
+                SortName::Indexed(_, _, terms) if terms.len() > data.value_params.len() => terms
+                    [data.value_params.len()..]
+                    .iter()
+                    .map(renamed_component)
+                    .collect(),
                 _ => {
                     return Err(format!(
                         "{}'s recursive field writes no index to induct at",
@@ -525,12 +527,14 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
     let body = facts.predicate("P")?.clone();
     let holes = holes(facts)?;
     let fibre_index = if data.indexed() {
-        let (_, index_terms) = facts.datatypes().indexed_instance(&set).ok_or_else(|| {
+        let (_, all_terms) = facts.datatypes().indexed_instance(&set).ok_or_else(|| {
             format!(
                 "data_induction over {name} binds a fibre `{name}(…, n)`, and `{}` is no fibre",
                 bind.set
             )
         })?;
+        let leading = data.value_params.len();
+        let index_terms = all_terms[leading.min(all_terms.len())..].to_vec();
         let mut vars = Vec::new();
         for index_term in index_terms {
             match normalize_index(&index_term) {
