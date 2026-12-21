@@ -729,6 +729,40 @@ keeps `data Flag = on | off(Flag)` as a refusal fixture and pins `the vnil arm o
 Vec[n], and Zip's result is Vec[m]: the constructor's index constraint is Flag_on, so the arm does not
 refine the fibre index`.
 
+A family may take a tuple of value indices, each at `Int` or at a declared parameterless data sort:
+`data Pair(A, n : Nat, m : Nat) = pair_nil at n = Nat_zero, m = Nat_zero | pair(A, Pair(A, k, j))
+at n = Nat_succ(k), m = Nat_succ(j)`, and the equality family `data Id(A, x : Nat, y : Nat) = refl
+at x = y`. Each constructor writes one constraint per component; a recursive field's index is a
+tuple of local index variables (`Pair(A, k, j)` binds `k` and `j`), and the constraint tuple
+determines each component from those variables. An equation between two index components (`refl at x
+= y`) unifies them and chooses the common index as a free local variable, which the constructor
+carries as an implicit index field (`Id_refl(x)` has one field at `Nat`); a constraint that omits a
+component (`c at n = 0`) is refused with `c writes no constraint for component m, so its result index
+component m is undetermined`, a recursive index tuple whose variable no component constraint
+determines is refused with `c's recursive field index tuple binds j, and its constraints do not
+mention it, so they do not determine component m`, and a recursive field whose index tuple has the
+wrong arity is refused with `c's recursive field writes Bad(A, k), and a recursive field is at a
+local index variable tuple of 2 component(s)`. `tests/refusals/data_multi_index_undetermined.ledger`,
+`data_multi_index_tuple.ledger` and `data_multi_index_malformed.ledger` pin those messages.
+`tests/data/indexed_multi.ledger` states `Pair` with its injectivity, disjointness, structural
+recursion and fibre induction, `Id` with its match refinement and fibre induction, and an
+`Int`-tuple `IPair(A, 0, 1)` sort (`16 checked, 0 refused`), pinned in `crates/cli/tests/data.rs`
+and with emission and a Lean build in `crates/certify/tests/data.rs`.
+
+Lean emission writes the multi-index `inductive Pair (A : Type) : Nat → Nat → Type` with
+`| pair_nil : Pair A Nat.zero Nat.zero` and `| pair : {k : Nat} → {j : Nat} → A → Pair A k j → Pair A
+(Nat.succ k) (Nat.succ j)`, and `inductive Id (A : Type) : Nat → Nat → Type` with
+`| refl : (x : Nat) → Id A x x`. The `Id` constructor's index is forced by its field, so Lean gives
+it no `injEq`; the emitted `Id_refl_injective` is the trivial law at the forced index, while
+`Id_cases` is the disjunction `∃ f0, idx0 = f0 ∧ idx1 = f0 ∧ HEq u (Id.refl f0)` and `Id_principle`
+is the two-component recursor prover `∀ idx0 idx1 u, P idx0 idx1 u`. `Pair_cases` and
+`Pair_principle` carry both component constraints and the recursor at `P : (n m : Nat) → Pair A n m →
+Prop`; the apartness law carries a `Nat.zero = Nat.succ` equality per component whose index sort is
+apart and closes by that sort's own apartness (`exact Nat_zero_succ_apart k hn0`). Fibre induction
+binds each index component in the motive (`fun («fibre.index0» : Nat) («fibre.index1» : Nat) (v :
+…) => …`), each step binds its constructor's local index tuple and component constraints, and a match
+on `Id` reads the forced field from the scrutinee's own index component.
+
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
 step does not need a varying index checks: the emitted helper (`Vec_fold`) takes the index as an

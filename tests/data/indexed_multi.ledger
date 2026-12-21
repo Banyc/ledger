@@ -1,0 +1,82 @@
+# A value-indexed family at a tuple of indices: `Pair(A, n, m)` has two declared-sort index
+# components, and `Id(A, x, y)` is the equality family whose constructor constrains the two
+# components equal (`refl at x = y`). `docs/shape.md` §2.4 states the tuple index form, its laws
+# and its emission.
+data Nat = zero | succ(Nat)
+
+data Pair(A, n : Nat, m : Nat) =
+  pair_nil at n = Nat_zero, m = Nat_zero |
+  pair(A, Pair(A, k, j)) at n = Nat_succ(k), m = Nat_succ(j)
+
+# The constructor is injective at its shared index tuple.
+lemma Pair_pair_inj(x : A, xs : Pair(A, k, j), y : A, ys : Pair(A, k, j)):
+  given 1: Pair_pair(x, xs) = Pair_pair(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+# The two constructors constrain disjoint index tuples by the index sort's own apartness.
+lemma Pair_apart(x : A, xs : Pair(A, k, j)):
+  given 1: Pair_pair_nil = Pair_pair(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition descending on the recursive field at its constrained tuple tail.
+def Count(v : Pair(A, n, m)) : Nat =
+  match v with
+  | pair_nil => Nat_zero
+  | pair(x, xs) => Nat_succ(Count(xs))
+
+lemma Count_pair(x : A, xs : Pair(A, k, j)):
+  prove: Count(Pair_pair(x, xs)) = Nat_succ(Count(xs))
+  proof:
+    1. Count(Pair_pair(x, xs)) = Nat_succ(Count(xs)) by eq_refl
+
+# Fibre induction: the motive mentions the index tuple `(n, m)`, each step discharges both
+# component constraints, and the recursive hypothesis sits at the tail's tuple.
+lemma Pair_count(n : Nat, m : Nat):
+  given 1: Count(Pair_pair_nil) = Nat_zero
+  given 2: all k in Nat: all j in Nat: all x in A: all xs in Pair(A, k, j): Count(xs) = k => Count(Pair_pair(x, xs)) = Nat_succ(k)
+  prove: all v in Pair(A, n, m): Count(v) = n
+  proof:
+    3. all v in Pair(A, n, m): Count(v) = n by data_induction(1, 2, P = Count(v) = n)
+
+# The equality family: `refl` equates the two index components and carries the common index as its
+# implicit index field; a match refines both components to that field.
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+def Id_left(v : Id(A, x, y)) : Nat =
+  match v with
+  | refl(k) => k
+
+lemma Id_left_refl(k : Nat):
+  prove: Id_left(Id_refl(k)) = k
+  proof:
+    1. Id_left(Id_refl(k)) = k by eq_refl
+
+lemma Id_left_fibre(x : Nat, y : Nat):
+  given 1: all k in Nat: Id_left(Id_refl(k)) = k
+  prove: all v in Id(A, x, y): Id_left(v) = x
+  proof:
+    2. all v in Id(A, x, y): Id_left(v) = x by data_induction(1, P = Id_left(v) = x)
+
+def Id_diag(v : Id(A, a, b)) : Id(A, a, a) =
+  match v with
+  | refl(k) => Id_refl(k)
+
+lemma Id_diag_refl(a : A, k : Nat):
+  prove: Id_diag(Id_refl(k)) = Id_refl(k)
+  proof:
+    1. Id_diag(Id_refl(k)) = Id_refl(k) by eq_refl
+
+# A tuple of Int indices is a sort at its tuple: `IPair(A, 0, 1)`.
+data IPair(A, n : Int, m : Int) = ipair at n = 0, m = 1
+
+lemma IPair_self:
+  given 1: IPair_ipair = IPair_ipair
+  prove: IPair_ipair = IPair_ipair
+  proof:
+    2. IPair_ipair = IPair_ipair by eq_refl
+
+def IPair_at(v : IPair(A, 0, 1)) : Int = 0

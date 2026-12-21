@@ -74,17 +74,19 @@ pub struct IndexConstraint {
 pub struct Constructor {
     pub name: Name,
     pub fields: Vec<Field>,
-    /// The index constraint an indexed constructor writes; `None` for a family with no index.
-    pub constraint: Option<IndexConstraint>,
+    /// One index constraint per component once resolved (`at x = y` unifies two components); empty
+    /// for a family with no index.
+    pub constraints: Vec<IndexConstraint>,
 }
 
-/// One field of a constructor: the sort the values it carries have, and the names that sort is written
-/// at. A parameter, the declared sort and another declaration's sort are one shape here.
+/// One field: its sort and the names it is written at, or the index variable of a synthesized
+/// index field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub sort: SortName,
-    /// The names the sort is written at: `Tree(A)` writes one, `Tree` and `Z` write none.
     pub arguments: Vec<Name>,
+    /// The local index variable a synthesized index field binds (`refl`'s `x`), `None` otherwise.
+    pub index_var: Option<Name>,
 }
 
 impl Field {
@@ -300,8 +302,13 @@ impl Data {
             let fields: Vec<String> = constructor.fields.iter().map(Field::text).collect();
             format!("{}({})", constructor.name, fields.join(", "))
         };
-        if let Some(constraint) = &constructor.constraint {
-            text.push_str(&format!(" at {} = {}", constraint.name, constraint.value));
+        if !constructor.constraints.is_empty() {
+            let written: Vec<String> = constructor
+                .constraints
+                .iter()
+                .map(|constraint| format!("{} = {}", constraint.name, constraint.value))
+                .collect();
+            text.push_str(&format!(" at {}", written.join(", ")));
         }
         text
     }
@@ -339,55 +346,76 @@ impl Data {
     /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
     /// declared container or refused as what it is not.
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
-        if self.indices.len() > 1 {
-            return Err(format!(
-                "{} declares {} index parameters, and a family takes one value index",
-                self.name,
-                self.indices.len()
-            ));
-        }
-        if let Some(index) = self.index() {
-            let declared_index = match &index.sort {
-                SortName::Int => None,
-                SortName::Opaque(name) => containers
-                    .get(name)
-                    .filter(|data| data.params.is_empty() && data.indices.is_empty()),
-                _ => None,
-            };
-            if index.sort != SortName::Int && declared_index.is_none() {
-                return Err(format!(
-                    "{}'s index {} is written at {}, and an indexed family's index is an Int: a \
-                     sort index (a family indexed by types) stays out of scope",
-                    self.name, index.name, index.sort
-                ));
-            }
-            for constructor in &self.constructors {
-                let Some(constraint) = &constructor.constraint else {
-                    return Err(format!(
-                        "{} writes no `at {} = …` constraint, so its result index is undetermined",
-                        constructor.name, index.name
-                    ));
+        if self.indexed() {
+            for index in &self.indices {
+                let declared_index = match &index.sort {
+                    SortName::Int => None,
+                    SortName::Opaque(name) => containers
+                        .get(name)
+                        .filter(|data| data.params.is_empty() && data.indices.is_empty()),
+                    _ => None,
                 };
-                if constraint.name != index.name {
+                if index.sort != SortName::Int && declared_index.is_none() {
                     return Err(format!(
-                        "{} constrains `{}`, and {}'s index is {}",
-                        constructor.name, constraint.name, self.name, index.name
+                        "{}'s index {} is written at {}, and an indexed family's index is an Int: a \
+                         sort index (a family indexed by types) stays out of scope",
+                        self.name, index.name, index.sort
                     ));
                 }
-                let mut bound = Vec::new();
-                for field in &constructor.fields {
-                    if let SortName::Indexed(name, _, terms) = &field.sort {
-                        if name != &self.name {
-                            return Err(format!(
-                                "{}'s field writes {}, and an indexed field of another family is \
-                                 outside this declaration",
-                                constructor.name,
-                                field.text()
-                            ));
-                        }
-                        if let Some(Term::Var(variable)) = terms.first() {
-                            bound.push(variable.clone());
-                        } else {
+            }
+            if let Some(index) = self.index() {
+                for constructor in &self.constructors {
+                    if constructor.constraints.len() > 1 {
+                        return Err(format!(
+                            "{} writes {} constraints, and {}'s index is the one component {}",
+                            constructor.name,
+                            constructor.constraints.len(),
+                            self.name,
+                            index.name
+                        ));
+                    }
+                    let Some(constraint) = constructor.constraints.first() else {
+                        return Err(format!(
+                            "{} writes no `at {} = …` constraint, so its result index is undetermined",
+                            constructor.name, index.name
+                        ));
+                    };
+                    if constraint.name != index.name {
+                        return Err(format!(
+                            "{} constrains `{}`, and {}'s index is {}",
+                            constructor.name, constraint.name, self.name, index.name
+                        ));
+                    }
+                    let mut bound = Vec::new();
+                    for field in &constructor.fields {
+                        if let SortName::Indexed(name, _, terms) = &field.sort {
+                            if name != &self.name {
+                                return Err(format!(
+                                    "{}'s field writes {}, and an indexed field of another family is \
+                                     outside this declaration",
+                                    constructor.name,
+                                    field.text()
+                                ));
+                            }
+                            if terms.len() != 1 {
+                                return Err(format!(
+                                    "{}'s recursive field writes {}, and a recursive field is at a \
+                                     local index variable",
+                                    constructor.name,
+                                    field.text()
+                                ));
+                            }
+                            if let Some(Term::Var(variable)) = terms.first() {
+                                bound.push(variable.clone());
+                            } else {
+                                return Err(format!(
+                                    "{}'s recursive field writes {}, and a recursive field is at a \
+                                     local index variable",
+                                    constructor.name,
+                                    field.text()
+                                ));
+                            }
+                        } else if field.recurs(self) {
                             return Err(format!(
                                 "{}'s recursive field writes {}, and a recursive field is at a \
                                  local index variable",
@@ -396,56 +424,108 @@ impl Data {
                             ));
                         }
                     }
-                }
-                let mut value_vars = BTreeSet::new();
-                if let Some(sort) = declared_index {
-                    check_index_term(
-                        self.name.as_str(),
-                        constructor,
-                        sort,
-                        containers,
-                        &constraint.value,
-                        &mut value_vars,
-                    )?;
-                } else {
-                    index_vars(&constraint.value, &mut value_vars);
-                }
-                for variable in &value_vars {
-                    if !bound.contains(variable) {
-                        return Err(format!(
-                            "{}'s constraint `{} = {}` mentions {variable}, which no field's index \
-                             binds, so it does not determine the constructor's result index",
-                            constructor.name, constraint.name, constraint.value
-                        ));
+                    let mut value_vars = BTreeSet::new();
+                    let declared_index = match &index.sort {
+                        SortName::Int => None,
+                        SortName::Opaque(name) => containers
+                            .get(name)
+                            .filter(|data| data.params.is_empty() && data.indices.is_empty()),
+                        _ => None,
+                    };
+                    if let Some(sort) = declared_index {
+                        check_index_term(
+                            self.name.as_str(),
+                            constructor,
+                            sort,
+                            containers,
+                            &constraint.name,
+                            &constraint.value,
+                            &constraint.value,
+                            &mut value_vars,
+                        )?;
+                    } else {
+                        index_vars(&constraint.value, &mut value_vars);
+                    }
+                    for variable in &value_vars {
+                        if !bound.contains(variable) {
+                            return Err(format!(
+                                "{}'s constraint `{} = {}` mentions {variable}, which no field's index \
+                                 binds, so it does not determine the constructor's result index",
+                                constructor.name, constraint.name, constraint.value
+                            ));
+                        }
+                    }
+                    for variable in &bound {
+                        if !value_vars.contains(variable) {
+                            return Err(format!(
+                                "{}'s recursive field is at index {variable}, and its constraint `{} = {}` \
+                                 puts the result index outside that field's index",
+                                constructor.name, constraint.name, constraint.value
+                            ));
+                        }
                     }
                 }
-                for variable in &bound {
-                    if !value_vars.contains(variable) {
-                        return Err(format!(
-                            "{}'s recursive field is at index {variable}, and its constraint `{} = {}` \
-                             puts the result index outside that field's index",
-                            constructor.name, constraint.name, constraint.value
-                        ));
-                    }
-                }
+                return self.check_indexed_fields(containers);
             }
             for constructor in &self.constructors {
-                for field in &constructor.fields {
-                    if field.recurs(self) {
-                        continue;
+                let resolution = resolve_multi_constraints(self, constructor, containers)?;
+                let free: BTreeSet<Name> = resolution
+                    .free
+                    .iter()
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                for (position, index) in self.indices.iter().enumerate() {
+                    let value = &resolution.values[position];
+                    let declared_index = match &index.sort {
+                        SortName::Int => None,
+                        SortName::Opaque(name) => containers
+                            .get(name)
+                            .filter(|data| data.params.is_empty() && data.indices.is_empty()),
+                        _ => None,
+                    };
+                    let mut value_vars = BTreeSet::new();
+                    if let Some(sort) = declared_index {
+                        check_index_term(
+                            self.name.as_str(),
+                            constructor,
+                            sort,
+                            containers,
+                            &index.name,
+                            value,
+                            value,
+                            &mut value_vars,
+                        )?;
+                    } else {
+                        index_vars(value, &mut value_vars);
                     }
-                    if field.mentions(self) {
-                        return Err(format!(
-                            "{}'s field writes {} and {} is an indexed family, whose recursive \
-                             field is written at a local index variable",
-                            constructor.name,
-                            field.text(),
-                            self.name
-                        ));
+                    let bound: BTreeSet<Name> = constructor_bound_vars(self, constructor)?;
+                    for variable in &value_vars {
+                        if !bound.contains(variable) && !free.contains(variable) {
+                            return Err(format!(
+                                "{}'s constraint for {} mentions {variable}, which no field's index \
+                                 binds, so it does not determine component {}",
+                                constructor.name, value, index.name
+                            ));
+                        }
+                    }
+                    let value_set: BTreeSet<Name> = value_vars.clone();
+                    for variable in &bound {
+                        if !value_set.contains(variable)
+                            && !resolution
+                                .values
+                                .iter()
+                                .any(|term| term_mentions(term, variable))
+                        {
+                            return Err(format!(
+                                "{}'s recursive field is at index {variable}, and its constraints \
+                                 do not mention it, so they do not determine component {}",
+                                constructor.name, index.name
+                            ));
+                        }
                     }
                 }
             }
-            return Ok(());
+            return self.check_indexed_fields(containers);
         }
         for constructor in &self.constructors {
             for field in &constructor.fields {
@@ -802,6 +882,7 @@ impl Clauses {
                     fields: vec![Field {
                         sort: SortName::Int,
                         arguments: Vec::new(),
+                        index_var: None,
                     }],
                 }
             }
@@ -818,10 +899,12 @@ impl Clauses {
                         Field {
                             sort: element.clone(),
                             arguments: Vec::new(),
+                            index_var: None,
                         },
                         Field {
                             sort: SortName::Seq(Box::new(element.clone())),
                             arguments: Vec::new(),
+                            index_var: None,
                         },
                     ],
                 }
@@ -2192,18 +2275,18 @@ fn index_constructor<'a>(
 
 /// Read a declared-sort index constraint as a term built from the index sort's own constructors
 /// and the fields' local index variables, collecting the local variables it mentions.
+#[allow(clippy::too_many_arguments)]
 fn check_index_term(
     family: &str,
     constructor: &Constructor,
     sort: &Data,
     containers: &BTreeMap<Name, Data>,
+    constraint_name: &str,
+    constraint_value: &Term,
     term: &Term,
     vars: &mut BTreeSet<Name>,
 ) -> Result<(), String> {
-    let constraint = constructor
-        .constraint
-        .as_ref()
-        .expect("the caller read the constraint");
+    let _ = constructor;
     match term {
         Term::Var(name) => match index_constructor(containers, name) {
             Some((owner, declared)) if owner.name == sort.name => {
@@ -2213,8 +2296,8 @@ fn check_index_term(
                     Err(format!(
                         "{family}'s constraint `{} = {}` names {name} with no arguments, and \
                          {name} carries {} field(s)",
-                        constraint.name,
-                        constraint.value,
+                        constraint_name,
+                        constraint_value,
                         declared.fields.len()
                     ))
                 }
@@ -2223,7 +2306,7 @@ fn check_index_term(
                 "{family}'s constraint `{} = {}` names {name}, which constructs {}, and the \
                  index sort {} is not {}: a declared-sort index compares constructors of its own \
                  sort",
-                constraint.name, constraint.value, owner.name, sort.name, owner.name
+                constraint_name, constraint_value, owner.name, sort.name, owner.name
             )),
             None => {
                 vars.insert(name.clone());
@@ -2236,14 +2319,23 @@ fn check_index_term(
                     return Err(format!(
                         "{family}'s constraint `{} = {}` applies {name} to {} argument(s), and \
                          {name} carries {} field(s)",
-                        constraint.name,
-                        constraint.value,
+                        constraint_name,
+                        constraint_value,
                         args.len(),
                         declared.fields.len()
                     ));
                 }
                 for argument in args {
-                    check_index_term(family, constructor, sort, containers, argument, vars)?;
+                    check_index_term(
+                        family,
+                        constructor,
+                        sort,
+                        containers,
+                        constraint_name,
+                        constraint_value,
+                        argument,
+                        vars,
+                    )?;
                 }
                 Ok(())
             }
@@ -2251,19 +2343,518 @@ fn check_index_term(
                 "{family}'s constraint `{} = {}` names {name}, which constructs {}, and the \
                  index sort {} is not {}: a declared-sort index compares constructors of its own \
                  sort",
-                constraint.name, constraint.value, owner.name, sort.name, owner.name
+                constraint_name, constraint_value, owner.name, sort.name, owner.name
             )),
             None => Err(format!(
                 "{family}'s constraint `{} = {}` names {name}, which is no constructor of the index \
                  sort {}: a declared-sort index compares constructors of its own sort",
-                constraint.name, constraint.value, sort.name
+                constraint_name, constraint_value, sort.name
             )),
         },
         other => Err(format!(
             "{family}'s constraint `{} = {}` writes {other}, which is no constructor application \
              at the index sort {}: a declared-sort index compares constructors of its own sort",
-            constraint.name, constraint.value, sort.name
+            constraint_name, constraint_value, sort.name
         )),
+    }
+}
+
+/// The resolved index constraints of one constructor: one value term per declared index component,
+/// and the free local index variables that become implicit index fields (`refl`'s `x` in `Id`).
+#[derive(Clone, Debug)]
+pub struct IndexResolution {
+    pub values: Vec<Term>,
+    pub free: Vec<(Name, SortName)>,
+}
+
+/// The local index variables a constructor's recursive fields bind: every term of every recursive
+/// field's index tuple must be a local index variable.
+pub fn constructor_bound_vars(
+    data: &Data,
+    constructor: &Constructor,
+) -> Result<BTreeSet<Name>, String> {
+    let mut bound = BTreeSet::new();
+    for field in &constructor.fields {
+        match &field.sort {
+            SortName::Indexed(name, _, terms) if name == &data.name => {
+                if terms.len() != data.indices.len() {
+                    return Err(format!(
+                        "{}'s recursive field writes {}, and {} declares {} index component(s), \
+                         not {}",
+                        constructor.name,
+                        field.text(),
+                        data.name,
+                        data.indices.len(),
+                        terms.len()
+                    ));
+                }
+                for term in terms {
+                    match term {
+                        Term::Var(variable) => {
+                            bound.insert(variable.clone());
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{}'s recursive field writes {}, and a recursive field is at a \
+                                 local index variable",
+                                constructor.name,
+                                field.text()
+                            ));
+                        }
+                    }
+                }
+            }
+            SortName::Indexed(name, _, _) if name != &data.name => {
+                return Err(format!(
+                    "{}'s field writes {}, and an indexed field of another family is outside \
+                     this declaration",
+                    constructor.name,
+                    field.text()
+                ));
+            }
+            _ if field.recurs(data) => {
+                return Err(format!(
+                    "{}'s recursive field writes {}, and a recursive field is at a local index \
+                     variable tuple of {} component(s)",
+                    constructor.name,
+                    field.text(),
+                    data.indices.len()
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(bound)
+}
+
+fn term_vars(term: &Term, into: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            into.insert(name.clone());
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            term_vars(a, into);
+            term_vars(b, into);
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for arg in args {
+                term_vars(arg, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Resolve a multi-index constructor's equations into one value per component; an equated class
+/// with no field-bound assignment is one free index variable carried as an implicit index field.
+pub fn resolve_multi_constraints(
+    data: &Data,
+    constructor: &Constructor,
+    containers: &BTreeMap<Name, Data>,
+) -> Result<IndexResolution, String> {
+    let components: BTreeMap<Name, usize> = data
+        .indices
+        .iter()
+        .enumerate()
+        .map(|(position, index)| (index.name.clone(), position))
+        .collect();
+    let bound = constructor_bound_vars(data, constructor)?;
+    let mut parent: Vec<usize> = (0..data.indices.len()).collect();
+    fn find(parent: &mut [usize], mut at: usize) -> usize {
+        while parent[at] != at {
+            parent[at] = parent[parent[at]];
+            at = parent[at];
+        }
+        at
+    }
+    fn union(parent: &mut [usize], left: usize, right: usize) {
+        let left = find(parent, left);
+        let right = find(parent, right);
+        if left != right {
+            parent[right] = left;
+        }
+    }
+    let mut assignments: Vec<Option<Term>> = vec![None; data.indices.len()];
+    let mut seen = BTreeSet::new();
+    for constraint in &constructor.constraints {
+        let Some(&position) = components.get(&constraint.name) else {
+            let written: Vec<String> = data
+                .indices
+                .iter()
+                .map(|index| index.name.clone())
+                .collect();
+            return Err(format!(
+                "{}'s constraint names `{}`, and {}'s index components are {}",
+                constructor.name,
+                constraint.name,
+                data.name,
+                written.join(", ")
+            ));
+        };
+        if !seen.insert(position) {
+            return Err(format!(
+                "{} constrains component `{}` twice",
+                constructor.name, constraint.name
+            ));
+        }
+        if let Term::Var(name) = &constraint.value
+            && let Some(&other) = components.get(name)
+        {
+            union(&mut parent, position, other);
+            continue;
+        }
+        if assignments[position].is_some() {
+            return Err(format!(
+                "{} constrains component `{}` twice",
+                constructor.name, constraint.name
+            ));
+        }
+        assignments[position] = Some(constraint.value.clone());
+    }
+    let mut values: Vec<Option<Term>> = vec![None; data.indices.len()];
+    let mut free: Vec<(Name, SortName)> = Vec::new();
+    let mut free_names: BTreeSet<Name> = BTreeSet::new();
+    let mut visiting: BTreeSet<usize> = BTreeSet::new();
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_component(
+        constructor_name: &str,
+        component: usize,
+        parent: &mut [usize],
+        assignments: &[Option<Term>],
+        components: &BTreeMap<Name, usize>,
+        data: &Data,
+        values: &mut [Option<Term>],
+        free: &mut Vec<(Name, SortName)>,
+        free_names: &mut BTreeSet<Name>,
+        visiting: &mut BTreeSet<usize>,
+    ) -> Result<Term, String> {
+        let root = find(parent, component);
+        if let Some(held) = &values[component] {
+            return Ok(held.clone());
+        }
+        if !visiting.insert(root) {
+            return Err(format!(
+                "{}'s index constraints determine `{}` from itself",
+                data.name, data.indices[root].name
+            ));
+        }
+        let members: Vec<usize> = (0..data.indices.len())
+            .filter(|&position| find(parent, position) == root)
+            .collect();
+        let assignment = members
+            .iter()
+            .filter_map(|&member| {
+                assignments[member]
+                    .as_ref()
+                    .map(|term| (member, term.clone()))
+            })
+            .collect::<Vec<_>>();
+        if assignment.len() > 1 {
+            return Err(format!(
+                "{}'s constraints determine `{}` twice",
+                data.name, data.indices[root].name
+            ));
+        }
+        let value = if let Some((_, term)) = assignment.first() {
+            #[allow(clippy::too_many_arguments)]
+            fn substitute_components(
+                constructor_name: &str,
+                term: &Term,
+                parent: &mut [usize],
+                assignments: &[Option<Term>],
+                components: &BTreeMap<Name, usize>,
+                data: &Data,
+                values: &mut [Option<Term>],
+                free: &mut Vec<(Name, SortName)>,
+                free_names: &mut BTreeSet<Name>,
+                visiting: &mut BTreeSet<usize>,
+            ) -> Result<Term, String> {
+                Ok(match term {
+                    Term::Var(name) => match components.get(name) {
+                        Some(&other) => resolve_component(
+                            constructor_name,
+                            other,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?,
+                        None => term.clone(),
+                    },
+                    Term::Add(a, b) => Term::Add(
+                        Box::new(substitute_components(
+                            constructor_name,
+                            a,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                        Box::new(substitute_components(
+                            constructor_name,
+                            b,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                    ),
+                    Term::Sub(a, b) => Term::Sub(
+                        Box::new(substitute_components(
+                            constructor_name,
+                            a,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                        Box::new(substitute_components(
+                            constructor_name,
+                            b,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                    ),
+                    Term::Mul(a, b) => Term::Mul(
+                        Box::new(substitute_components(
+                            constructor_name,
+                            a,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                        Box::new(substitute_components(
+                            constructor_name,
+                            b,
+                            parent,
+                            assignments,
+                            components,
+                            data,
+                            values,
+                            free,
+                            free_names,
+                            visiting,
+                        )?),
+                    ),
+                    Term::Call(head, args) => Term::Call(
+                        head.clone(),
+                        args.iter()
+                            .map(|arg| {
+                                substitute_components(
+                                    constructor_name,
+                                    arg,
+                                    parent,
+                                    assignments,
+                                    components,
+                                    data,
+                                    values,
+                                    free,
+                                    free_names,
+                                    visiting,
+                                )
+                            })
+                            .collect::<Result<_, _>>()?,
+                    ),
+                    other => other.clone(),
+                })
+            }
+            substitute_components(
+                constructor_name,
+                term,
+                parent,
+                assignments,
+                components,
+                data,
+                values,
+                free,
+                free_names,
+                visiting,
+            )?
+        } else if members.len() > 1 {
+            let representative = *members.iter().min().expect("a class has a member");
+            let name = data.indices[representative].name.clone();
+            let sort = data.indices[representative].sort.clone();
+            if free_names.insert(name.clone()) {
+                free.push((name.clone(), sort));
+            }
+            Term::Var(name)
+        } else {
+            let name = &data.indices[root].name;
+            return Err(format!(
+                "{} writes no constraint for component {}, so its result index component {} is \
+                 undetermined",
+                constructor_name, name, name
+            ));
+        };
+        visiting.remove(&root);
+        for member in members {
+            values[member] = Some(value.clone());
+        }
+        Ok(value)
+    }
+    for component in 0..data.indices.len() {
+        resolve_component(
+            &constructor.name,
+            component,
+            &mut parent,
+            &assignments,
+            &components,
+            data,
+            &mut values,
+            &mut free,
+            &mut free_names,
+            &mut visiting,
+        )?;
+    }
+    let resolved: Vec<Term> = values
+        .into_iter()
+        .map(|value| value.expect("every component is resolved"))
+        .collect();
+    for (position, value) in resolved.iter().enumerate() {
+        let mut vars = BTreeSet::new();
+        term_vars(value, &mut vars);
+        for variable in vars {
+            if bound.contains(&variable)
+                || free_names.contains(&variable)
+                || index_constructor(containers, &variable).is_some()
+            {
+                continue;
+            }
+            return Err(format!(
+                "{}'s constraint for component {} mentions {}, which no field's index binds, so \
+                 it does not determine component {}",
+                constructor.name,
+                data.indices[position].name,
+                variable,
+                data.indices[position].name
+            ));
+        }
+    }
+    for field in &constructor.fields {
+        if let SortName::Indexed(name, _, terms) = &field.sort
+            && name == &data.name
+        {
+            for (position, term) in terms.iter().enumerate() {
+                if let Term::Var(variable) = term
+                    && !resolved.iter().any(|value| term_mentions(value, variable))
+                {
+                    let component = data
+                        .indices
+                        .get(position)
+                        .map(|index| index.name.as_str())
+                        .unwrap_or("the result index");
+                    return Err(format!(
+                        "{}'s recursive field index tuple binds {}, and its constraints do not \
+                         mention it, so they do not determine component {}",
+                        constructor.name, variable, component
+                    ));
+                }
+            }
+        }
+    }
+    Ok(IndexResolution {
+        values: resolved,
+        free,
+    })
+}
+
+/// The declaration with its index constraints resolved to one value per component and each free
+/// index variable carried as an implicit index field. A declaration with no index is unchanged, and
+/// materializing an already materialized declaration is the identity.
+pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Result<Data, String> {
+    if !data.indexed() {
+        return Ok(data.clone());
+    }
+    if data.constructors.iter().any(|constructor| {
+        constructor
+            .fields
+            .iter()
+            .any(|field| field.index_var.is_some())
+    }) {
+        return Ok(data.clone());
+    }
+    data.refusal_with(containers)?;
+    let mut out = data.clone();
+    for (position, constructor) in data.constructors.iter().enumerate() {
+        let resolution = if data.indices.len() == 1 {
+            let constraint = constructor
+                .constraints
+                .first()
+                .ok_or_else(|| format!("{} writes no index constraint", constructor.name))?;
+            IndexResolution {
+                values: vec![constraint.value.clone()],
+                free: Vec::new(),
+            }
+        } else {
+            resolve_multi_constraints(data, constructor, containers)?
+        };
+        out.constructors[position].constraints = data
+            .indices
+            .iter()
+            .zip(&resolution.values)
+            .map(|(index, value)| IndexConstraint {
+                name: index.name.clone(),
+                value: value.clone(),
+            })
+            .collect();
+        for (variable, sort) in resolution.free {
+            out.constructors[position].fields.push(Field {
+                sort,
+                arguments: Vec::new(),
+                index_var: Some(variable),
+            });
+        }
+    }
+    Ok(out)
+}
+
+impl Data {
+    fn check_indexed_fields(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
+        for constructor in &self.constructors {
+            for field in &constructor.fields {
+                if field.recurs(self) {
+                    continue;
+                }
+                if field.mentions(self) {
+                    return Err(format!(
+                        "{}'s field writes {} and {} is an indexed family, whose recursive \
+                         field is written at a local index variable",
+                        constructor.name,
+                        field.text(),
+                        self.name
+                    ));
+                }
+            }
+        }
+        let _ = containers;
+        Ok(())
     }
 }
 
@@ -2284,12 +2875,12 @@ fn index_vars(term: &Term, into: &mut BTreeSet<Name>) {
 /// the kernel and the emitter read one shape for a family at its index: `Vec(A, n)` written with a
 /// bare variable becomes the same `Indexed` node as `Vec(A, n + 1)`.
 pub fn normalize_indexed(declarations: &mut [Decl]) {
-    let mut shape: BTreeMap<Name, usize> = BTreeMap::new();
+    let mut shape: BTreeMap<Name, (usize, usize)> = BTreeMap::new();
     for declaration in declarations.iter() {
         if let Decl::Data(data) = declaration
-            && data.indices.len() == 1
+            && !data.indices.is_empty()
         {
-            shape.insert(data.name.clone(), data.params.len());
+            shape.insert(data.name.clone(), (data.params.len(), data.indices.len()));
         }
     }
     if shape.is_empty() {
@@ -2300,7 +2891,7 @@ pub fn normalize_indexed(declarations: &mut [Decl]) {
     }
 }
 
-fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, usize>) {
+fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, usize)>) {
     match declaration {
         Decl::Def(def) => {
             for param in &mut def.params {
@@ -2342,30 +2933,31 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, usize>) 
                 normalize_sort(&mut index.sort, shape);
             }
             let self_params = data.params.len();
-            let self_indexed = data.indices.len() == 1 && shape.contains_key(&data.name);
+            let self_indices = data.indices.len();
+            let self_indexed = !data.indices.is_empty() && shape.contains_key(&data.name);
             for constructor in &mut data.constructors {
-                if let Some(constraint) = &mut constructor.constraint {
+                for constraint in &mut constructor.constraints {
                     normalize_term(&mut constraint.value, shape);
                 }
                 for field in &mut constructor.fields {
                     normalize_field(field, shape);
                     if self_indexed
                         && field.sort == SortName::Opaque(data.name.clone())
-                        && field.arguments.len() == self_params + 1
+                        && field.arguments.len() == self_params + self_indices
                     {
                         let arguments: Vec<SortName> = field.arguments[..self_params]
                             .iter()
                             .cloned()
                             .map(SortName::Opaque)
                             .collect();
-                        let index = field.arguments[self_params].clone();
+                        let terms: Vec<Term> = field.arguments[self_params..]
+                            .iter()
+                            .map(|variable| Term::Var(variable.clone()))
+                            .collect();
                         *field = Field {
-                            sort: SortName::Indexed(
-                                data.name.clone(),
-                                arguments,
-                                vec![Term::Var(index)],
-                            ),
+                            sort: SortName::Indexed(data.name.clone(), arguments, terms),
                             arguments: Vec::new(),
+                            index_var: None,
                         };
                     }
                 }
@@ -2404,7 +2996,7 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, usize>) 
     }
 }
 
-fn normalize_param(param: &mut Param, shape: &BTreeMap<Name, usize>) {
+fn normalize_param(param: &mut Param, shape: &BTreeMap<Name, (usize, usize)>) {
     if let Param::Value {
         sort: Some(sort), ..
     } = param
@@ -2413,11 +3005,11 @@ fn normalize_param(param: &mut Param, shape: &BTreeMap<Name, usize>) {
     }
 }
 
-fn normalize_field(field: &mut Field, shape: &BTreeMap<Name, usize>) {
+fn normalize_field(field: &mut Field, shape: &BTreeMap<Name, (usize, usize)>) {
     normalize_sort(&mut field.sort, shape);
 }
 
-fn normalize_sort(sort: &mut SortName, shape: &BTreeMap<Name, usize>) {
+fn normalize_sort(sort: &mut SortName, shape: &BTreeMap<Name, (usize, usize)>) {
     match sort {
         SortName::Seq(inner) | SortName::Set(inner) => normalize_sort(inner, shape),
         SortName::Product(left, right) => {
@@ -2428,15 +3020,19 @@ fn normalize_sort(sort: &mut SortName, shape: &BTreeMap<Name, usize>) {
             for argument in arguments.iter_mut() {
                 normalize_sort(argument, shape);
             }
-            if let Some(&params) = shape.get(name)
-                && arguments.len() == params + 1
+            if let Some(&(params, indices)) = shape.get(name)
+                && arguments.len() == params + indices
             {
-                let trailing = arguments.pop().expect("the index argument is present");
-                let index = match trailing {
-                    SortName::Opaque(variable) => Term::Var(variable),
-                    other => crate::sort::constant(&other),
-                };
-                *sort = SortName::Indexed(name.clone(), arguments.clone(), vec![index]);
+                let mut terms: Vec<Term> = Vec::with_capacity(indices);
+                for _ in 0..indices {
+                    let trailing = arguments.pop().expect("the index argument is present");
+                    terms.push(match trailing {
+                        SortName::Opaque(variable) => Term::Var(variable),
+                        other => crate::sort::constant(&other),
+                    });
+                }
+                terms.reverse();
+                *sort = SortName::Indexed(name.clone(), arguments.clone(), terms);
             }
         }
         SortName::Indexed(name, arguments, terms) => {
@@ -2452,14 +3048,14 @@ fn normalize_sort(sort: &mut SortName, shape: &BTreeMap<Name, usize>) {
     }
 }
 
-fn normalize_body(body: &mut Body, shape: &BTreeMap<Name, usize>) {
+fn normalize_body(body: &mut Body, shape: &BTreeMap<Name, (usize, usize)>) {
     match body {
         Body::Formula(formula) => normalize_formula(formula, shape),
         Body::Term(term) => normalize_term(term, shape),
     }
 }
 
-fn normalize_formula(formula: &mut Formula, shape: &BTreeMap<Name, usize>) {
+fn normalize_formula(formula: &mut Formula, shape: &BTreeMap<Name, (usize, usize)>) {
     match formula {
         Formula::Atom(atom) => match atom {
             Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
@@ -2485,7 +3081,7 @@ fn normalize_formula(formula: &mut Formula, shape: &BTreeMap<Name, usize>) {
     }
 }
 
-fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, usize>) {
+fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, (usize, usize)>) {
     match term {
         Term::Call(_, args) | Term::Apply(_, args) => {
             for arg in args {
@@ -2558,7 +3154,7 @@ fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, usize>) {
     }
 }
 
-fn normalize_proof(proof: &mut Proof, shape: &BTreeMap<Name, usize>) {
+fn normalize_proof(proof: &mut Proof, shape: &BTreeMap<Name, (usize, usize)>) {
     for local in &mut proof.locals {
         for param in &mut local.params {
             normalize_param(param, shape);

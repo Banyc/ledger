@@ -459,15 +459,23 @@ fn collect_index_vars_from_sort(
 ) {
     match sort {
         ast::SortName::Indexed(family, arguments, terms) => {
-            let index_sort = env
+            let index_sorts: Vec<ast::SortName> = env
                 .datatype(family)
-                .and_then(|data| data.index())
-                .map(|index| index.sort.clone())
-                .unwrap_or(ast::SortName::Int);
+                .map(|data| {
+                    data.indices
+                        .iter()
+                        .map(|index| index.sort.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
             for argument in arguments {
                 collect_index_vars_from_sort(argument, env, into);
             }
-            for term in terms {
+            for (component, term) in terms.iter().enumerate() {
+                let index_sort = index_sorts
+                    .get(component)
+                    .cloned()
+                    .unwrap_or(ast::SortName::Int);
                 collect_index_vars_from_term(term, env, Some(&index_sort), into);
             }
         }
@@ -562,7 +570,7 @@ struct Walk<'a> {
 /// The two sides of a constructor equality: the sort both construct, and each side's clause and
 /// fields, which the injectivity and the apartness law are applied to.
 /// The sort, whether built-in, clause, fields and optional index of one constructor application.
-type ApplicationText = (Name, bool, Name, Vec<String>, Option<Term>);
+type ApplicationText = (Name, bool, Name, Vec<String>, Option<Vec<Term>>);
 
 struct Pairing {
     sort: Name,
@@ -570,10 +578,10 @@ struct Pairing {
     builtin: bool,
     before: Name,
     before_fields: Vec<String>,
-    before_index: Option<Term>,
+    before_index: Option<Vec<Term>>,
     after: Name,
     after_fields: Vec<String>,
-    after_index: Option<Term>,
+    after_index: Option<Vec<Term>>,
 }
 
 impl Walk<'_> {
@@ -1646,7 +1654,7 @@ impl Walk<'_> {
         }
         let (_, result_sort) = self.sorted(number, term)?;
         let index = match self.sorts.find(&result_sort) {
-            Sort::Indexed(_, index) => Some((*index).clone()),
+            Sort::Indexed(_, index) => Some(index),
             _ => None,
         };
         Ok((sort, builtin, clause, written, index))
@@ -1740,7 +1748,11 @@ impl Walk<'_> {
         }
         let held = self.name(refs, 0)?;
         if let (Some(left_index), Some(right_index)) = (&before_index, &after_index)
-            && !kernel::sort::index_equal(left_index, right_index)
+            && (left_index.len() != right_index.len()
+                || !left_index
+                    .iter()
+                    .zip(right_index)
+                    .all(|(left, right)| kernel::sort::index_equal(left, right)))
         {
             return Ok(lines_at(depth, &[format!("exact {held}")]));
         }
@@ -1776,7 +1788,10 @@ impl Walk<'_> {
         let mut arguments = first_fields;
         arguments.extend(second_fields);
         if indexed {
-            arguments.push("(by omega)".to_owned());
+            let components = data.indices.len().max(1);
+            for _ in 0..components {
+                arguments.push("(by omega)".to_owned());
+            }
         }
         arguments.push(held);
         Ok(lines_at(
@@ -1830,7 +1845,7 @@ impl Walk<'_> {
         };
         let over_sequences = matches!(self.sorts.find(&element), Sort::Seq(_));
         let fibre = if data.indexed() {
-            let (_, index_term) = self
+            let (_, index_terms) = self
                 .env
                 .datatypes()
                 .indexed_instance(&bind.set)
@@ -1841,22 +1856,28 @@ impl Walk<'_> {
                         bind.set
                     )
                 })?;
-            let index_term = self.env.normalize_term(&index_term)?;
-            match kernel::sort::normalize_index(&index_term) {
-                Term::Var(variable) => Some((variable, index_term)),
-                other => {
-                    return Err(format!(
-                        "data_induction over {name} concludes at a variable index, and `{other}` is \
-                         no variable"
-                    ));
+            let mut variables = Vec::new();
+            let mut normalized_terms = Vec::new();
+            for index_term in index_terms {
+                let term = self.env.normalize_term(&index_term)?;
+                match kernel::sort::normalize_index(&term) {
+                    Term::Var(variable) => variables.push(variable),
+                    other => {
+                        return Err(format!(
+                            "data_induction over {name} concludes at a variable index tuple, and \
+                             `{other}` is no variable"
+                        ));
+                    }
                 }
+                normalized_terms.push(term);
             }
+            Some((variables, normalized_terms))
         } else {
             None
         };
         let predicate = match &fibre {
-            Some((index_var, _)) => {
-                self.fibre_predicate_text(number, &data, index_var, &predicate.clone(), &named)?
+            Some((index_vars, _)) => {
+                self.fibre_predicate_text(number, &data, index_vars, &predicate.clone(), &named)?
             }
             None => self.predicate_text(
                 number,
@@ -1946,16 +1967,21 @@ impl Walk<'_> {
         } else {
             format!("{binder} _")
         };
-        let index_sort = data
-            .index()
-            .map(|index| translate::sort_name(&index.sort))
-            .transpose()?
-            .unwrap_or(Sort::Int);
         let applied = match &fibre {
-            Some((_, index_term)) => {
-                let (recorded, _) = self.positioned(number, &index_sort, index_term)?;
-                let index_text = self.render(&recorded, index_term, &index_sort)?;
-                format!("{} {binder}", index_text)
+            Some((_, index_terms)) => {
+                let mut pieces = Vec::new();
+                for (component, index_term) in index_terms.iter().enumerate() {
+                    let index_sort = data
+                        .indices
+                        .get(component)
+                        .map(|index| translate::sort_name(&index.sort))
+                        .transpose()?
+                        .unwrap_or(Sort::Int);
+                    let (recorded, _) = self.positioned(number, &index_sort, index_term)?;
+                    pieces.push(self.render(&recorded, index_term, &index_sort)?);
+                }
+                pieces.push(binder.clone());
+                pieces.join(" ")
             }
             None => binder.clone(),
         };
@@ -1969,12 +1995,12 @@ impl Walk<'_> {
     }
 
     /// The fibre motive of an indexed family: `fun (m : ℤ) (v : Vec A m) => body` with the
-    /// conclusion's index variable read as the motive's own.
+    /// conclusion's index variables read as the motive's own, one binder per index component.
     fn fibre_predicate_text(
         &mut self,
         number: u32,
         data: &ast::Data,
-        index_var: &Name,
+        index_vars: &[Name],
         body: &Formula,
         named: &[Name],
     ) -> Result<String, String> {
@@ -1983,20 +2009,31 @@ impl Walk<'_> {
             .get(&number)
             .cloned()
             .ok_or_else(|| format!("step {number} is not in scope"))?;
-        let index_lean = "«fibre.index»".to_owned();
-        let body = kernel::subst::substitute(
-            body,
-            index_var,
-            &Term::Var(index_lean.clone()),
-            &mut Fresh::default(),
-        );
-        let index_sort = data
-            .index()
+        let index_leanes: Vec<String> = if data.indices.len() == 1 {
+            vec!["«fibre.index»".to_owned()]
+        } else {
+            (0..data.indices.len())
+                .map(|component| format!("«fibre.index{component}»"))
+                .collect()
+        };
+        let mut body = body.clone();
+        for (variable, lean) in index_vars.iter().zip(&index_leanes) {
+            body = kernel::subst::substitute(
+                &body,
+                variable,
+                &Term::Var(lean.clone()),
+                &mut Fresh::default(),
+            );
+        }
+        let index_sorts: Vec<Sort> = data
+            .indices
+            .iter()
             .map(|index| translate::sort_name(&index.sort))
-            .transpose()?
-            .unwrap_or(Sort::Int);
+            .collect::<Result<_, _>>()?;
         let mut inner = scope.clone();
-        inner.bind(index_lean.clone(), index_sort.clone());
+        for (lean, sort) in index_leanes.iter().zip(&index_sorts) {
+            inner.bind(lean.clone(), sort.clone());
+        }
         let holes = predicate_holes(
             "P",
             1,
@@ -2007,18 +2044,28 @@ impl Walk<'_> {
         )?
         .ok_or_else(|| "the argument for P must have one free variable".to_owned())?;
         let hole = holes.holes[0].clone();
-        let element = Sort::Indexed(data.name.clone(), Box::new(Term::Var(index_lean.clone())));
+        let element = Sort::Indexed(
+            data.name.clone(),
+            index_leanes
+                .iter()
+                .map(|lean| Term::Var(lean.clone()))
+                .collect(),
+        );
         inner.bind(hole.clone(), element.clone());
         let normalized = self.env.normalize(&body)?;
         let mut recorded = Recorded::default();
         translate::elaborate(self.env, self.sorts, &mut recorded, &normalized, &inner)?;
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
-        let index_type = ctx.sort(&index_sort)?;
+        let mut index_binders = String::new();
+        for (lean, sort) in index_leanes.iter().zip(&index_sorts) {
+            let index_type = ctx.sort(sort)?;
+            index_binders.push_str(&format!("({lean} : {index_type}) "));
+        }
         let hole_sort = ctx.sort(&element)?;
         let text = ctx.formula(&normalized)?;
         Ok(format!(
-            "fun ({index_lean} : {index_type}) ({hole} : {hole_sort}) => {text}"
+            "fun {index_binders}({hole} : {hole_sort}) => {text}"
         ))
     }
 

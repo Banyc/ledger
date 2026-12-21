@@ -106,7 +106,7 @@ fn names(
                     sort_name(&mut index.sort, replace)?;
                 }
                 for constructor in &mut data.constructors {
-                    if let Some(constraint) = &mut constructor.constraint {
+                    for constraint in &mut constructor.constraints {
                         term(&mut constraint.value, replace)?;
                     }
                     for field in &mut constructor.fields {

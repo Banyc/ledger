@@ -13,8 +13,8 @@ pub enum Sort {
     Complex,
     Any,
     Opaque(Name),
-    /// A declared indexed family at its value index: `Vec(A, n)` with `n` a term.
-    Indexed(Name, Box<Term>),
+    /// A declared indexed family at its index term tuple.
+    Indexed(Name, Vec<Term>),
     Set(Box<Sort>),
     Seq(Box<Sort>),
     Product(Box<Sort>, Box<Sort>),
@@ -125,7 +125,10 @@ impl Display for Sort {
                 f.pad(self.row().expect("a named sort is one row").name)
             }
             Sort::Opaque(name) => write!(f, "{name}"),
-            Sort::Indexed(name, index) => write!(f, "{name}[{index}]"),
+            Sort::Indexed(name, indices) => {
+                let written: Vec<String> = indices.iter().map(ToString::to_string).collect();
+                write!(f, "{name}[{}]", written.join(", "))
+            }
             Sort::Set(inner) => write!(f, "Set<{inner}>"),
             Sort::Seq(inner) => write!(f, "Seq<{inner}>"),
             Sort::Product(left, right) => {
@@ -276,7 +279,11 @@ impl Sorts {
                 self.compatible(&a, &c) && self.compatible(&b, &d)
             }
             (Sort::Indexed(a, x), Sort::Indexed(b, y)) => {
-                a == b && index_equal(&self.refine_index(&x), &self.refine_index(&y))
+                a == b
+                    && x.len() == y.len()
+                    && x.iter().zip(&y).all(|(left, right)| {
+                        index_equal(&self.refine_index(left), &self.refine_index(right))
+                    })
             }
             (a, b) => a == b,
         }
@@ -294,7 +301,11 @@ impl Sorts {
                 self.unify(&b, &d)
             }
             (Sort::Indexed(a, x), Sort::Indexed(b, y))
-                if a == b && index_equal(&self.refine_index(&x), &self.refine_index(&y)) =>
+                if a == b
+                    && x.len() == y.len()
+                    && x.iter().zip(&y).all(|(left, right)| {
+                        index_equal(&self.refine_index(left), &self.refine_index(right))
+                    }) =>
             {
                 Ok(())
             }

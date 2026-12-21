@@ -29,7 +29,7 @@ pub fn sequence() -> Data {
             Constructor {
                 name: "nil".to_owned(),
                 fields: Vec::new(),
-                constraint: None,
+                constraints: Vec::new(),
             },
             Constructor {
                 name: "cons".to_owned(),
@@ -37,13 +37,15 @@ pub fn sequence() -> Data {
                     Field {
                         sort: element.clone(),
                         arguments: Vec::new(),
+                        index_var: None,
                     },
                     Field {
                         sort: SortName::Seq(Box::new(element)),
                         arguments: Vec::new(),
+                        index_var: None,
                     },
                 ],
-                constraint: None,
+                constraints: Vec::new(),
             },
         ],
         from: None,
@@ -63,8 +65,9 @@ impl Datatypes {
     /// Record one declaration. A sort and a constructor term each name one declaration, so a name the
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
-        let data = &shadowed(data);
-        data.refusal_with(&self.sorts)?;
+        let shadowed = shadowed(data);
+        let materialized = ast::materialize_data(&shadowed, &self.sorts)?;
+        let data = &materialized;
         if let Some(held) = self.sorts.get(&data.name) {
             return Err(if held.builtin() {
                 format!(
@@ -241,7 +244,7 @@ impl Datatypes {
             }
             Term::Call(name, args) => {
                 let data = self.sorts.get(name)?;
-                let count = data.params.len() + usize::from(data.index().is_some());
+                let count = data.params.len() + data.indices.len();
                 if args.len() != count {
                     return None;
                 }
@@ -255,18 +258,18 @@ impl Datatypes {
         }
     }
 
-    /// The indexed family a binder set names and the term it is written at: `Vec(A, n)` is the
-    /// declaration and `n`. `None` for a family with no index or a set of any other shape.
-    pub fn indexed_instance(&self, set: &Term) -> Option<(&Data, Term)> {
+    /// The indexed family a binder set names and the index tuple it is written at: `Vec(A, n)` is
+    /// the declaration and `[n]`, `Pair(A, n, m)` the declaration and `[n, m]`. `None` for a family
+    /// with no index or a set of any other shape.
+    pub fn indexed_instance(&self, set: &Term) -> Option<(&Data, Vec<Term>)> {
         let Term::Call(name, args) = set else {
             return None;
         };
         let data = self.sorts.get(name)?;
-        data.index()?;
-        if args.len() != data.params.len() + 1 {
+        if !data.indexed() || args.len() != data.params.len() + data.indices.len() {
             return None;
         }
-        Some((data, args[data.params.len()].clone()))
+        Some((data, args[data.params.len()..].to_vec()))
     }
 
     /// The sort a term names, when the term is a written sort name: `Tree` is `Term::Var` because the
@@ -485,27 +488,51 @@ pub fn bind_index_pattern(
     }
 }
 
-/// A constructor's result index: its constraint substituted by the local index bindings its fields
-/// supplied. `None` for a family with no index.
+/// Bind a field's index tuple pattern against the actual index tuple its argument carries.
+pub fn bind_index_tuple(
+    patterns: &[Term],
+    actuals: &[Term],
+    bindings: &mut BTreeMap<Name, Term>,
+) -> Result<(), String> {
+    if patterns.len() != actuals.len() {
+        return Err(format!(
+            "the field's index tuple writes {} component(s), and the argument has {}",
+            patterns.len(),
+            actuals.len()
+        ));
+    }
+    for (pattern, actual) in patterns.iter().zip(actuals) {
+        bind_index_pattern(pattern, actual, bindings)?;
+    }
+    Ok(())
+}
+
+/// A constructor's result index tuple: each constraint component substituted by the local index
+/// bindings its fields supplied. `None` for a family with no index.
 pub fn constructor_result_index(
     data: &Data,
     index: usize,
     bindings: &BTreeMap<Name, Term>,
-) -> Result<Option<Term>, String> {
-    if data.index().is_none() {
+) -> Result<Option<Vec<Term>>, String> {
+    if !data.indexed() {
         return Ok(None);
     }
-    let constraint = data.constructors[index]
-        .constraint
-        .as_ref()
-        .ok_or_else(|| {
-            format!(
-                "{} writes no index constraint",
-                data.constructors[index].name
-            )
-        })?;
-    let term = substitute_index(&constraint.value, bindings)?;
-    Ok(Some(crate::sort::normalize_index(&term)))
+    let constructor = &data.constructors[index];
+    if constructor.constraints.len() != data.indices.len() {
+        return Err(format!(
+            "{} writes {} index constraint(s), and {} declares {} index component(s)",
+            constructor.name,
+            constructor.constraints.len(),
+            data.name,
+            data.indices.len()
+        ));
+    }
+    let mut result = Vec::with_capacity(constructor.constraints.len());
+    for constraint in &constructor.constraints {
+        let term = substitute_index(&constraint.value, bindings)?;
+        result.push(crate::sort::normalize_index(&term));
+    }
+    Ok(Some(result))
 }
 
 /// A structural witness that two index terms at a declared index sort are apart by that sort's
@@ -568,16 +595,18 @@ pub fn apartness(
     None
 }
 
-/// Whether the arm of a match at an indexed family is unreachable: the scrutinee's index and the
-/// constructor's constraint are apart at the index sort, when that sort is a declared one.
+/// Whether one component of an arm of a match at an indexed family is unreachable: the scrutinee's
+/// component index and the constructor's constraint are apart at the component's index sort, when
+/// that sort is a declared one.
 pub fn index_apartness(
     datatypes: &Datatypes,
     family: &str,
+    component: usize,
     index: &Term,
     constraint: &Term,
 ) -> Option<Apartness> {
     let data = datatypes.all().get(family)?;
-    let parameter = data.index()?;
+    let parameter = data.indices.get(component)?;
     let SortName::Opaque(sort_name) = &parameter.sort else {
         return None;
     };
@@ -628,37 +657,44 @@ fn conjoin_constraint(
     }
 }
 
-/// Refine one arm at an indexed family: the constraint is read against the scrutinee's index with
-/// every enclosing arm's substitution, an apart arm is unreachable, and the rest is conjoined field
-/// by field. The expected fibre index is that conjunction.
+/// Refine one arm at an indexed family component by component; an apart component makes the arm
+/// unreachable and the rest conjoins field by field into the expected fibre tuple.
 pub fn refine_index_arm(
     datatypes: &Datatypes,
     family: &str,
     sorts: &mut crate::sort::Sorts,
-    index: &Term,
-    constraint: &Term,
-) -> (Option<Apartness>, Term) {
-    let refined = sorts.refine_index(index);
-    let constraint = crate::sort::normalize_index(constraint);
-    let apartness = index_apartness(datatypes, family, &refined, &constraint);
-    match index_variable(datatypes, &refined) {
-        Some(variable) => {
-            let same = matches!(&constraint, Term::Var(name) if name == &variable);
-            if !same {
-                sorts.refine(variable, constraint);
-            }
+    index: &[Term],
+    constraint: &[Term],
+) -> (Option<Apartness>, Vec<Term>) {
+    let mut apartness = None;
+    let components = index.len().min(constraint.len());
+    for component in 0..components {
+        let refined = sorts.refine_index(&index[component]);
+        let expected = crate::sort::normalize_index(&constraint[component]);
+        let apart = index_apartness(datatypes, family, component, &refined, &expected);
+        if apartness.is_none() {
+            apartness = apart.clone();
         }
-        None if apartness.is_none() => {
-            let mut bindings = BTreeMap::new();
-            if conjoin_constraint(datatypes, &constraint, &refined, &mut bindings) {
-                for (name, to) in bindings {
-                    sorts.refine(name, to);
+        match index_variable(datatypes, &refined) {
+            Some(variable) => {
+                let same = matches!(&expected, Term::Var(name) if name == &variable);
+                if !same {
+                    sorts.refine(variable, expected);
                 }
             }
+            None if apart.is_none() => {
+                let mut bindings = BTreeMap::new();
+                if conjoin_constraint(datatypes, &expected, &refined, &mut bindings) {
+                    for (name, to) in bindings {
+                        sorts.refine(name, to);
+                    }
+                }
+            }
+            None => {}
         }
-        None => {}
     }
-    (apartness, sorts.refine_index(index))
+    let expected = index.iter().map(|term| sorts.refine_index(term)).collect();
+    (apartness, expected)
 }
 
 /// The refusal for an `absurd` arm whose index constraint does not contradict the scrutinee's index.

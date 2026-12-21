@@ -1,0 +1,3 @@
+# A multi-index constructor must constrain each index component: omitting `m` leaves its result
+# index component undetermined.
+data Bad(A, n : Int, m : Int) = c at n = 0

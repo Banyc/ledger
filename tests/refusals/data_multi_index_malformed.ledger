@@ -1,0 +1,2 @@
+# A recursive field of a two-component family must write both index components.
+data Bad(A, n : Int, m : Int) = c(A, Bad(A, k)) at n = k, m = k

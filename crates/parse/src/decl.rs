@@ -221,20 +221,22 @@ fn constructor(input: &mut &str) -> ModalResult<Constructor> {
         fields = comma_list(|input: &mut &str| field(input))(input)?;
         symbol(input, ")")?;
     }
-    let constraint = if keyword(input, "at").is_ok() {
-        let index = ident(input)?;
-        symbol(input, "=")?;
-        Some(IndexConstraint {
-            name: index,
-            value: term_without_union(input)?,
-        })
+    let constraints = if keyword(input, "at").is_ok() {
+        comma_list(|input: &mut &str| {
+            let index = ident(input)?;
+            symbol(input, "=")?;
+            Ok(IndexConstraint {
+                name: index,
+                value: term_without_union(input)?,
+            })
+        })(input)?
     } else {
-        None
+        Vec::new()
     };
     Ok(Constructor {
         name: called,
         fields,
-        constraint,
+        constraints,
     })
 }
 
@@ -255,6 +257,7 @@ fn field(input: &mut &str) -> ModalResult<Field> {
             return Ok(Field {
                 sort: SortName::Opaque(name.clone()),
                 arguments,
+                index_var: None,
             });
         }
     }
@@ -263,7 +266,11 @@ fn field(input: &mut &str) -> ModalResult<Field> {
         arguments = comma_list(ident)(input)?;
         symbol(input, ")")?;
     }
-    Ok(Field { sort, arguments })
+    Ok(Field {
+        sort,
+        arguments,
+        index_var: None,
+    })
 }
 
 /// A sort: a name, a module path naming a declared sort (`data::seq::Seq`), a family applied to one

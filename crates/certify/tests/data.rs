@@ -116,6 +116,27 @@ fn certified_fixture(scratch: &Scratch, fixture: &str, stem: &str) -> (certify::
     certified_main(scratch, main, stem)
 }
 
+/// A fixture built directly from `tests/data` with Lean behind it: the fixture's own module and
+/// the prelude, without copying the library it does not use.
+fn certified_direct(scratch: &Scratch, fixture: &str, stem: &str) -> (certify::Report, String) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data")
+        .join(fixture);
+    let out = scratch.join("lean");
+    let report = run(&Request {
+        roots: &[root],
+        out: Some(&out),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let module =
+        std::fs::read_to_string(out.join(format!("{stem}.lean"))).expect("the module is written");
+    (report, module)
+}
+
 fn certified_main(scratch: &Scratch, main: PathBuf, stem: &str) -> (certify::Report, String) {
     let report = run(&Request {
         roots: &[main],
@@ -901,7 +922,7 @@ fn an_indexed_family_emits_its_indexed_inductive_and_laws() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_indexed_family_builds_in_lean() {
     let scratch = Scratch::new("indexed-vec-lean");
-    let (_, module) = certified(&scratch, "indexed_vec.ledger", "indexed_vec");
+    let (_, module) = certified_direct(&scratch, "indexed_vec.ledger", "indexed_vec");
     for line in [
         "inductive Vec (A : Type) : ℤ → Type where",
         "theorem Vec_vcons_injective",
@@ -946,7 +967,7 @@ fn an_indexed_family_emits_its_fibre_elimination() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_indexed_fibre_builds_in_lean() {
     let scratch = Scratch::new("indexed-fibre-lean");
-    let (_, module) = certified(&scratch, "indexed_fibre.ledger", "indexed_fibre");
+    let (_, module) = certified_direct(&scratch, "indexed_fibre.ledger", "indexed_fibre");
     for line in [
         "inductive Vec (A : Type) : \u{2124} → Type where",
         "theorem Vec_principle",
@@ -1062,7 +1083,7 @@ fn the_head_positive_index_builds_in_lean() {
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
 fn the_indexed_nat_vec_builds_in_lean() {
     let scratch = Scratch::new("indexed-nat-vec-lean");
-    let (_, module) = certified(&scratch, "indexed_nat_vec.ledger", "indexed_nat_vec");
+    let (_, module) = certified_direct(&scratch, "indexed_nat_vec.ledger", "indexed_nat_vec");
     for line in [
         "inductive Vec (A : Type) : Nat → Type where",
         "theorem Vec_vcons_injective",
@@ -1072,6 +1093,63 @@ fn the_indexed_nat_vec_builds_in_lean() {
         "def Length",
         "def Code",
         "theorem Vec_code",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// A tuple-indexed family and the equality family emit Lean's multi-index inductives, their laws
+/// and recursors, and the structural definitions and fibre lemmas over them.
+#[test]
+fn an_indexed_multi_family_emits_its_multi_index_inductives_and_laws() {
+    let scratch = Scratch::new("indexed-multi-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/indexed_multi.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the tuple-indexed fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("indexed_multi.lean")).expect("the module is written");
+    for line in [
+        "inductive Pair (A : Type) : Nat → Nat → Type where\n",
+        "| pair_nil : Pair A Nat.zero Nat.zero\n",
+        "| pair : {k : Nat} → {j : Nat} → A → Pair A k j → Pair A (Nat.succ k) (Nat.succ j)\n",
+        "theorem Pair_pair_injective",
+        "theorem Pair_pair_nil_pair_apart",
+        "exact Nat_zero_succ_apart k hn0",
+        "theorem Pair_cases",
+        "theorem Pair_principle",
+        "inductive Id (A : Type) : Nat → Nat → Type where\n",
+        "| refl : (x : Nat) → Id A x x\n",
+        "theorem Id_refl_injective",
+        "theorem Id_cases",
+        "theorem Id_principle",
+        "def Count {α",
+        "def Id_left {α",
+        "def Id_diag {α",
+        "theorem Pair_count",
+        "theorem Id_left_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The tuple-indexed family and the equality family build under the pin: their multi-index
+/// inductives, recursors, structural definitions, matches and fibre lemmas all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_multi_family_builds_in_lean() {
+    let scratch = Scratch::new("indexed-multi-lean");
+    let (_, module) = certified_direct(&scratch, "indexed_multi.ledger", "indexed_multi");
+    for line in [
+        "inductive Pair (A : Type) : Nat → Nat → Type where",
+        "inductive Id (A : Type) : Nat → Nat → Type where",
+        "theorem Pair_principle",
+        "theorem Id_principle",
+        "theorem Pair_count",
+        "theorem Id_left_fibre",
+        "def Id_diag",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

@@ -37,6 +37,48 @@ Fixture: `tests/data/indexed_multi.ledger` with `Pair` (two components) and `Id`
 its `Id_eq`/`data_inj`/`data_disjoint` facts, a `the` or a lemma by fibre induction), pinned in the
 CLI and certify tests with a Lean build.
 
+## Q1 measured
+
+**Landed.** A `data` family now takes a tuple of value indices, each at `Int` or a declared
+parameterless data sort. Each constructor writes one constraint per component (`at n = Nat_zero, m =
+Nat_zero`), a recursive field writes its index tuple of local variables (`Pair(A, k, j)`), and an
+equation between two index components (`refl at x = y`) unifies them into the diagonal result `(x, x)`
+whose common index is an implicit index field (`Id_refl(x)` takes one `Nat` field). `SortName::Indexed`
+and the kernel's `Sort::Indexed` carry the index term tuple; constructor application infers every
+component, `data_inj`/`data_disjoint` read the constrained constructors, `data_induction` binds each
+index component in the motive and each step carries its component constraints, and `match` refines
+every component (`Id_diag` matches `refl` at `Id(A, a, b)` and returns `Id(A, a, a)`).
+
+**Emission.** Lean writes `inductive Pair (A : Type) : Nat → Nat → Type` with `| pair_nil : Pair A
+Nat.zero Nat.zero` and `| pair : {k : Nat} → {j : Nat} → A → Pair A k j → Pair A (Nat.succ k)
+(Nat.succ j)`, and `inductive Id (A : Type) : Nat → Nat → Type` with `| refl : (x : Nat) → Id A x x`
+plus `Id_refl_injective`, `Id_cases`, `Id_principle`, `Pair_pair_injective`, `Pair_pair_nil_pair_apart`
+(closing on `exact Nat_zero_succ_apart k hn0`), `Pair_cases` and `Pair_principle` at the two-component
+motive. The fixture builds under the pin (`the_indexed_multi_family_builds_in_lean`).
+
+**Fixtures and refusals.** `tests/data/indexed_multi.ledger` declares `Nat`, `Pair` with
+`Pair_pair_inj`, `Pair_apart`, `Count`, `Count_pair`, fibre lemma `Pair_count`, `Id` with `Id_left`,
+`Id_left_refl`, `Id_left_fibre`, `Id_diag`, `Id_diag_refl`, and `Int`-tuple `IPair` with `IPair_self`
+and `IPair_at`; it checks `16 checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::an_indexed_multi_family_checks_with_its_laws_and_structural_definition`
+and in `crates/certify/tests/data.rs::an_indexed_multi_family_emits_its_multi_index_inductives_and_laws`
+and `the_indexed_multi_family_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`:
+`data_multi_index_undetermined` (`c writes no constraint for component m, so its result index
+component m is undetermined`), `data_multi_index_tuple` (`c's recursive field index tuple binds j, and
+its constraints do not mention it, so they do not determine component m`), and
+`data_multi_index_malformed` (`c's recursive field writes Bad(A, k), and a recursive field is at a
+local index variable tuple of 2 component(s)`). The single-index `Int` and declared-sort fixtures are
+unchanged.
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38, `ledger primitives` is
+5, and `check --audit` reports 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses are
+added only under `tests/`; no rule or primitive was added. **Reduced:** none; the equality family
+landed with the tuple index. Cross-index equality of one family remains emitted as `False` (the kernel
+reads apartness through `data_disjoint`), and because Lean forces the `refl` constructor's index
+parameter, `Id_refl_injective` is emitted as the trivial law at that forced index rather than an
+`injEq` law.
+
 ## 2. A relation whose column is an indexed sort
 
 A `relation` may take a column at an indexed sort, with the index tied to the value in the same

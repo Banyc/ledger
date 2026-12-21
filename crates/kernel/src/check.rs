@@ -569,17 +569,30 @@ pub fn enter_arm_refinement(
     sorts: &mut Sorts,
     matched: &ast::SortName,
     clause: usize,
-) -> Option<(Option<crate::datatype::Apartness>, Term, Term)> {
+    binders: &[Name],
+) -> Option<(Option<crate::datatype::Apartness>, Vec<Term>, Vec<Term>)> {
     let matched_sort = sorts.find(&sort_of_name(matched));
     let crate::sort::Sort::Indexed(family, index) = &matched_sort else {
         return None;
     };
     let data = env.datatype(family)?;
-    let value = data.constructors[clause]
-        .constraint
-        .as_ref()
-        .map(|constraint| crate::sort::normalize_index(&constraint.value))
-        .unwrap_or(Term::Int(0));
+    let clause_fields = &data.constructors[clause].fields;
+    let mut bindings = BTreeMap::new();
+    for (binder, field) in binders.iter().zip(clause_fields) {
+        if let Some(variable) = &field.index_var {
+            bindings.insert(variable.clone(), Term::Var(binder.clone()));
+        }
+    }
+    let value: Vec<Term> = data.constructors[clause]
+        .constraints
+        .iter()
+        .map(|constraint| {
+            let term = crate::sort::normalize_index(&constraint.value);
+            crate::datatype::substitute_index(&term, &bindings)
+                .map(|term| crate::sort::normalize_index(&term))
+        })
+        .collect::<Result<_, _>>()
+        .ok()?;
     let (apartness, refined) =
         crate::datatype::refine_index_arm(env.datatypes(), family, sorts, index, &value);
     Some((apartness, refined, value))
@@ -609,7 +622,7 @@ fn arms_at_the_result(
     let result = function.result.as_ref().map(sort_of_name);
     let matched_sort = sorts.find(&sort_of_name(matched));
     let indexed = match &matched_sort {
-        crate::sort::Sort::Indexed(name, index) => Some((name.clone(), (**index).clone())),
+        crate::sort::Sort::Indexed(name, index) => Some((name.clone(), index.clone())),
         _ => None,
     };
     let mut parameters = Scope::default();
@@ -620,13 +633,18 @@ fn arms_at_the_result(
         };
         let saved = sorts.refinements().to_vec();
         let (apartness, refined, constraint) =
-            match enter_arm_refinement(env, sorts, matched, clause) {
+            match enter_arm_refinement(env, sorts, matched, clause, &arm.binders) {
                 Some((apartness, refined, constraint)) => {
                     (apartness, Some(refined), Some(constraint))
                 }
                 None => (
                     None,
-                    indexed.as_ref().map(|(_, index)| sorts.refine_index(index)),
+                    indexed.as_ref().map(|(_, index)| {
+                        index
+                            .iter()
+                            .map(|term| sorts.refine_index(term))
+                            .collect::<Vec<_>>()
+                    }),
                     None,
                 ),
             };
@@ -656,7 +674,13 @@ fn arms_at_the_result(
                     } else if let Some((family, index)) = &indexed {
                         let constraint = constraint
                             .as_ref()
-                            .map(ToString::to_string)
+                            .map(|values| {
+                                values
+                                    .iter()
+                                    .map(ToString::to_string)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            })
                             .unwrap_or_else(|| "0".to_owned());
                         Err(crate::datatype::non_absurd_arm(
                             &arm.constructor,
@@ -664,8 +688,13 @@ fn arms_at_the_result(
                             &constraint,
                             &refined
                                 .clone()
-                                .unwrap_or_else(|| sorts.refine_index(index))
-                                .to_string(),
+                                .unwrap_or_else(|| {
+                                    index.iter().map(|term| sorts.refine_index(term)).collect()
+                                })
+                                .iter()
+                                .map(ToString::to_string)
+                                .collect::<Vec<_>>()
+                                .join(", "),
                         ))
                     } else {
                         Err(crate::datatype::unindexed_absurd_arm(
@@ -682,7 +711,13 @@ fn arms_at_the_result(
                         if let Some((family, _)) = &indexed {
                             let constraint = constraint
                                 .as_ref()
-                                .map(ToString::to_string)
+                                .map(|values| {
+                                    values
+                                        .iter()
+                                        .map(ToString::to_string)
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                })
                                 .unwrap_or_else(|| "0".to_owned());
                             format!(
                                 "the {} arm of match on {family} has sort {found}, and {}'s \

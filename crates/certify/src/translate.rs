@@ -156,6 +156,14 @@ impl<'a> Ctx<'a> {
         self.in_function = true;
     }
 
+    pub fn push_local(&mut self, name: Name, lean: String) {
+        self.locals.push((name, lean));
+    }
+
+    pub fn pop_local(&mut self) {
+        self.locals.pop();
+    }
+
     /// Spell an imported name by the module namespace that declares it, because the emitted file
     /// imports that module and not the short name a `use` line binds.
     pub fn qualify(&mut self, named: &'a BTreeMap<Name, String>) {
@@ -180,12 +188,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// An index term of an indexed family as Lean's expression at its index sort: arithmetic over
-    /// `ℤ`, or constructor applications at a declared parameterless data sort.
-    fn index_term(&self, family: &Name, term: &Term) -> String {
+    /// `ℤ`, or constructor applications at a declared parameterless data sort. `component` selects
+    /// the index sort of the tuple's component.
+    fn index_term(&self, family: &Name, component: usize, term: &Term) -> String {
         let index_sort = match self
             .env
             .datatype(family)
-            .and_then(|data| data.index())
+            .and_then(|data| data.indices.get(component))
             .map(|index| &index.sort)
         {
             Some(SortName::Opaque(name)) => self.env.datatype(name),
@@ -473,15 +482,15 @@ impl<'a> Ctx<'a> {
                     .env
                     .datatype(name)
                     .expect("the branch read a declared sort");
-                if fields.len() != data.params.len() + 1 {
+                if fields.len() != data.params.len() + data.indices.len() {
                     return Err(format!(
                         "{name} is applied to {} argument(s), and it takes {}",
                         fields.len(),
-                        data.params.len() + 1
+                        data.params.len() + data.indices.len()
                     ));
                 }
-                let index = fields[data.params.len()].clone();
-                let element = self.sort_argument(&Sort::Indexed(name.clone(), Box::new(index)))?;
+                let indices = fields[data.params.len()..].to_vec();
+                let element = self.sort_argument(&Sort::Indexed(name.clone(), indices))?;
                 format!("(Set.univ : Set {element})")
             }
             Term::Call(name, _) => {
@@ -771,20 +780,60 @@ impl<'a> Ctx<'a> {
                 let scrutinee_sort = self.own(scrutinee)?;
                 let scrutinee_text = self.term(scrutinee, &scrutinee_sort)?;
                 let found = self.sorts.find(&scrutinee_sort);
+                let index_texts: Vec<String> = match &found {
+                    Sort::Indexed(family, indices) => indices
+                        .iter()
+                        .enumerate()
+                        .map(|(component, index)| self.index_term(family, component, index))
+                        .collect(),
+                    _ => Vec::new(),
+                };
                 let mut patterns = Vec::with_capacity(arms.len());
                 for arm in arms {
                     if matches!(&*arm.term, Term::Absurd) {
                         continue;
                     }
+                    let clause_fields = match &found {
+                        Sort::Indexed(family, _) => self.env.datatype(family).and_then(|data| {
+                            data.constructors
+                                .iter()
+                                .find(|constructor| constructor.name == arm.constructor)
+                                .map(|constructor| (data.clone(), constructor.fields.clone()))
+                        }),
+                        _ => None,
+                    };
                     let mut names = Vec::with_capacity(arm.binders.len());
-                    for binder in &arm.binders {
+                    let mut pushed = 0usize;
+                    for (position, binder) in arm.binders.iter().enumerate() {
+                        let synthetic = clause_fields.as_ref().and_then(|(data, fields)| {
+                            let field = fields.get(position)?;
+                            let variable = field.index_var.as_ref()?;
+                            let component = data
+                                .constructors
+                                .iter()
+                                .find(|constructor| constructor.name == arm.constructor)
+                                .and_then(|constructor| {
+                                    constructor.constraints.iter().position(|constraint| {
+                                        term_contains_var(&constraint.value, variable)
+                                    })
+                                })
+                                .unwrap_or(0);
+                            Some(index_texts.get(component).cloned().unwrap_or_default())
+                        });
+                        if let Some(lean) = synthetic {
+                            self.locals.push((binder.clone(), lean));
+                            pushed += 1;
+                            names.push("_".to_owned());
+                            continue;
+                        }
                         let lean = format!("«match.{}»", self.collected.folds);
                         self.collected.folds += 1;
                         self.locals.push((binder.clone(), lean.clone()));
+                        pushed += 1;
                         names.push(lean);
                     }
                     let body = self.term(&arm.term, &at);
-                    for _ in 0..names.len() {
+                    for _ in 0..pushed {
                         self.locals.pop();
                     }
                     let body = body?;
@@ -935,7 +984,7 @@ impl<'a> Ctx<'a> {
         &mut self,
         name: &Name,
         fields: &[Term],
-        _expected: Option<&Sort>,
+        expected: Option<&Sort>,
     ) -> Result<String, String> {
         let (data_name, head, clause, declared, sort) = {
             let (data, index) = self
@@ -943,22 +992,46 @@ impl<'a> Ctx<'a> {
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
-            let result = if data.indexed() {
-                let index_data = match data.index().map(|index| &index.sort) {
-                    Some(SortName::Opaque(name)) => self.env.datatype(name),
-                    _ => None,
+            let result =
+                if data.indexed() {
+                    let constant = constructor.constraints.iter().enumerate().all(
+                        |(component, constraint)| {
+                            let index_data =
+                                match data.indices.get(component).map(|index| &index.sort) {
+                                    Some(SortName::Opaque(name)) => self.env.datatype(name),
+                                    _ => None,
+                                };
+                            !index_term_has_var(&constraint.value, index_data)
+                        },
+                    );
+                    if constant {
+                        Some(Sort::Indexed(
+                            data.name.clone(),
+                            constructor
+                                .constraints
+                                .iter()
+                                .map(|constraint| constraint.value.clone())
+                                .collect(),
+                        ))
+                    } else if constructor
+                        .fields
+                        .iter()
+                        .any(|field| field.index_var.is_some())
+                    {
+                        match expected.map(|sort| self.sorts.find(sort)) {
+                            Some(Sort::Indexed(family, indices)) if family == data.name => {
+                                Some(Sort::Indexed(family, indices))
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                } else if !data.params.is_empty() {
+                    Some(Sort::Opaque(data.name.clone()))
+                } else {
+                    None
                 };
-                match &constructor.constraint {
-                    Some(constraint) if !index_term_has_var(&constraint.value, index_data) => Some(
-                        Sort::Indexed(data.name.clone(), Box::new(constraint.value.clone())),
-                    ),
-                    _ => None,
-                }
-            } else if !data.params.is_empty() {
-                Some(Sort::Opaque(data.name.clone()))
-            } else {
-                None
-            };
             (
                 data.name.clone(),
                 data.emitted_name().to_owned(),
@@ -1095,29 +1168,38 @@ impl<'a> Ctx<'a> {
                 let second = self.default_of(&right)?;
                 Ok(format!("({first}, {second})"))
             }
-            Sort::Indexed(name, index) => {
+            Sort::Indexed(name, indices) => {
                 let Some(data) = self.env.datatype(&name) else {
                     return Err(format!(
                         "a description at {name} has no default value for its fallback arm"
                     ));
                 };
-                let index = kernel::sort::normalize_index(&index);
+                let index_text = indices
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let constructor = data
                     .constructors
                     .iter()
                     .find(|constructor| {
                         constructor.fields.is_empty()
-                            && constructor.constraint.as_ref().is_some_and(|constraint| {
-                                kernel::sort::index_equal(
-                                    &kernel::sort::normalize_index(&constraint.value),
-                                    &index,
-                                )
-                            })
+                            && constructor.constraints.len() == indices.len()
+                            && constructor
+                                .constraints
+                                .iter()
+                                .zip(&indices)
+                                .all(|(constraint, index)| {
+                                    kernel::sort::index_equal(
+                                        &kernel::sort::normalize_index(&constraint.value),
+                                        &kernel::sort::normalize_index(index),
+                                    )
+                                })
                     })
                     .ok_or_else(|| {
                         format!(
-                            "a description at {name} has no default value at index {index} for its \
-                             fallback arm"
+                            "a description at {name} has no default value at index {index_text} for \
+                             its fallback arm"
                         )
                     })?;
                 let block = self.datatypes(&data.name);
@@ -1182,10 +1264,14 @@ impl<'a> Ctx<'a> {
                 row.lean.to_owned()
             }
             Sort::Opaque(name) => self.opaque(&name)?,
-            Sort::Indexed(name, index) => {
+            Sort::Indexed(name, indices) => {
                 let head = self.opaque(&name)?;
-                let index = self.index_term(&name, &index);
-                format!("{head} ({index})")
+                let mut text = head;
+                for (component, index) in indices.iter().enumerate() {
+                    let rendered = self.index_term(&name, component, index);
+                    text.push_str(&format!(" ({rendered})"));
+                }
+                text
             }
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
             Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
@@ -1317,7 +1403,11 @@ impl<'a> Ctx<'a> {
                 if let (Sort::Indexed(la, ia), Sort::Indexed(lb, ib)) =
                     (self.sorts.find(&sa), self.sorts.find(&sb))
                     && la == lb
-                    && !kernel::sort::index_equal(&ia, &ib)
+                    && (ia.len() != ib.len()
+                        || !ia
+                            .iter()
+                            .zip(&ib)
+                            .all(|(left, right)| kernel::sort::index_equal(left, right)))
                 {
                     return Ok("False".to_owned());
                 }
@@ -1549,6 +1639,19 @@ fn index_term_has_var(term: &Term, index_sort: Option<&ast::Data>) -> bool {
     }
 }
 
+fn term_contains_var(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Var(held) => held == name,
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            term_contains_var(a, name) || term_contains_var(b, name)
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().any(|arg| term_contains_var(arg, name))
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
     Ok(match name {
         SortName::Int => Sort::Int,
@@ -1563,10 +1666,7 @@ pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
         SortName::Applied(name, _) => Sort::Opaque(name.clone()),
-        SortName::Indexed(name, _, terms) => Sort::Indexed(
-            name.clone(),
-            Box::new(terms.first().cloned().unwrap_or(Term::Int(0))),
-        ),
+        SortName::Indexed(name, _, terms) => Sort::Indexed(name.clone(), terms.clone()),
     })
 }
 

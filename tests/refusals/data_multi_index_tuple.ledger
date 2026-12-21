@@ -1,0 +1,3 @@
+# A recursive field binds an index-variable tuple, and the constraints must determine the
+# component each variable of that tuple stands for.
+data Bad(A, n : Int, m : Int) = c(A, Bad(A, k, j)) at n = k, m = k

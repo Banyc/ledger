@@ -255,9 +255,8 @@ fn rename_index(term: &Term, names: &std::collections::BTreeMap<Name, Name>) -> 
     }
 }
 
-/// One clause's given at a fibre: the declaration's index variables are bound over `Int`, the motive
-/// is written at the constructor's constraint for the conclusion and at the recursive field's index
-/// for each induction hypothesis.
+/// One clause's given at a fibre: index variables bind over their sorts, the motive sits at the
+/// constraint tuple and recursive field tuple, and an implicit index field is not bound twice.
 #[allow(clippy::too_many_arguments)]
 fn fibre_given(
     data: &Data,
@@ -265,31 +264,51 @@ fn fibre_given(
     names: &[Name],
     body: &Formula,
     holes: &Holes,
-    index_var: &Name,
+    index_vars: &[Name],
     fresh: &mut Fresh,
     datatypes: &Datatypes,
 ) -> Result<Formula, String> {
     let constructor = &data.constructors[index];
-    let constraint = constructor
-        .constraint
-        .as_ref()
-        .ok_or_else(|| format!("{} writes no index constraint", constructor.name))?;
-    let index_sort = data
-        .index()
-        .map(|index| index.sort.clone())
-        .unwrap_or(SortName::Int);
-    let index_data = match &index_sort {
-        SortName::Opaque(name) => datatypes.sort(name),
-        _ => None,
-    };
-    let mut local = std::collections::BTreeSet::new();
-    constraint_vars(&constraint.value, index_data, &mut local);
-    let mut renamed = std::collections::BTreeMap::new();
-    for variable in local {
-        renamed.insert(variable, fresh.next("i"));
+    if constructor.constraints.len() != data.indices.len() {
+        return Err(format!(
+            "{} writes {} index constraint(s), and {} declares {} index component(s)",
+            constructor.name,
+            constructor.constraints.len(),
+            data.name,
+            data.indices.len()
+        ));
     }
-    let result_index = normalize_index(&rename_index(&constraint.value, &renamed));
-    let conclusion_body = substitute(body, index_var, &result_index, &mut Fresh::default());
+    let mut renamed = std::collections::BTreeMap::new();
+    for (position, field) in constructor.fields.iter().enumerate() {
+        if let Some(variable) = &field.index_var {
+            renamed.insert(variable.clone(), names[position].clone());
+        }
+    }
+    let mut extra: Vec<(Name, SortName)> = Vec::new();
+    for (position, constraint) in constructor.constraints.iter().enumerate() {
+        let index_sort = &data.indices[position].sort;
+        let index_data = match index_sort {
+            SortName::Opaque(name) => datatypes.sort(name),
+            _ => None,
+        };
+        let mut local = std::collections::BTreeSet::new();
+        constraint_vars(&constraint.value, index_data, &mut local);
+        for variable in local {
+            if renamed.contains_key(&variable) {
+                continue;
+            }
+            let name = fresh.next("i");
+            renamed.insert(variable, name.clone());
+            extra.push((name, index_sort.clone()));
+        }
+    }
+    let renamed_component = |term: &Term| normalize_index(&rename_index(term, &renamed));
+    let result_index: Vec<Term> = constructor
+        .constraints
+        .iter()
+        .map(|constraint| renamed_component(&constraint.value))
+        .collect();
+    let conclusion_body = substitute_tuple(body, index_vars, &result_index);
     let applied: Vec<Term> = names.iter().cloned().map(Term::Var).collect();
     let mut stated = at_site(
         "P",
@@ -299,9 +318,9 @@ fn fibre_given(
     )?;
     for (position, field) in constructor.fields.iter().enumerate().rev() {
         if field.recurs(data) {
-            let tail_index = match &field.sort {
+            let tail_index: Vec<Term> = match &field.sort {
                 SortName::Indexed(_, _, terms) if !terms.is_empty() => {
-                    normalize_index(&rename_index(&terms[0], &renamed))
+                    terms.iter().map(renamed_component).collect()
                 }
                 _ => {
                     return Err(format!(
@@ -310,7 +329,7 @@ fn fibre_given(
                     ));
                 }
             };
-            let assumed_body = substitute(body, index_var, &tail_index, &mut Fresh::default());
+            let assumed_body = substitute_tuple(body, index_vars, &tail_index);
             let assumed = at_site(
                 "P",
                 &assumed_body,
@@ -341,18 +360,27 @@ fn fibre_given(
             body: stated.boxed(),
         });
     }
-    let index_set = match &index_sort {
-        SortName::Int => Term::Ints,
-        other => Term::Var(other.to_string()),
-    };
-    for name in renamed.values().rev() {
+    for (name, sort) in extra.iter().rev() {
+        let index_set = match sort {
+            SortName::Int => Term::Ints,
+            other => Term::Var(other.to_string()),
+        };
         stated = Formula::All(Bind {
             var: name.clone(),
-            set: index_set.clone(),
+            set: index_set,
             body: stated.boxed(),
         });
     }
     Ok(stated)
+}
+
+/// Substitute each fibre index variable with its component of the constructor's index tuple.
+fn substitute_tuple(body: &Formula, vars: &[Name], values: &[Term]) -> Formula {
+    let mut held = body.clone();
+    for (variable, value) in vars.iter().zip(values) {
+        held = substitute(&held, variable, value, &mut Fresh::default());
+    }
+    held
 }
 
 /// "Every entry of the container satisfies `P`": a sequence's is its filter; a declared container's
@@ -495,21 +523,25 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
     let body = facts.predicate("P")?.clone();
     let holes = holes(facts)?;
     let fibre_index = if data.indexed() {
-        let (_, index_term) = facts.datatypes().indexed_instance(&set).ok_or_else(|| {
+        let (_, index_terms) = facts.datatypes().indexed_instance(&set).ok_or_else(|| {
             format!(
                 "data_induction over {name} binds a fibre `{name}(…, n)`, and `{}` is no fibre",
                 bind.set
             )
         })?;
-        match normalize_index(&index_term) {
-            Term::Var(variable) => Some(variable),
-            other => {
-                return Err(format!(
-                    "data_induction over {name} concludes at a variable index, and `{other}` is no \
-                     variable"
-                ));
+        let mut vars = Vec::new();
+        for index_term in index_terms {
+            match normalize_index(&index_term) {
+                Term::Var(variable) => vars.push(variable),
+                other => {
+                    return Err(format!(
+                        "data_induction over {name} concludes at a variable index tuple, and \
+                         `{other}` is no variable"
+                    ));
+                }
             }
         }
+        Some(vars)
     } else {
         None
     };
@@ -524,13 +556,13 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
             .map(|position| fresh.next(&format!("f{position}")))
             .collect();
         let expected = match &fibre_index {
-            Some(index_var) => fibre_given(
+            Some(index_vars) => fibre_given(
                 &data,
                 index,
                 &names,
                 &body,
                 &holes,
-                index_var,
+                index_vars,
                 &mut fresh,
                 facts.datatypes(),
             )?,

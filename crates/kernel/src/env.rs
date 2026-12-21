@@ -133,10 +133,7 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
         // A declared sort at its arguments is the set the declaration's name holds: the parameters of
         // a declaration are its own instantiation, which is what `Sort::Opaque` reads.
         SortName::Applied(name, _) => Sort::Opaque(name.clone()),
-        SortName::Indexed(name, _, terms) => Sort::Indexed(
-            name.clone(),
-            Box::new(terms.first().cloned().unwrap_or(Term::Int(0))),
-        ),
+        SortName::Indexed(name, _, terms) => Sort::Indexed(name.clone(), terms.clone()),
     }
 }
 
@@ -150,8 +147,8 @@ pub(crate) fn sort_name_of(sort: &Sort) -> Option<SortName> {
         Sort::Complex => SortName::Complex,
         Sort::Any => SortName::Any,
         Sort::Opaque(name) => SortName::Opaque(name.clone()),
-        Sort::Indexed(name, index) => {
-            SortName::Indexed(name.clone(), Vec::new(), vec![(**index).clone()])
+        Sort::Indexed(name, indices) => {
+            SortName::Indexed(name.clone(), Vec::new(), indices.clone())
         }
         Sort::Set(inner) => SortName::Set(Box::new(sort_name_of(inner)?)),
         Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of(inner)?)),
@@ -1186,7 +1183,7 @@ impl Env {
             },
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
-                    if data.indexed() && args.len() == data.params.len() + 1 {
+                    if data.indexed() && args.len() == data.params.len() + data.indices.len() {
                         return Ok(Term::Call(
                             name.clone(),
                             args.iter()
@@ -1660,11 +1657,11 @@ fn sort_of_unrecorded(
             }
             None if env.constructor(name).is_some() => {
                 let (data, index) = env.constructor(name).expect("the constructor is declared");
-                if data.index().is_some() {
+                if data.indexed() {
                     let result =
                         crate::datatype::constructor_result_index(data, index, &BTreeMap::new())?
                             .expect("an indexed constructor has a result index");
-                    Sort::Indexed(data.name.clone(), Box::new(result))
+                    Sort::Indexed(data.name.clone(), result)
                 } else {
                     Sort::Opaque(data.name.clone())
                 }
@@ -1766,26 +1763,30 @@ fn sort_of_unrecorded(
             }
             if let Some(data) = env.datatype(name) {
                 if data.indexed() {
-                    if args.len() != data.params.len() + 1 {
+                    if args.len() != data.params.len() + data.indices.len() {
                         return Err(format!(
                             "{name} is applied to {} argument(s), and it takes {}",
                             args.len(),
-                            data.params.len() + 1
+                            data.params.len() + data.indices.len()
                         ));
                     }
-                    let index_term = args[data.params.len()].clone();
-                    let found = sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
-                    let wanted =
-                        sort_of_name(&data.index().expect("an indexed family has an index").sort);
-                    sorts.unify(&found, &wanted).map_err(|_| {
-                        format!(
-                            "{name}'s index `{index_term}` is {found}, and an indexed family's \
-                             index is {wanted}"
-                        )
-                    })?;
+                    let mut index_terms = Vec::new();
+                    for (position, index) in data.indices.iter().enumerate() {
+                        let index_term = args[data.params.len() + position].clone();
+                        let found =
+                            sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
+                        let wanted = sort_of_name(&index.sort);
+                        sorts.unify(&found, &wanted).map_err(|_| {
+                            format!(
+                                "{name}'s index component {position} `{index_term}` is {found}, \
+                                 and an indexed family's index is {wanted}"
+                            )
+                        })?;
+                        index_terms.push(index_term);
+                    }
                     return Ok(Sort::Set(Box::new(Sort::Indexed(
                         data.name.clone(),
-                        Box::new(index_term),
+                        index_terms,
                     ))));
                 }
                 return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
@@ -1816,9 +1817,6 @@ fn sort_of_unrecorded(
                 if let SortName::Indexed(family, _, terms) = &field.sort
                     && family == &data.name
                 {
-                    let Some(pattern) = terms.first() else {
-                        return Err(format!("{name}'s recursive field writes no index"));
-                    };
                     let Sort::Indexed(other, actual) = &found else {
                         return Err(format!(
                             "{name}'s recursive field writes {} and the application supplies \
@@ -1833,8 +1831,14 @@ fn sort_of_unrecorded(
                             field.text()
                         ));
                     }
-                    crate::datatype::bind_index_pattern(pattern, actual, &mut indices)
+                    crate::datatype::bind_index_tuple(terms, actual, &mut indices)
                         .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
+                    continue;
+                }
+                if let Some(variable) = &field.index_var {
+                    let wanted = self::sort_of_name(&field.sort);
+                    sorts.unify(&found, &wanted).map_err(|_| refused())?;
+                    indices.insert(variable.clone(), argument.clone());
                     continue;
                 }
                 if let Some(position) = field.payload(data) {
@@ -1866,10 +1870,10 @@ fn sort_of_unrecorded(
                 let wanted = self::sort_of_name(&field.sort);
                 sorts.unify(&found, &wanted).map_err(|_| refused())?;
             }
-            if data.index().is_some() {
+            if data.indexed() {
                 let result = crate::datatype::constructor_result_index(data, index, &indices)?
                     .expect("an indexed constructor has a result index");
-                Sort::Indexed(data.name.clone(), Box::new(result))
+                Sort::Indexed(data.name.clone(), result)
             } else {
                 Sort::Opaque(data.name.clone())
             }
@@ -2158,13 +2162,13 @@ fn sort_of_unrecorded(
             let found = sort_of_shadowed(scrutinee, scope, env, sorts, recorded, shadow)?;
             let found = sorts.find(&found);
             let indexed = match &found {
-                Sort::Indexed(name, index) => Some((name.clone(), (**index).clone())),
+                Sort::Indexed(name, index) => Some((name.clone(), index.clone())),
                 _ => None,
             };
             let clauses = env.match_clauses(&found, sorts)?;
             let mut seen = BTreeSet::new();
             let mut fixed: Option<Sort> = None;
-            let mut fibre: Option<(Name, Term)> = None;
+            let mut fibre: Option<(Name, Vec<Term>)> = None;
             for arm in arms {
                 let Some(constructor) = clauses.position(&arm.constructor) else {
                     return Err(format!(
@@ -2192,15 +2196,30 @@ fn sort_of_unrecorded(
                 let saved = sorts.refinements().to_vec();
                 let mut constraint = None;
                 let mut apartness = None;
-                let mut refined = indexed.as_ref().map(|(_, index)| sorts.refine_index(index));
+                let mut refined = indexed.as_ref().map(|(_, index)| {
+                    index
+                        .iter()
+                        .map(|term| sorts.refine_index(term))
+                        .collect::<Vec<_>>()
+                });
                 if let Some((family, index)) = &indexed
                     && let Some(data) = env.datatype(family)
                 {
-                    let value = data.constructors[constructor]
-                        .constraint
-                        .as_ref()
-                        .map(|constraint| crate::sort::normalize_index(&constraint.value))
-                        .unwrap_or(Term::Int(0));
+                    let mut bindings = BTreeMap::new();
+                    for (binder, field) in arm.binders.iter().zip(&clause.fields) {
+                        if let Some(variable) = &field.index_var {
+                            bindings.insert(variable.clone(), Term::Var(binder.clone()));
+                        }
+                    }
+                    let value: Vec<Term> = data.constructors[constructor]
+                        .constraints
+                        .iter()
+                        .map(|constraint| {
+                            let term = crate::sort::normalize_index(&constraint.value);
+                            crate::datatype::substitute_index(&term, &bindings)
+                                .map(|term| crate::sort::normalize_index(&term))
+                        })
+                        .collect::<Result<_, _>>()?;
                     let (arm_apartness, expected) = crate::datatype::refine_index_arm(
                         env.datatypes(),
                         family,
@@ -2230,7 +2249,13 @@ fn sort_of_unrecorded(
                         return Err(if let Some((family, index)) = &indexed {
                             let constraint = constraint
                                 .as_ref()
-                                .map(ToString::to_string)
+                                .map(|values| {
+                                    values
+                                        .iter()
+                                        .map(ToString::to_string)
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                })
                                 .unwrap_or_else(|| "0".to_owned());
                             crate::datatype::non_absurd_arm(
                                 &arm.constructor,
@@ -2238,8 +2263,13 @@ fn sort_of_unrecorded(
                                 &constraint,
                                 &refined
                                     .clone()
-                                    .unwrap_or_else(|| sorts.refine_index(index))
-                                    .to_string(),
+                                    .unwrap_or_else(|| {
+                                        index.iter().map(|term| sorts.refine_index(term)).collect()
+                                    })
+                                    .iter()
+                                    .map(ToString::to_string)
+                                    .collect::<Vec<_>>()
+                                    .join(", "),
                             )
                         } else {
                             crate::datatype::unindexed_absurd_arm(&arm.constructor, clauses.name())
@@ -2251,10 +2281,15 @@ fn sort_of_unrecorded(
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
                 let arm_sort = sorts.find(&arm_sort);
                 let is_fibre = if let Some((family, index)) = &indexed {
-                    let expected = refined.clone().unwrap_or_else(|| sorts.refine_index(index));
+                    let expected = refined.clone().unwrap_or_else(|| {
+                        index.iter().map(|term| sorts.refine_index(term)).collect()
+                    });
                     matches!(&arm_sort, Sort::Indexed(name, actual)
-                        if name == family
-                            && crate::sort::index_equal(&sorts.refine_index(actual), &expected))
+                    if name == family
+                        && actual.len() == expected.len()
+                        && actual.iter().zip(&expected).all(|(actual, expected)| {
+                            crate::sort::index_equal(&sorts.refine_index(actual), expected)
+                        }))
                 } else {
                     false
                 };
@@ -2271,7 +2306,13 @@ fn sort_of_unrecorded(
                 } else {
                     if let Some((family, _)) = &fibre {
                         let constraint = constraint
-                            .map(|value| value.to_string())
+                            .map(|values| {
+                                values
+                                    .iter()
+                                    .map(ToString::to_string)
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            })
                             .unwrap_or_else(|| "0".to_owned());
                         return Err(format!(
                             "the {} arm of match on {family} has sort {arm_sort}, and the \
@@ -2304,7 +2345,7 @@ fn sort_of_unrecorded(
                 ));
             }
             if let Some((family, index)) = fibre {
-                Sort::Indexed(family, Box::new(index))
+                Sort::Indexed(family, index)
             } else {
                 fixed.ok_or_else(|| {
                     format!(
@@ -2930,10 +2971,15 @@ fn well_sorted_atom(
             let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = match (sorts.find(&a), sorts.find(&b)) {
                 (Sort::Indexed(left, ia), Sort::Indexed(right, ib)) if left == right => {
-                    if crate::sort::index_equal(&ia, &ib) {
+                    if ia.len() == ib.len()
+                        && ia
+                            .iter()
+                            .zip(&ib)
+                            .all(|(left, right)| crate::sort::index_equal(left, right))
+                    {
                         sorts.find(&a)
                     } else {
-                        Sort::Indexed(left, Box::new(Term::Int(0)))
+                        Sort::Indexed(left, vec![Term::Int(0); ia.len()])
                     }
                 }
                 _ => sorts.embed(&a, &b)?,

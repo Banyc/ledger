@@ -674,6 +674,37 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A value-indexed family at a tuple of indices: `Pair(A, n, m)` at two declared-sort components
+/// and the equality family `Id(A, x, y)` whose constructor equates its two index components. The
+/// fixture uses data_inj/data_disjoint, structural recursion, fibre induction and match refinement.
+#[test]
+fn an_indexed_multi_family_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/indexed_multi.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Pair",
+        "ok   lemma Pair_pair_inj",
+        "ok   lemma Pair_apart",
+        "ok   fun    Count",
+        "ok   lemma Count_pair",
+        "ok   lemma Pair_count",
+        "ok   data   Id",
+        "ok   fun    Id_left",
+        "ok   lemma Id_left_refl",
+        "ok   lemma Id_left_fibre",
+        "ok   fun    Id_diag",
+        "ok   lemma Id_diag_refl",
+        "ok   data   IPair",
+        "ok   lemma IPair_self",
+        "ok   def   IPair_at",
+        "16 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// The positive-index projection: the absurd `vnil` arm is unreachable by the index sort's
 /// apartness, a nested match's absurd arm checks, and the nested-index contradiction checks too.
 #[test]
