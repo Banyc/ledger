@@ -1156,6 +1156,54 @@ fn the_indexed_multi_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
+/// index column dependently, its constructor telescopes, and its clause facts.
+#[test]
+fn the_relation_indexed_fixture_emits_its_indexed_inductive_and_clauses() {
+    let scratch = Scratch::new("relation-indexed-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/relation_indexed.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the indexed-relation fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("relation_indexed.lean")).expect("the module is written");
+    for line in [
+        "inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where\n",
+        "| all_nil : Datatype.All Datatype.Nat.zero (Datatype.Vec.vnil : Datatype.Vec α0 (Datatype.Nat.zero))\n",
+        "| all_cons : ∀ (a : α0) (n : Datatype.Nat) (v : Datatype.Vec α0 (n)), Datatype.All n v → Datatype.All (Datatype.Nat.succ n) (Datatype.Vec.vcons a v)\n",
+        "theorem All_all_nil ",
+        "theorem All_all_cons ",
+        "Datatype.All.rec (motive := fun n v _ => Datatype.All n v)",
+        "inductive Same {α1 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α1 (x) (y) → Prop where\n",
+        "| refl_case : ∀ (k : Datatype.Nat), Datatype.Same k k ((Datatype.Id.refl k : Datatype.Id α1 (k) (k)))\n",
+        "Datatype.Same.rec (motive := fun x y v _ => Datatype.Same x y v)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The indexed-column relation builds under the pin: the dependent `Prop` inductive, its recursor,
+/// the data-induction lemma and both relation-induction lemmas typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_relation_indexed_fixture_builds_in_lean() {
+    let scratch = Scratch::new("relation-indexed-lean");
+    let (_, module) = certified_direct(&scratch, "relation_indexed.ledger", "relation_indexed");
+    for line in [
+        "inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where",
+        "inductive Same {α1 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α1 (x) (y) → Prop where",
+        "theorem All_intro",
+        "theorem All_refl",
+        "theorem Same_refl",
+        "Datatype.All.rec",
+        "Datatype.Same.rec",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A dependent pair's nested matches emit Lean's indexed `match`: the outer arm's refinement
 /// reaches the inner match, so the contradictory arms are omitted and the matching ones stay.
 #[test]

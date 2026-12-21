@@ -2979,6 +2979,9 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
                 normalize_param(param, shape);
             }
             for clause in &mut relation.clauses {
+                for (_, sort) in &mut clause.binders {
+                    normalize_sort(sort, shape);
+                }
                 for premise in &mut clause.premises {
                     normalize_formula(premise, shape);
                 }

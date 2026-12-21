@@ -2,9 +2,9 @@
 //! constructor per clause, and one theorem per clause — Lean's kernel checks the recursor the
 //! elimination cites, at the tuple's arity, which pinning `inductive.autoPromoteIndices` keeps.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Name, Param, Relation};
+use ast::{Name, Param, Relation, SortName, Term};
 use kernel::env::{Env, Recorded};
 use kernel::sort::{Scope, Sort, Sorts};
 
@@ -47,13 +47,17 @@ fn clauses_text(
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     let name = relation.name.as_str().to_owned();
-    let columns: Vec<Sort> = relation
+    let written_columns: Vec<(Name, SortName)> = relation
         .columns()
         .into_iter()
-        .map(|(_, sort)| {
+        .map(|(column, sort)| {
             let sort = sort.ok_or_else(|| format!("{name}'s column has no sort"))?;
-            translate::sort_name(sort)
+            Ok((column.clone(), sort.clone()))
         })
+        .collect::<Result<_, String>>()?;
+    let columns: Vec<(Name, Sort)> = written_columns
+        .iter()
+        .map(|(column, sort)| Ok((column.clone(), translate::sort_name(sort)?)))
         .collect::<Result<_, String>>()?;
     let mut collected = Collected::default();
     let mut clauses = Vec::new();
@@ -145,13 +149,24 @@ fn clauses_text(
         .iter()
         .map(|index| format!("{{α{index} : Type}}"))
         .collect();
-    let mut codomain = Vec::new();
-    for sort in &columns {
+    let mut codomain = String::new();
+    for (position, (column, sort)) in columns.iter().enumerate() {
         let recorded = Recorded::default();
         let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
         ctx.qualify(named);
-        codomain.push(ctx.sort(sort)?);
+        let text = ctx.sort(sort)?;
+        let dependent = written_columns[position + 1..].iter().any(|(_, sort)| {
+            let mut variables = BTreeSet::new();
+            index_variables_in_sort(sort, &mut variables);
+            variables.contains(column)
+        });
+        if dependent {
+            codomain.push_str(&format!("({column} : {text}) → "));
+        } else {
+            codomain.push_str(&format!("{text} → "));
+        }
     }
+    codomain.push_str("Prop");
     let mut text = format!(
         "namespace {DATATYPES}\n\nset_option inductive.autoPromoteIndices false in\ninductive {name}"
     );
@@ -161,7 +176,7 @@ fn clauses_text(
     for parameter in &parameters {
         text.push_str(&format!(" {parameter}"));
     }
-    text.push_str(&format!(" : {} → Prop where\n", codomain.join(" → ")));
+    text.push_str(&format!(" : {codomain} where\n"));
     for clause in &clauses {
         text.push_str(&format!("  | {} : ", clause.name));
         if !clause.binders.is_empty() {
@@ -212,6 +227,50 @@ fn clauses_text(
     }
     text.push_str(&format!("end {DATATYPES}\n"));
     Ok(text)
+}
+
+/// The value index variables a written sort mentions, so a relation's codomain binds the column an
+/// indexed column's index names.
+fn index_variables_in_sort(sort: &SortName, into: &mut BTreeSet<Name>) {
+    match sort {
+        SortName::Seq(inner) | SortName::Set(inner) => index_variables_in_sort(inner, into),
+        SortName::Product(left, right) => {
+            index_variables_in_sort(left, into);
+            index_variables_in_sort(right, into);
+        }
+        SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                index_variables_in_sort(argument, into);
+            }
+        }
+        SortName::Indexed(_, arguments, terms) => {
+            for argument in arguments {
+                index_variables_in_sort(argument, into);
+            }
+            for term in terms {
+                index_variables_in_term(term, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn index_variables_in_term(term: &Term, into: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            into.insert(name.clone());
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            index_variables_in_term(a, into);
+            index_variables_in_term(b, into);
+        }
+        Term::Call(_, arguments) | Term::Apply(_, arguments) => {
+            for argument in arguments {
+                index_variables_in_term(argument, into);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A premise field as Lean reads it in an arrow telescope: a quantifier or an implication is one

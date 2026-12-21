@@ -92,9 +92,11 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
     let mut held = written;
     let mut columns: Vec<Term> = Vec::new();
     let mut sets: Vec<Term> = Vec::new();
+    let mut bound_columns: Vec<(ast::Name, Term)> = Vec::new();
     while let Formula::All(bind) = held {
         columns.push(Term::Var(bind.var.clone()));
         sets.push(bind.set.clone());
+        bound_columns.push((bind.var.clone(), bind.set.clone()));
         held = &bind.body;
     }
     let Formula::Imply(premise, motive) = held else {
@@ -144,8 +146,9 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
     // The motive is stated at the tuple the `all`s bind, and the declaration's columns are read at
     // the sorts those binders are found at.
     let written: Vec<SortName> = sorts.iter().map(|(_, sort)| sort.clone()).collect();
+    let scope = facts.bind_columns(&bound_columns)?;
     let instantiation = facts
-        .instantiation(&written, &sets, shape.parameters)
+        .instantiation(&written, &sets, shape.parameters, &scope)
         .map_err(|reason| {
             format!("{name}'s elimination is not at one instantiation of the declaration: {reason}")
         })?;

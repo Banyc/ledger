@@ -91,6 +91,57 @@ header, that is the form; a relation column whose index the clauses cannot deter
 with a pinned message. Fixture `tests/data/relation_indexed.ledger`, pinned in CLI and certify
 tests.
 
+## Q2 measured
+
+**Landed.** A relation column may be at an indexed sort whose index terms name earlier value columns
+of the same relation. The chosen surface omits an explicit sort parameter from the tuple (as every
+relation does): `relation All(n : Nat, v : Vec(A, n)) = | all_nil: All(Nat_zero, Vec_vnil) |
+all_cons(a : A, n : Nat, v : Vec(A, n)): All(n, v) => All(Nat_succ(n), Vec_vcons(a, v))`, where
+`A` is the inferred sort parameter of `Vec(A, n)` and the columns are `n` and `v`. The equality
+family works the same way: `relation Same(x : Nat, y : Nat, v : Id(A, x, y)) = | refl_case(k : Nat):
+Same(k, k, Id_refl(k))`.
+
+**Kernel.** An indexed column's value index variables are checked at declaration to be earlier
+columns at the family's index sort, and a clause substitutes the earlier column arguments into the
+later column's written sort before unifying the value's inferred sort, for both its conclusion and a
+recursive premise. Relation application substitutes the applied tuple's earlier arguments into each
+column's index terms and compares the indices structurally; `relation_induction` extends the
+conclusion scope with each `all` binder at its binder set's element sort before instantiating the
+declaration's sort parameters, so a later binder set (`Vec(A, n)`) sees the earlier index binder
+(`n`). The sort-parameter match walks the written sort on an indexed family (`match_written`), so
+`Vec(A, n)` binds `A` and checks the index.
+
+**Emission.** The relation is a `Prop`-valued inductive whose codomain binds every column a later
+index mentions dependently: `inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) →
+Prop where | all_nil : Datatype.All Datatype.Nat.zero (Datatype.Vec.vnil : Datatype.Vec α0
+(Datatype.Nat.zero)) | all_cons : ∀ (a : α0) (n : Datatype.Nat) (v : Datatype.Vec α0 (n)),
+Datatype.All n v → Datatype.All (Datatype.Nat.succ n) (Datatype.Vec.vcons a v)`, and
+`inductive Same {α1 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α1 (x) (y) → Prop
+where | refl_case : ∀ (k : Datatype.Nat), Datatype.Same k k ((Datatype.Id.refl k : Datatype.Id α1 (k)
+(k)))`. `relation_induction` emits `Datatype.All.rec (motive := fun n v _ => Datatype.All n v)` at the
+motive over the index and indexed value; `Same.rec` does the same over the two index columns and the
+indexed value. Both build under the pin.
+
+**Fixtures and refusals.** `tests/data/relation_indexed.ledger` declares `Nat`, `Vec`, `All`,
+`All_intro` (by `data_induction`), `All_refl` (by `relation_induction`), `Id`, `Same`,
+`Same_refl`; it checks `8 checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::a_relation_at_an_indexed_column_checks_with_induction` and, for emission
+and the Lean build, in
+`crates/certify/tests/data.rs::the_relation_indexed_fixture_emits_its_indexed_inductive_and_clauses`
+and `the_relation_indexed_fixture_builds_in_lean`. Refusals pinned in `crates/cli/tests/refusals.rs`:
+`relation_index_undetermined` (`Bad's column v is written at Vec(A, n), whose index `n` names n, and n
+is no earlier column of Bad: an indexed column's index is one of the relation's own columns`) and
+`relation_index_wrong` (`All's clause bad closes at `Vec_vnil`, which is Vec[Nat_zero], and its column
+v is written at Vec(A, n): the value's index does not match the clause's index`).
+
+**Measured.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations / 0
+refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38, `ledger primitives` is
+5, and `check --audit` reports 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. Witnesses are
+added only under `tests/`; no rule or primitive was added. **Reduced:** the relation header has no
+explicit sort-parameter position, so `A` is inferred from `Vec(A, n)` and the relation tuple is
+`All(n, v)` rather than the plan sketch's `All(A, n, v)`; a concrete element-sort instantiation is
+carried by the elaboration's sort parameters rather than a separate relation argument.
+
 ## 3. An index sort applied to the family's parameters
 
 An index sort may be a declared `data` sort applied to the family's own sort parameters:

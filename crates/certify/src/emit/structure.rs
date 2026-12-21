@@ -2079,10 +2079,23 @@ impl Walk<'_> {
         let statement = self.statement(number)?.clone();
         let mut held = &statement;
         let mut columns: Vec<(Name, Sort)> = Vec::new();
+        let mut scope = self
+            .scopes
+            .get(&number)
+            .cloned()
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
         while let Formula::All(bind) = held {
-            let (_, set) = self.sorted(number, &bind.set)?;
-            let element = self.sorts.as_set(&set)?;
-            columns.push((bind.var.clone(), element));
+            let sort = kernel::env::sort_of(
+                &bind.set,
+                &scope,
+                self.env,
+                self.sorts,
+                &mut Recorded::default(),
+            )?;
+            let sort = self.sorts.settle(&sort);
+            let element = self.sorts.as_set(&sort)?;
+            columns.push((bind.var.clone(), element.clone()));
+            scope.bind(bind.var.clone(), element);
             held = &bind.body;
         }
         let Formula::Imply(premise, motive) = held else {
@@ -2112,14 +2125,6 @@ impl Walk<'_> {
                  and this line cites {}",
                 refs.len()
             ));
-        }
-        let mut scope = self
-            .scopes
-            .get(&number)
-            .cloned()
-            .ok_or_else(|| format!("step {number} is not in scope"))?;
-        for (var, sort) in &columns {
-            scope.bind(var.clone(), sort.clone());
         }
         let motive = {
             let mut recorded = Recorded::default();

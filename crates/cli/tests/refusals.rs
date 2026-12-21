@@ -561,6 +561,16 @@ fn each_refusal_names_its_reason() {
              sort for it",
         ),
         (
+            "relation_index_undetermined",
+            "Bad's column v is written at Vec(A, n), whose index `n` names n, and n is no earlier \
+             column of Bad: an indexed column's index is one of the relation's own columns",
+        ),
+        (
+            "relation_index_wrong",
+            "All's clause bad closes at `Vec_vnil`, which is Vec[Nat_zero], and its column v is \
+             written at Vec(A, n): the value's index does not match the clause's index",
+        ),
+        (
             "quotient_transitivity",
             "TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation \
              is assumed rather than checked",

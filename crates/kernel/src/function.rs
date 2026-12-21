@@ -129,6 +129,124 @@ pub fn match_formal(
     }
 }
 
+/// A written sort with value index variables replaced by the terms a relation application supplies
+/// for its earlier columns: `Vec(A, n)` at `n := Nat_zero` is `Vec(A, Nat_zero)`.
+pub fn written_sort_with(
+    sort: &SortName,
+    bindings: &BTreeMap<Name, Term>,
+) -> Result<SortName, String> {
+    Ok(match sort {
+        SortName::Seq(inner) => SortName::Seq(Box::new(written_sort_with(inner, bindings)?)),
+        SortName::Set(inner) => SortName::Set(Box::new(written_sort_with(inner, bindings)?)),
+        SortName::Product(left, right) => SortName::Product(
+            Box::new(written_sort_with(left, bindings)?),
+            Box::new(written_sort_with(right, bindings)?),
+        ),
+        SortName::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| written_sort_with(argument, bindings))
+                .collect::<Result<_, _>>()?,
+        ),
+        SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| written_sort_with(argument, bindings))
+                .collect::<Result<_, _>>()?,
+            terms
+                .iter()
+                .map(|term| crate::datatype::substitute_index(term, bindings))
+                .collect::<Result<_, _>>()?,
+        ),
+        other => other.clone(),
+    })
+}
+
+/// Bind the sort parameters an indexed family's sort arguments mention: one names its own scheme
+/// parameter when no column carried a concrete sort for it, so an application at `Vec(A, n)` is an
+/// application at the declaration's own `A`.
+fn bind_written_parameters(sort: &SortName, parameters: &[Name], bound: &mut BTreeMap<Name, Sort>) {
+    match sort {
+        SortName::Opaque(name) if parameters.contains(name) => {
+            bound
+                .entry(name.clone())
+                .or_insert_with(|| Sort::Opaque(name.clone()));
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => {
+            bind_written_parameters(inner, parameters, bound);
+        }
+        SortName::Product(left, right) => {
+            bind_written_parameters(left, parameters, bound);
+            bind_written_parameters(right, parameters, bound);
+        }
+        SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                bind_written_parameters(argument, parameters, bound);
+            }
+        }
+        SortName::Indexed(_, arguments, _) => {
+            for argument in arguments {
+                bind_written_parameters(argument, parameters, bound);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Match a written sort name against the sort a term supplies, binding sort parameters and
+/// comparing an indexed family's index terms structurally: unlike `match_formal`, the written form
+/// still carries `Vec(A, n)`'s sort arguments, so it binds `A` and checks the index.
+pub fn match_written(
+    formal: &SortName,
+    found: &Sort,
+    parameters: &[Name],
+    bound: &mut BTreeMap<Name, Sort>,
+    sorts: &mut crate::sort::Sorts,
+) -> Result<(), String> {
+    if let SortName::Indexed(name, arguments, terms) = formal {
+        bind_written_parameters(formal, parameters, bound);
+        let found = sorts.find(found);
+        if matches!(found, Sort::Var(_)) {
+            return sorts.unify(&found, &sort_of_name(formal));
+        }
+        return match found {
+            Sort::Indexed(got, indices)
+                if got == *name
+                    && indices.len() == terms.len()
+                    && terms.iter().zip(&indices).all(|(written, actual)| {
+                        crate::sort::index_equal(
+                            &sorts.refine_index(written),
+                            &sorts.refine_index(actual),
+                        )
+                    }) =>
+            {
+                let _ = arguments;
+                Ok(())
+            }
+            other => Err(format!(
+                "{} is not {}{}",
+                other,
+                name,
+                if terms.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "[{}]",
+                        terms
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }
+            )),
+        };
+    }
+    match_formal(&sort_of_name(formal), found, parameters, bound, sorts)
+}
+
 fn unify_or_embed(left: &Sort, right: &Sort, sorts: &mut crate::sort::Sorts) -> Result<(), String> {
     let left = sorts.find(left);
     let right = sorts.find(right);

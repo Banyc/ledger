@@ -1,0 +1,7 @@
+# A clause closes at an index the value's sort does not have: `Vec_vnil` is at `Nat_zero`, not at the
+# `Nat_succ(k)` the clause writes for the relation's index column.
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+relation All(n : Nat, v : Vec(A, n)) =
+  | bad(k : Nat): All(Nat_succ(k), Vec_vnil)

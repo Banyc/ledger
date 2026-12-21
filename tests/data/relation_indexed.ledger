@@ -1,0 +1,41 @@
+# A relation whose column is an indexed sort: `All(n, v)` holds of the `Vec(A, n)` at its own
+# index `n`, and the header's earlier column `n : Nat` is the index the column `v : Vec(A, n)` names.
+# `All_intro` builds the relation by `data_induction` on `Vec`; `All_refl` eliminates it by
+# `relation_induction`, whose motive binds `n` and `v`. The second relation `Same` applies the same
+# form to the index-tuple family `Id(A, x, y)`.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+relation All(n : Nat, v : Vec(A, n)) =
+  | all_nil: All(Nat_zero, Vec_vnil)
+  | all_cons(a : A, n : Nat, v : Vec(A, n)): All(n, v) => All(Nat_succ(n), Vec_vcons(a, v))
+
+# Every vector satisfies `All` at its own index, by induction on `Vec` at the fibre.
+lemma All_intro(n : Nat):
+  given 1: All(Nat_zero, Vec_vnil)
+  given 2: all k in Nat: all a in A: all xs in Vec(A, k): All(k, xs) => All(Nat_succ(k), Vec_vcons(a, xs))
+  prove: all v in Vec(A, n): All(n, v)
+  proof:
+    3. all v in Vec(A, n): All(n, v) by data_induction(1, 2, P = All(n, v))
+
+# `All` is its own elimination's motive over the index `n` and the indexed value `v`.
+lemma All_refl:
+  given 1: All(Nat_zero, Vec_vnil)
+  given 2: all a in A: all k in Nat: all v in Vec(A, k): All(k, v) => All(Nat_succ(k), Vec_vcons(a, v))
+  prove: all n in Nat: all v in Vec(A, n): All(n, v) => All(n, v)
+  proof:
+    3. all n in Nat: all v in Vec(A, n): All(n, v) => All(n, v) by relation_induction(1, 2)
+
+# The equality family at a tuple of index columns: `x` and `y` are the relation's own earlier
+# columns, and `Same(k, k, Id_refl(k))` closes at the diagonal pair.
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+relation Same(x : Nat, y : Nat, v : Id(A, x, y)) =
+  | refl_case(k : Nat): Same(k, k, Id_refl(k))
+
+lemma Same_refl:
+  given 1: all k in Nat: Same(k, k, Id_refl(k))
+  prove: all x in Nat: all y in Nat: all v in Id(A, x, y): Same(x, y, v) => Same(x, y, v)
+  proof:
+    2. all x in Nat: all y in Nat: all v in Id(A, x, y): Same(x, y, v) => Same(x, y, v) by relation_induction(1)

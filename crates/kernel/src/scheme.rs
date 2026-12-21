@@ -49,6 +49,21 @@ fn substituted_name(
             Box::new(substituted_name(left, parameters, bound)),
             Box::new(substituted_name(right, parameters, bound)),
         ),
+        SortName::Applied(head, arguments) => SortName::Applied(
+            head.clone(),
+            arguments
+                .iter()
+                .map(|argument| substituted_name(argument, parameters, bound))
+                .collect(),
+        ),
+        SortName::Indexed(head, arguments, terms) => SortName::Indexed(
+            head.clone(),
+            arguments
+                .iter()
+                .map(|argument| substituted_name(argument, parameters, bound))
+                .collect(),
+            terms.clone(),
+        ),
         _ => name.clone(),
     }
 }

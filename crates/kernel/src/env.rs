@@ -3168,34 +3168,28 @@ fn well_sorted_atom(
                     }
                     position += 1;
                 }
+                let column_arguments: BTreeMap<Name, Term> =
+                    shape.column_arguments(args).into_iter().collect();
                 let mut bound = BTreeMap::new();
                 for (column, wanted) in columns {
                     let argument = &args[position];
                     let found = sort_of_shadowed(argument, scope, env, sorts, recorded, shadow)?;
                     let found = sorts.find(&found);
-                    let written = sort_of_name(wanted);
-                    if shape.parameters.is_empty() {
-                        sorts.unify(&found, &written).map_err(|_| {
-                            format!(
-                                "{name}'s column {column} is written at {written}, and this \
-                                 application supplies {found}"
-                            )
-                        })?;
-                    } else {
-                        crate::function::match_formal(
-                            &written,
-                            &found,
-                            shape.parameters,
-                            &mut bound,
-                            sorts,
+                    let instantiated =
+                        crate::function::written_sort_with(wanted, &column_arguments)?;
+                    crate::function::match_written(
+                        &instantiated,
+                        &found,
+                        shape.parameters,
+                        &mut bound,
+                        sorts,
+                    )
+                    .map_err(|_| {
+                        format!(
+                            "{name}'s column {column} is written at {wanted}, and this \
+                             application supplies {found}"
                         )
-                        .map_err(|_| {
-                            format!(
-                                "{name}'s column {column} is written at {written}, and this \
-                                 application supplies {found}"
-                            )
-                        })?;
-                    }
+                    })?;
                     position += 1;
                 }
                 for parameter in shape.parameters {
@@ -3211,13 +3205,16 @@ fn well_sorted_atom(
                 }
                 // A relation parameter is applied at the columns' sorts, so the emitter reads its
                 // type from the same fact the statement's elaboration does.
-                let at: Vec<Sort> = columns
-                    .iter()
-                    .map(|(_, sort)| {
-                        let written = sort_of_name(sort);
-                        crate::function::substitute_sort(&written, &bound, shape.parameters)
-                    })
-                    .collect();
+                let mut at = Vec::with_capacity(columns.len());
+                for (_, sort) in columns {
+                    let instantiated = crate::function::written_sort_with(sort, &column_arguments)?;
+                    let written = sort_of_name(&instantiated);
+                    at.push(crate::function::substitute_sort(
+                        &written,
+                        &bound,
+                        shape.parameters,
+                    ));
+                }
                 for i in 0..predicates.len() {
                     let Some(Term::Var(relation)) = args.get(i) else {
                         continue;

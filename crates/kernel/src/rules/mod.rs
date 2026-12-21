@@ -178,6 +178,21 @@ impl Facts<'_> {
             .step(name, index, motive, columns, instantiation)
     }
 
+    /// The scope of a rule's conclusion extended with its `all` binders, each at the element sort of
+    /// its own binder set: a later binder set names an earlier binder (`all v in Vec(A, n)`).
+    pub fn bind_columns(&self, columns: &[(Name, Term)]) -> Result<Scope, String> {
+        let mut scope = self.scope.clone();
+        let mut sorts = self.sorts.clone();
+        for (var, set) in columns {
+            let shallow = self.env.normalize_term_shallow(set)?;
+            let sort = crate::env::sort_of(&shallow, &scope, self.env, &mut sorts, &mut Quiet)?;
+            let sort = sorts.settle(&sort);
+            let element = sorts.as_set(&sort)?;
+            scope.bind(var.clone(), element);
+        }
+        Ok(scope)
+    }
+
     /// The sorts a citation fixes for a declaration's parameters, read from the element sort each of
     /// the conclusion's binders is found at: the one reading a citation and its rule share, so a
     /// clause stated at the declaration's sorts is read at the sorts this line supplied.
@@ -186,6 +201,7 @@ impl Facts<'_> {
         declared: &[SortName],
         sets: &[Term],
         parameters: &[Name],
+        scope: &Scope,
     ) -> Result<crate::scheme::Instantiation, String> {
         if parameters.is_empty() {
             return Ok(crate::scheme::Instantiation::default());
@@ -195,13 +211,11 @@ impl Facts<'_> {
         for (index, (declared, set)) in declared.iter().zip(sets).enumerate() {
             let found = {
                 let shallow = self.env.normalize_term_shallow(set)?;
-                let sort =
-                    crate::env::sort_of(&shallow, self.scope, self.env, &mut sorts, &mut Quiet)?;
+                let sort = crate::env::sort_of(&shallow, scope, self.env, &mut sorts, &mut Quiet)?;
                 let sort = sorts.settle(&sort);
                 sorts.as_set(&sort)?
             };
-            let formal = crate::env::sort_of_name(declared);
-            crate::function::match_formal(&formal, &found, parameters, &mut bound, &mut sorts)
+            crate::function::match_written(declared, &found, parameters, &mut bound, &mut sorts)
                 .map_err(|_| {
                     format!(
                         "column {} is declared {declared}, and this line binds it at {found}",

@@ -2,7 +2,7 @@
 //! clauses write on the powerset of its tuple sort. `docs/shape.md` §2.4 states the item, and each
 //! clause is the introduction a citation names while `Rule::RelationInduction` is the elimination.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Atom, Bind, Formula, Name, Param, Relation, RelationClause, SortName, Term};
 
@@ -56,14 +56,43 @@ pub struct Shape<'a> {
     pub columns: &'a [(Name, SortName)],
     /// The sort parameters the columns mention, which an application instantiates.
     pub parameters: &'a [Name],
+    pub(crate) layout: &'a [Slot],
+}
+
+impl Shape<'_> {
+    /// The column arguments of one application, paired with the column names they fill: an indexed
+    /// column's index term names an earlier column, and the application supplies that column's value.
+    pub fn column_arguments(&self, args: &[Term]) -> Vec<(Name, Term)> {
+        self.layout
+            .iter()
+            .zip(args)
+            .filter_map(|(slot, argument)| match slot {
+                Slot::Column(index) => Some((self.columns[*index].0.clone(), argument.clone())),
+                Slot::Predicate(_) => None,
+            })
+            .collect()
+    }
 }
 
 /// One argument of an application of the relation: a relation parameter's own name, or a column's
 /// value.
 #[derive(Clone, Copy)]
-enum Slot {
+pub(crate) enum Slot {
     Predicate(usize),
     Column(usize),
+}
+
+impl Registered {
+    fn column_arguments(&self, args: &[Term]) -> Vec<(Name, Term)> {
+        self.layout
+            .iter()
+            .zip(args)
+            .filter_map(|(slot, argument)| match slot {
+                Slot::Column(index) => Some((self.columns[*index].0.clone(), argument.clone())),
+                Slot::Predicate(_) => None,
+            })
+            .collect()
+    }
 }
 
 impl Relations {
@@ -77,6 +106,7 @@ impl Relations {
             predicates: held.predicates.as_slice(),
             columns: held.columns.as_slice(),
             parameters: held.parameters.as_slice(),
+            layout: held.layout.as_slice(),
         })
     }
 
@@ -267,6 +297,7 @@ pub fn declare(
             "{name} declares no column, and a relation's tuple is one value per column"
         ));
     }
+    check_indexed_columns(name, &columns, env)?;
     let layout: Vec<Slot> = relation
         .params
         .iter()
@@ -516,6 +547,32 @@ fn check_clause(
                     unknown(name, clause, &var, &scope, held, env)?;
                 }
             }
+            let provided: BTreeMap<Name, Term> = held.column_arguments(args).into_iter().collect();
+            for (slot, argument) in held.layout.iter().zip(args) {
+                let Slot::Column(index) = slot else {
+                    continue;
+                };
+                let (column_name, written) = &held.columns[*index];
+                let found =
+                    crate::env::sort_of(argument, &scope, env, sorts, &mut crate::env::Quiet)
+                        .map_err(|reason| {
+                            format!(
+                                "{name}'s clause {} assumes `{premise}`: {reason}",
+                                clause.name
+                            )
+                        })?;
+                let instantiated = crate::function::written_sort_with(written, &provided)?;
+                let wanted = sort_of_name(&instantiated);
+                let found = sorts.find(&found);
+                sorts.unify(&found, &wanted).map_err(|_| {
+                    format!(
+                        "{name}'s clause {} assumes `{premise}`, which applies it to `{argument}` \
+                         at {found}, and its column {column_name} is written at {written}: the \
+                         value's index does not match the premise's index",
+                        clause.name
+                    )
+                })?;
+            }
             premises.push(premise.clone());
             recursive.push(true);
             continue;
@@ -535,6 +592,8 @@ fn check_clause(
         recursive.push(false);
     }
     // The conclusion is elaborated last, so a clause may close at a constructor application.
+    let column_arguments: BTreeMap<Name, Term> =
+        held.column_arguments(&clause.args).into_iter().collect();
     let mut column = 0;
     for (position, argument) in clause.args.iter().enumerate() {
         if matches!(held.layout[position], Slot::Predicate(_)) {
@@ -551,14 +610,24 @@ fn check_clause(
                 )
             })?;
         let (column_name, written) = &held.columns[column];
-        let wanted = sort_of_name(written);
+        let instantiated = crate::function::written_sort_with(written, &column_arguments)?;
+        let wanted = sort_of_name(&instantiated);
         let found = sorts.find(&found);
         sorts.unify(&found, &wanted).map_err(|_| {
-            format!(
-                "{name}'s clause {} closes at `{argument}`, which is {found}, and its column \
-                 {column_name} is written at {wanted}",
-                clause.name
-            )
+            if matches!(written, SortName::Indexed(..)) {
+                format!(
+                    "{name}'s clause {} closes at `{argument}`, which is {found}, and its column \
+                     {column_name} is written at {written}: the value's index does not match the \
+                     clause's index",
+                    clause.name
+                )
+            } else {
+                format!(
+                    "{name}'s clause {} closes at `{argument}`, which is {found}, and its column \
+                     {column_name} is written at {wanted}",
+                    clause.name
+                )
+            }
         })?;
         column += 1;
     }
@@ -641,6 +710,7 @@ fn relation_variables(
             held.columns.len()
         ));
     }
+    let provided: BTreeMap<Name, Term> = held.column_arguments(args).into_iter().collect();
     for (slot, argument) in held.layout.iter().zip(args) {
         let Slot::Column(index) = slot else {
             continue;
@@ -654,9 +724,82 @@ fn relation_variables(
         if env.declares(var) {
             continue;
         }
-        bind_variable(variables, var, sort)?;
+        let sort = crate::function::written_sort_with(sort, &provided)?;
+        bind_variable(variables, var, &sort)?;
     }
     Ok(())
+}
+
+/// Every value index variable of an indexed relation column is an earlier column at that index
+/// sort, so a clause fixes the column's index by its tuple; a variable no earlier column binds is
+/// refused with the column and the index named.
+fn check_indexed_columns(
+    name: &str,
+    columns: &[(Name, SortName)],
+    env: &crate::env::Env,
+) -> Result<(), String> {
+    for (position, (column, sort)) in columns.iter().enumerate() {
+        let SortName::Indexed(family, _, terms) = sort else {
+            continue;
+        };
+        let Some(data) = env.datatype(family) else {
+            continue;
+        };
+        if terms.len() != data.indices.len() {
+            return Err(format!(
+                "{name}'s column {column} is at {family} with {} index term(s), and {family} has \
+                 {} index component(s)",
+                terms.len(),
+                data.indices.len()
+            ));
+        }
+        for (component, term) in terms.iter().enumerate() {
+            let mut variables = BTreeSet::new();
+            index_variables(term, &mut variables);
+            for variable in variables {
+                if env.declares(&variable) {
+                    continue;
+                }
+                let Some(earlier) = columns[..position]
+                    .iter()
+                    .find(|(held, _)| held == &variable)
+                else {
+                    return Err(format!(
+                        "{name}'s column {column} is written at {sort}, whose index `{term}` names \
+                         {variable}, and {variable} is no earlier column of {name}: an indexed \
+                         column's index is one of the relation's own columns"
+                    ));
+                };
+                let index_sort = &data.indices[component].sort;
+                if &earlier.1 != index_sort {
+                    return Err(format!(
+                        "{name}'s column {column} is written at {sort}, whose index `{term}` names \
+                         {variable}, and {variable} is at {}, not the index sort {index_sort}",
+                        earlier.1
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn index_variables(term: &Term, into: &mut BTreeSet<Name>) {
+    match term {
+        Term::Var(name) => {
+            into.insert(name.clone());
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            index_variables(a, into);
+            index_variables(b, into);
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for argument in args {
+                index_variables(argument, into);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The clause's variables bound by `all`, in the order they first appear, at the sorts this

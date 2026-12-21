@@ -705,6 +705,29 @@ fn an_indexed_multi_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A relation whose column is an indexed sort: `All` has its index column before `Vec(A, n)`,
+/// `All_intro` builds it by data induction, `All_refl` eliminates it by `relation_induction` over
+/// the index and value, and `Same` states the tuple-indexed `Id` form.
+#[test]
+fn a_relation_at_an_indexed_column_checks_with_induction() {
+    let file = tree("data/relation_indexed.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   rel    All",
+        "ok   lemma All_intro",
+        "ok   lemma All_refl",
+        "ok   data   Id",
+        "ok   rel    Same",
+        "ok   lemma Same_refl",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// The positive-index projection: the absurd `vnil` arm is unreachable by the index sort's
 /// apartness, a nested match's absurd arm checks, and the nested-index contradiction checks too.
 #[test]
