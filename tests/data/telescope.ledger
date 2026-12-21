@@ -1,0 +1,50 @@
+# A telescope: a constructor field's sort applies another indexed family at the constructor's
+# recursive index variable `k` (`x : Vec(A, k)` with `Tele(A, Nat_succ(k))`). `docs/shape.md` §2.4
+# states the telescope field form, its laws and its emission.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Tele(A, n : Nat) =
+  tnil at n = Nat_zero |
+  tcons(x : Vec(A, k), Tele(A, k)) at n = Nat_succ(k)
+
+# The constructor is injective at its shared index, including the dependent field.
+lemma Tele_tcons_inj(x : Vec(A, k), xs : Tele(A, k), y : Vec(A, k), ys : Tele(A, k)):
+  given 1: Tele_tcons(x, xs) = Tele_tcons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+# The two constructors constrain disjoint fibres.
+lemma Tele_apart(x : Vec(A, k), xs : Tele(A, k)):
+  given 1: Tele_tnil = Tele_tcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A definition descending the recursive field of the telescope.
+def Count(t : Tele(A, n)) : Nat =
+  match t with
+  | tnil => Nat_zero
+  | tcons(v, xs) => Nat_succ(Count(xs))
+
+lemma Count_tcons(v : Vec(A, k), xs : Tele(A, k)):
+  prove: Count(Tele_tcons(v, xs)) = Nat_succ(Count(xs))
+  proof:
+    1. Count(Tele_tcons(v, xs)) = Nat_succ(Count(xs)) by eq_refl
+
+# Fibre induction: the dependent field is quantified at its instantiated index.
+lemma Tele_count(n : Nat):
+  given 1: Count(Tele_tnil) = Nat_zero
+  given 2: all k in Nat: all v in Vec(A, k): all t in Tele(A, k): Count(t) = k => Count(Tele_tcons(v, t)) = Nat_succ(k)
+  prove: all t in Tele(A, n): Count(t) = n
+  proof:
+    3. all t in Tele(A, n): Count(t) = n by data_induction(1, 2, P = Count(t) = n)
+
+# A concrete telescope value at the constrained successor tail: the dependent field's index is the
+# recursive field's index `Nat_zero`.
+lemma Tele_one(v : Vec(A, Nat_zero)):
+  prove: Tele_tcons(v, Tele_tnil) = Tele_tcons(v, Tele_tnil)
+  proof:
+    1. Tele_tcons(v, Tele_tnil) = Tele_tcons(v, Tele_tnil) by eq_refl

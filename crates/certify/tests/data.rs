@@ -1270,6 +1270,57 @@ fn the_value_parameter_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A telescope emits its indexed `inductive` whose constructor takes an implicit index argument and
+/// a dependent field at it, its laws, recursor, structural definition and fibre lemma.
+#[test]
+fn a_telescope_emits_its_dependent_field_inductive_and_laws() {
+    let scratch = Scratch::new("telescope-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/telescope.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the telescope fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("telescope.lean")).expect("the module is written");
+    for line in [
+        "inductive Tele (A : Type) : Nat → Type where\n",
+        "  | tnil : Tele A Nat.zero\n",
+        "  | tcons : {k : Nat} → (x : Vec A k) → Tele A k → Tele A (Nat.succ k)\n",
+        "theorem Tele_tcons_injective {A : Type} {k : Nat}",
+        "theorem Tele_tnil_tcons_apart {A : Type} {k : Nat}",
+        "exact Nat_zero_succ_apart k hn",
+        "theorem Tele_cases",
+        "theorem Tele_principle",
+        "def Count {α",
+        "theorem Count_tcons",
+        "theorem Tele_count",
+        "theorem Tele_one",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The telescope fixture builds under the pin: the dependent-field constructor, its recursor and
+/// laws, the structural definition, fibre induction and the concrete construction typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_telescope_family_builds_in_lean() {
+    let scratch = Scratch::new("telescope-lean");
+    let (_, module) = certified_direct(&scratch, "telescope.ledger", "telescope");
+    for line in [
+        "inductive Tele (A : Type) : Nat → Type where",
+        "| tcons : {k : Nat} → (x : Vec A k) → Tele A k → Tele A (Nat.succ k)",
+        "theorem Tele_tcons_injective",
+        "theorem Tele_principle",
+        "def Count",
+        "theorem Tele_count",
+        "theorem Tele_one",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]

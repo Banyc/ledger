@@ -1885,6 +1885,54 @@ fn sort_of_unrecorded(
                     .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
                     continue;
                 }
+                if let SortName::Indexed(family, _, terms) = &field.sort
+                    && family != &data.name
+                    && let Some(target) = env.datatype(family)
+                {
+                    let mut resolved = Vec::with_capacity(terms.len());
+                    for term in terms {
+                        let term = crate::datatype::substitute_index(term, &value_terms)?;
+                        let term = crate::datatype::substitute_index(&term, &indices)?;
+                        resolved.push(sorts.resolve_term(&term));
+                    }
+                    let Sort::Indexed(other, actual) = &found else {
+                        return Err(refused());
+                    };
+                    if other != family
+                        || actual.len() != resolved.len()
+                        || resolved.len() != target.value_params.len() + target.indices.len()
+                    {
+                        return Err(refused());
+                    }
+                    for (pattern, actual_term) in resolved.iter().zip(actual) {
+                        if let Term::Var(variable) = pattern
+                            && !sorts.is_meta(variable)
+                            && env.constructor(variable).is_none()
+                        {
+                            match indices.get(variable) {
+                                Some(held) => {
+                                    if !crate::sort::index_equal(held, actual_term) {
+                                        return Err(format!(
+                                            "{name}'s {} field: index variable {variable} is bound \
+                                             to two different indices",
+                                            field.text()
+                                        ));
+                                    }
+                                }
+                                None => {
+                                    indices.insert(variable.clone(), actual_term.clone());
+                                }
+                            }
+                            continue;
+                        }
+                        sorts
+                            .unify_term(pattern, &sorts.resolve_term(actual_term))
+                            .map_err(|reason| {
+                                format!("{name}'s {} field: {reason}", field.text())
+                            })?;
+                    }
+                    continue;
+                }
                 if let Some(variable) = &field.index_var {
                     let wanted = self::sort_of_name(&field.sort);
                     sorts.unify(&found, &wanted).map_err(|_| refused())?;

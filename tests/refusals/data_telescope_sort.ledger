@@ -1,0 +1,7 @@
+# A telescope field at a variable of the wrong sort: `VecI` is indexed by an `Int`, and `k` is the
+# constructor's local `Nat` index variable, so the dependent field's index is refused.
+
+data Nat = zero | succ(Nat)
+data VecI(A, n : Int) = vnil at n = 0 | vcons(A, VecI(A, k)) at n = k + 1
+
+data Bad(A, n : Nat) = c(x : VecI(A, k), Bad(A, k)) at n = Nat_succ(k)

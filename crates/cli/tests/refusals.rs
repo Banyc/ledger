@@ -427,6 +427,21 @@ fn each_refusal_names_its_reason() {
              undetermined",
         ),
         (
+            "data_telescope_unbound",
+            "c's field writes x : Vec(A, j) and j is neither a local index variable of the constructor \
+             nor a declaration parameter, so Vec's term component 0 is out of scope",
+        ),
+        (
+            "data_telescope_sort",
+            "c's field writes x : VecI(A, k) and its term k has sort Nat, and VecI's term component 0 \
+             is Int",
+        ),
+        (
+            "data_telescope_computed",
+            "c's field writes x : Vec(A, Nat_succ(k)) and its term `Nat_succ(k)` is no local index \
+             variable or declaration parameter of Vec's component 0",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -757,6 +772,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_value_parameter_index_undetermined", "Bad"),
         ("data_multi_index_tuple", "Bad"),
         ("data_multi_index_malformed", "Bad"),
+        ("data_telescope_unbound", "Bad"),
+        ("data_telescope_sort", "Bad"),
+        ("data_telescope_computed", "Bad"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

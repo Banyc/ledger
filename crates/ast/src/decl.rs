@@ -474,12 +474,7 @@ impl Data {
                         }
                         if let SortName::Indexed(name, _, terms) = &field.sort {
                             if name != &self.name {
-                                return Err(format!(
-                                    "{}'s field writes {}, and an indexed field of another family is \
-                                     outside this declaration",
-                                    constructor.name,
-                                    field.text()
-                                ));
+                                continue;
                             }
                             let arity = self.term_arity();
                             if terms.len() != arity {
@@ -555,6 +550,7 @@ impl Data {
                         }
                     }
                 }
+                self.validate_dependent_fields(containers)?;
                 return self.check_indexed_fields(containers);
             }
             for constructor in &self.constructors {
@@ -617,6 +613,7 @@ impl Data {
                     }
                 }
             }
+            self.validate_dependent_fields(containers)?;
             return self.check_indexed_fields(containers);
         }
         for constructor in &self.constructors {
@@ -685,8 +682,126 @@ impl Data {
                 }
             }
         }
+        self.validate_dependent_fields(containers)?;
         Ok(())
     }
+
+    /// Every field of another indexed family applies that family at local variables or declaration
+    /// parameters of the matching component sorts: an unbound variable or a wrongly sorted one is
+    /// refused.
+    fn validate_dependent_fields(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
+        for constructor in &self.constructors {
+            let mut local: BTreeMap<Name, SortName> = BTreeMap::new();
+            for parameter in &self.value_params {
+                local.insert(parameter.name.clone(), parameter.sort.clone());
+            }
+            for field in &constructor.fields {
+                if let SortName::Indexed(name, _, terms) = &field.sort {
+                    if name != &self.name {
+                        continue;
+                    }
+                    for (position, term) in terms.iter().enumerate().skip(self.value_params.len()) {
+                        let Some(index) = self.indices.get(position - self.value_params.len())
+                        else {
+                            continue;
+                        };
+                        if let Term::Var(variable) = term {
+                            local.insert(variable.clone(), index.sort.clone());
+                        }
+                    }
+                }
+            }
+            for field in &constructor.fields {
+                let SortName::Indexed(family, _, terms) = &field.sort else {
+                    continue;
+                };
+                if family == &self.name {
+                    continue;
+                }
+                let Some(target) = containers.get(family) else {
+                    continue;
+                };
+                if terms.len() != target.term_arity() {
+                    continue;
+                }
+                for (position, term) in terms.iter().enumerate() {
+                    let component = target
+                        .value_params
+                        .get(position)
+                        .or_else(|| {
+                            target
+                                .indices
+                                .get(position.saturating_sub(target.value_params.len()))
+                        })
+                        .map(|parameter| parameter.sort.clone());
+                    let Some(wanted) = component else {
+                        continue;
+                    };
+                    let Term::Var(variable) = term else {
+                        return Err(format!(
+                            "{}'s field writes {} and its term `{term}` is no local index variable \
+                             or declaration parameter of {}'s component {}",
+                            constructor.name,
+                            field.text(),
+                            family,
+                            position
+                        ));
+                    };
+                    let Some(found) = local.get(variable) else {
+                        if target_constructor_constant(containers, family, variable, position) {
+                            continue;
+                        }
+                        return Err(format!(
+                            "{}'s field writes {} and {variable} is neither a local index variable of \
+                             the constructor nor a declaration parameter, so {}'s term component {} \
+                             is out of scope",
+                            constructor.name,
+                            field.text(),
+                            family,
+                            position
+                        ));
+                    };
+                    if *found != wanted {
+                        return Err(format!(
+                            "{}'s field writes {} and its term {variable} has sort {found}, and \
+                             {}'s term component {} is {wanted}",
+                            constructor.name,
+                            field.text(),
+                            family,
+                            position
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether a name is a nullary constructor of the index sort a field's term component is written at.
+fn target_constructor_constant(
+    containers: &BTreeMap<Name, Data>,
+    family: &str,
+    variable: &str,
+    position: usize,
+) -> bool {
+    let Some(target) = containers.get(family) else {
+        return false;
+    };
+    let parameter = target.value_params.get(position).or_else(|| {
+        target
+            .indices
+            .get(position.saturating_sub(target.value_params.len()))
+    });
+    let Some(parameter) = parameter else {
+        return false;
+    };
+    let Some(index_sort) = target.index_data(parameter, containers) else {
+        return false;
+    };
+    index_sort.constructors.iter().any(|constructor| {
+        index_sort.term_name(constructor) == variable && constructor.fields.is_empty()
+    })
 }
 
 /// Where a field names the declared sort: the containers it sits under, outermost first, and the
@@ -2500,14 +2615,7 @@ pub fn constructor_bound_vars(
                     }
                 }
             }
-            SortName::Indexed(name, _, _) if name != &data.name => {
-                return Err(format!(
-                    "{}'s field writes {}, and an indexed field of another family is outside \
-                     this declaration",
-                    constructor.name,
-                    field.text()
-                ));
-            }
+            SortName::Indexed(name, _, _) if name != &data.name => {}
             _ if field.recurs(data) => {
                 return Err(format!(
                     "{}'s recursive field writes {}, and a recursive field is at a local index \
@@ -3034,30 +3142,27 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
             for parameter in data.value_params.iter_mut().chain(&mut data.indices) {
                 normalize_sort(&mut parameter.sort, shape);
             }
-            let self_params = data.params.len();
-            let self_indices = data.term_arity();
-            let self_indexed = data.parameterised() && shape.contains_key(&data.name);
             for constructor in &mut data.constructors {
                 for constraint in &mut constructor.constraints {
                     normalize_term(&mut constraint.value, shape);
                 }
                 for field in &mut constructor.fields {
                     normalize_field(field, shape);
-                    if self_indexed
-                        && field.sort == SortName::Opaque(data.name.clone())
-                        && field.arguments.len() == self_params + self_indices
+                    if let SortName::Opaque(family) = &field.sort
+                        && let Some(&(params, arity)) = shape.get(family)
+                        && field.arguments.len() == params + arity
                     {
-                        let arguments: Vec<SortName> = field.arguments[..self_params]
+                        let arguments: Vec<SortName> = field.arguments[..params]
                             .iter()
                             .cloned()
                             .map(SortName::Opaque)
                             .collect();
-                        let terms: Vec<Term> = field.arguments[self_params..]
+                        let terms: Vec<Term> = field.arguments[params..]
                             .iter()
                             .map(|variable| Term::Var(variable.clone()))
                             .collect();
                         *field = Field {
-                            sort: SortName::Indexed(data.name.clone(), arguments, terms),
+                            sort: SortName::Indexed(family.clone(), arguments, terms),
                             arguments: Vec::new(),
                             name: field.name.clone(),
                             index_var: None,

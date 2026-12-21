@@ -674,6 +674,30 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A telescope: `Tele(A, n)` has a dependent field `x : Vec(A, k)` at the recursive index variable
+/// `k` and its recursive field `Tele(A, k)`, with its laws, a structural definition, fibre induction
+/// and a concrete construction at the constrained tail.
+#[test]
+fn a_telescope_checks_with_its_dependent_field_and_structural_definition() {
+    let file = tree("data/telescope.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   data   Tele",
+        "ok   lemma Tele_tcons_inj",
+        "ok   lemma Tele_apart",
+        "ok   fun    Count",
+        "ok   lemma Count_tcons",
+        "ok   lemma Tele_count",
+        "ok   lemma Tele_one",
+        "9 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter:
 /// `Vec(A, n)` is indexed by `Bag A`, its constraints are `Bag`'s constructor terms at `A`, and its
 /// laws, structural definitions and fibre lemma check.
