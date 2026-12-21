@@ -116,6 +116,53 @@ Requirements:
 
 Fixture: `tests/data/telescope.ledger`, pinned in the CLI and certify tests with a Lean build.
 
+## R2 measured
+
+**Landed, reduced to a local index variable.** A constructor field's sort applies another indexed
+family at a local index variable of the constructor: `data Tele(A, n : Nat) = tnil at n = Nat_zero |
+tcons(x : Vec(A, k), Tele(A, k)) at n = Nat_succ(k)`. The parser already reads `Vec(A, k)` as field
+arguments; `normalize_declaration` turns any field whose head is a parameterised `data` family into
+`SortName::Indexed` at the sort-parameter names and the trailing term variables (`Vec(A, k)` becomes
+`Indexed("Vec", [A], [Var(k)])`), so the same node is the recursive field and a dependent field of
+another family. `Data::validate_dependent_fields` checks every term component of such a field
+against the target family's component sort: a local variable may be a declaration value parameter or
+a variable bound by the constructor's recursive index tuple (sorted at that index component's sort),
+and a nullary constructor constant of the target index sort is accepted; an unbound name or a
+variable at another sort is refused. Constructor application in `sort_of_unshadowed` binds an
+unbound local variable of a dependent field's index from the argument's actual index term (so
+`Tele_tcons(v, Tele_tnil)` fixes `k = Nat_zero`), and falls back to sort unification when the field's
+index is already instantiated. The recursive field, fibre induction, `data_inj`/`data_disjoint` and
+structural definitions all instantiate the dependent field at the clause's index (`x : Vec(A, k)` at
+`n = Nat_succ(k)`).
+
+**Emission.** `inductive Tele (A : Type) : Nat → Type where | tnil : Tele A Nat.zero | tcons : {k :
+Nat} → (x : Vec A k) → Tele A k → Tele A (Nat.succ k)`; the recursor principle is `Tele_principle`
+with `h_tcons : ∀ {k : Nat} (x0 : Vec A k) (x1 : Tele A k), P k x1 → P (Nat.succ k) (Tele.tcons x0
+x1 : Tele A (Nat.succ k))` and proof `Tele.rec h_tnil (fun {k} x0 x1 ih1 => h_tcons x0 x1 ih1) u`.
+`Count` recurses on `Tele`'s tail and `Tele_count` is the fibre principle at
+`P := fun «fibre.index» t => Count t = «fibre.index»`.
+
+**Fixtures and refusals.** `tests/data/telescope.ledger` declares `Nat`, `Vec`, `Tele` with
+`Tele_tcons_inj`, `Tele_apart`, `Count`, `Count_tcons`, `Tele_count` and `Tele_one`; it checks `9
+checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs::a_telescope_checks_with_its_dependent_field_and_structural_definition`
+and in `crates/certify/tests/data.rs::a_telescope_emits_its_dependent_field_inductive_and_laws` and
+`the_telescope_family_builds_in_lean` (the fixture builds under the pin). Refusals pinned in
+`crates/cli/tests/refusals.rs`: `data_telescope_unbound` (`c's field writes x : Vec(A, j) and j is
+neither a local index variable of the constructor nor a declaration parameter, so Vec's term
+component 0 is out of scope`), `data_telescope_sort` (`c's field writes x : VecI(A, k) and its term k
+has sort Nat, and VecI's term component 0 is Int`), and the reduced boundary `data_telescope_computed`
+(`c's field writes x : Vec(A, Nat_succ(k)) and its term `Nat_succ(k)` is no local index variable or
+declaration parameter of Vec's component 0`). **Reduced:** a field's index terms are local variables
+(or nullary constructor constants), not computed index expressions built from them; the obstruction
+is that a computed pattern needs variable binding out of a constructor-application term and
+fibre-renaming of subterms rather than the one-variable renaming the clause path uses. **Measured at
+this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348 declarations /
+0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38, `ledger primitives`
+is 5, and `check --audit` reports 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. A
+dependent field at a value parameter (`data Wrap(A, x : Int) = wrap(v : VecI(A, x))`) also checks and
+certifies in a probe, with the declaration value parameter in the local map.
+
 ## 3. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field,
