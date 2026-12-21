@@ -60,10 +60,13 @@ fn the_library_tree_checks() {
     let (code, text) = run(&["check", &library("main.ledger")]);
     assert_eq!(code, 0, "{text}");
     for line in [
+        "std/main.ledger: 0 checked",
+        "std/logic/mod.ledger: 0 checked",
         "std/logic/excluded_middle.ledger: 1 checked",
         "std/logic/conditional.ledger: 2 checked",
         "std/order/mod.ledger: 9 checked",
         "std/rational/mod.ledger: 9 checked",
+        "std/rational/ring.ledger: 23 checked",
         "std/complex/mod.ledger: 0 checked",
         "std/complex/ring.ledger: 23 checked",
         "std/real/mod.ledger: 0 checked",
@@ -77,6 +80,8 @@ fn the_library_tree_checks() {
         "std/set/image.ledger: 30 checked",
         "std/set/terms.ledger: 16 checked",
         "std/set/mod.ledger: 0 checked",
+        "std/set/algebra.ledger: 13 checked",
+        "std/int/mod.ledger: 0 checked",
         "std/int/induction.ledger: 5 checked",
         "std/int/binary.ledger: 29 checked",
         "std/int/ackermann.ledger: 2 checked",
