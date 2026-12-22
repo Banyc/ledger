@@ -821,42 +821,54 @@ with `Tag_read`, `Tag_read_tag` and `Tag_ind`, and `Vec2` with `Vec2_vcons_inj`,
 two pinned refusals are `data_value_parameter_sort` and `data_value_parameter_index_undetermined`
 (beside the unchanged `data_index_undetermined` and `data_multi_index_undetermined`).
 
-#### A field's sort at a local index variable (the telescope)
+#### A field's sort at an index expression (the telescope)
 
-A constructor field whose sort is another indexed family applies that family at a **local index
-variable** of the constructor — a variable the recursive field's index tuple binds, a declaration
-value parameter, or a nullary constructor constant of the target index sort — rather than only at a
-sort. `tests/data/telescope.ledger` declares `data Nat = zero | succ(Nat)`, the `Nat`-indexed `Vec`
-and `data Tele(A, n : Nat) = tnil at n = Nat_zero | tcons(x : Vec(A, k), Tele(A, k)) at n =
-Nat_succ(k)`: the field `x` has sort `Vec(A, k)` at the recursive index variable `k` of `tcons`, and
-the recursive field descends `Tele(A, k)` under the constraint `n = Nat_succ(k)`. The
-classification is structural (`normalize_declaration` rewrites a field applied to a parameterised
-family's sort arguments and term arguments into `SortName::Indexed`, the same node as the recursive
-field), and `validate_dependent_fields` checks each term component against the target family's
-component sort. A term naming no local index variable or declaration parameter is refused
-(`tests/refusals/data_telescope_unbound.ledger`: `c's field writes x : Vec(A, j) and j is neither a
-local index variable of the constructor nor a declaration parameter, so Vec's term component 0 is
-out of scope`), and a local variable at another sort is refused
+A constructor field whose sort is another indexed family applies that family at a **term at a
+component's index sort** over the constructor's local variables — a local index variable the
+recursive field's index tuple binds, a declaration value parameter, a constructor application at a
+declared index sort, or integer arithmetic over them. `tests/data/telescope.ledger` declares `data
+Nat = zero | succ(Nat)`, the `Nat`-indexed `Vec` and `data Tele(A, n : Nat) = tnil at n = Nat_zero |
+tcons(x : Vec(A, k), Tele(A, k)) at n = Nat_succ(k)`: the field `x` has sort `Vec(A, k)` at the
+recursive index variable `k` of `tcons`, and the recursive field descends `Tele(A, k)` under the
+constraint `n = Nat_succ(k)`. The same form accepts a computed index expression over those local
+variables: `Vec(A, Nat_succ(k))` at the declared-sort index, `VecI(A, k + 1)` at the `Int` index
+and the composition `Vec(A, Nat_succ(Nat_succ(k)))`. The classification is structural
+(`normalize_declaration` rewrites a field applied to a parameterised family's sort arguments and
+term arguments into `SortName::Indexed`, the same node as the recursive field), and
+`validate_dependent_fields` sorts each term component at the target family's component sort. An
+unbound variable is refused (`tests/refusals/data_telescope_unbound.ledger`: `c's field writes x :
+Vec(A, j) and j is neither a local index variable of the constructor nor a declaration parameter,
+so Vec's term component 0 is out of scope`; `data_telescope_computed_unbound.ledger` pins the same
+message inside `Vec(A, Nat_succ(j))`), a term of another sort is refused
 (`tests/refusals/data_telescope_sort.ledger`: `c's field writes x : VecI(A, k) and its term k has
-sort Nat, and VecI's term component 0 is Int`). A computed index expression is the reduced boundary
-(`tests/refusals/data_telescope_computed.ledger`: `c's field writes x : Vec(A, Nat_succ(k)) and its
-term `Nat_succ(k)` is no local index variable or declaration parameter of Vec's component 0`).
+sort Nat, and VecI's term component 0 is Int`; `data_telescope_computed_sort.ledger` pins the same
+for `Nat_succ(k) + 1`), and a term that is no term at the index sort is refused
+(`tests/refusals/data_telescope_computed.ledger`: `c's field writes x : Vec(A, Nat_succ(k, k)) and
+its term `Nat_succ(k, k)` is no term at Nat, Vec's term component 0`).
 
-The dependent field instantiates at each clause's index: a constructor application binds an unbound
-index variable of a dependent field from the argument's actual index (so `Tele_tcons(v, Tele_tnil)`
-fixes `k = Nat_zero` and has sort `Tele(A, Nat_succ(Nat_zero))`), `data_inj`/`data_disjoint` read the
-field at its instantiated sort, fibre `data_induction` quantifies `x` over the constructor's index
-variable sort (`all k in Nat: all x in Vec(A, k): all xs in Tele(A, k): …`), and a definition over
-the telescope recursing on `Tele`'s tail checks. `tests/data/telescope.ledger` states `Tele` with
-`Tele_tcons_inj`, `Tele_apart`, `Count`, `Count_tcons`, the fibre lemma `Tele_count` and the concrete
-`Tele_one` (`9 checked, 0 refused`), pinned in `crates/cli/tests/data.rs` and with emission and a
+The dependent field instantiates at its computed index in each clause: a constructor application
+binds the local index variables from its recursive fields before matching dependent fields, so
+`Tele_tcons(v, Tele_tnil)` fixes `k = Nat_zero` from the tail and expects `v : Vec(A,
+Nat_succ(Nat_zero))`, `data_inj`/`data_disjoint` read the field at its computed sort, fibre
+`data_induction` quantifies `x` over `Vec(A, Nat_succ(k))` / `VecI(A, k + 1)` / `Vec(A,
+Nat_succ(Nat_succ(k)))`, and a definition over the telescope recursing on its tail checks.
+`tests/data/telescope.ledger` states `Tele` with `Tele_tcons_inj`, `Tele_apart`, `Count`,
+`Count_tcons`, the fibre lemma `Tele_count` and the concrete `Tele_one` (`9 checked, 0 refused`),
+pinned in `crates/cli/tests/data.rs` and with emission and a Lean build in
+`crates/certify/tests/data.rs`. `tests/data/telescope_computed.ledger` states the computed forms:
+`Tele` (`Vec(A, Nat_succ(k))`), `TeleI` over `VecI(A, k + 1)`, and `Tele2` over the composition,
+each with injectivity, apartness, a structural `Count`, its fibre induction and the concrete `Tele_one`
+/`TeleI_one` (`22 checked, 0 refused`), pinned in `crates/cli/tests/data.rs` and with emission and a
 Lean build in `crates/certify/tests/data.rs`. Lean emission writes
 `inductive Tele (A : Type) : Nat → Type where | tnil : Tele A Nat.zero | tcons : {k : Nat} → (x : Vec
-A k) → Tele A k → Tele A (Nat.succ k)`; `Tele_principle` carries
-`h_tcons : ∀ {k : Nat} (x0 : Vec A k) (x1 : Tele A k), P k x1 → P (Nat.succ k) (Tele.tcons x0 x1 :
-Tele A (Nat.succ k))`, discharged by `Tele.rec h_tnil (fun {k} x0 x1 ih1 => h_tcons x0 x1 ih1) u`,
-and `Tele_cases`/`Tele_tcons_injective`/`Tele_tnil_tcons_apart` quantify the dependent field at the
-constructor's index argument. A field at a value parameter (`data Wrap(A, x : Int) = wrap(v :
+A (Nat.succ k)) → Tele A k → Tele A (Nat.succ k)`, and at the `Int` index `inductive TeleI (A :
+Type) : ℤ → Type where | tinil : TeleI A 0 | ticons : {k : ℤ} → (x : VecI A (k + 1)) → TeleI A k →
+TeleI A (k + 1)`, with `t2cons : {k : Nat} → (x : Vec A (Nat.succ (Nat.succ k))) → Tele2 A k → Tele2
+A (Nat.succ (Nat.succ k))` for the composition; `Tele_principle` carries
+`h_tcons : ∀ {k : Nat} (x0 : Vec A (Nat.succ k)) (x1 : Tele A k), P k x1 → P (Nat.succ k) (Tele.tcons
+x0 x1 : Tele A (Nat.succ k))`, discharged by `Tele.rec h_tnil (fun {k} x0 x1 ih1 => h_tcons x0 x1
+ih1) u`, and `Tele_cases`/`Tele_tcons_injective`/`Tele_tnil_tcons_apart` quantify the dependent
+field at the computed index argument. A field at a value parameter (`data Wrap(A, x : Int) = wrap(v :
 VecI(A, x))`) uses the same path.
 
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
@@ -2343,9 +2355,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a value-parameter value checked where another value of the parameter is required (`data_value_parameter_sort`) | `definition <f> argument <i> has sort <S>[<v>], and its signature says <S>[<w>]` |
 | a leading value parameter followed by an index some constructor omits (`data_value_parameter_index_undetermined`, `data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
 | a value parameter written at a sort that is neither `Int` nor a declared sort applied to the family's parameters | `<X>'s value parameter <p> is written at <sort>, and a value parameter is an Int or a declared data sort applied to the family's own parameters` |
-| a dependent field's index variable no local index variable or declaration parameter names (`data_telescope_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
-| a dependent field's index variable at another sort than the target component (`data_telescope_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
-| a dependent field's index term a computed expression rather than a local variable (`data_telescope_computed`) | `<c>'s field writes <sort> and its term `<t>` is no local index variable or declaration parameter of <F>'s component <i>` |
+| a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
+| a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
+| a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |

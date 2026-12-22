@@ -1,0 +1,7 @@
+# A telescope field at a computed index naming an unbound variable: `j` is neither a local index
+# variable of `c` nor a declaration parameter, so `Vec(A, Nat_succ(j))` cannot instantiate.
+
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Bad(A, n : Nat) = c(x : Vec(A, Nat_succ(j)), Bad(A, k)) at n = Nat_succ(k)

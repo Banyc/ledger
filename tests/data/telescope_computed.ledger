@@ -1,0 +1,107 @@
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Tele(A, n : Nat) =
+  tnil at n = Nat_zero |
+  tcons(x : Vec(A, Nat_succ(k)), Tele(A, k)) at n = Nat_succ(k)
+
+lemma Tele_tcons_inj(x : Vec(A, Nat_succ(k)), xs : Tele(A, k), y : Vec(A, Nat_succ(k)), ys : Tele(A, k)):
+  given 1: Tele_tcons(x, xs) = Tele_tcons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+lemma Tele_apart(x : Vec(A, Nat_succ(k)), xs : Tele(A, k)):
+  given 1: Tele_tnil = Tele_tcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def Count(t : Tele(A, n)) : Nat =
+  match t with
+  | tnil => Nat_zero
+  | tcons(v, xs) => Nat_succ(Count(xs))
+
+lemma Count_tcons(v : Vec(A, Nat_succ(k)), xs : Tele(A, k)):
+  prove: Count(Tele_tcons(v, xs)) = Nat_succ(Count(xs))
+  proof:
+    1. Count(Tele_tcons(v, xs)) = Nat_succ(Count(xs)) by eq_refl
+
+lemma Tele_count(n : Nat):
+  given 1: Count(Tele_tnil) = Nat_zero
+  given 2: all k in Nat: all v in Vec(A, Nat_succ(k)): all t in Tele(A, k): Count(t) = k => Count(Tele_tcons(v, t)) = Nat_succ(k)
+  prove: all t in Tele(A, n): Count(t) = n
+  proof:
+    3. all t in Tele(A, n): Count(t) = n by data_induction(1, 2, P = Count(t) = n)
+
+lemma Tele_one(v : Vec(A, Nat_succ(Nat_zero))):
+  prove: Tele_tcons(v, Tele_tnil) = Tele_tcons(v, Tele_tnil)
+  proof:
+    1. Tele_tcons(v, Tele_tnil) = Tele_tcons(v, Tele_tnil) by eq_refl
+
+data VecI(A, n : Int) = vinil at n = 0 | vconsI(A, VecI(A, k)) at n = k + 1
+
+data TeleI(A, n : Int) =
+  tinil at n = 0 |
+  ticons(x : VecI(A, k + 1), TeleI(A, k)) at n = k + 1
+
+lemma TeleI_ticons_inj(x : VecI(A, k + 1), xs : TeleI(A, k), y : VecI(A, k + 1), ys : TeleI(A, k)):
+  given 1: TeleI_ticons(x, xs) = TeleI_ticons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+lemma TeleI_apart(x : VecI(A, k + 1), xs : TeleI(A, k)):
+  given 1: TeleI_tinil = TeleI_ticons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def CountI(t : TeleI(A, n)) : Int =
+  match t with
+  | tinil => 0
+  | ticons(v, xs) => CountI(xs) + 1
+
+lemma CountI_ticons(v : VecI(A, k + 1), xs : TeleI(A, k)):
+  prove: CountI(TeleI_ticons(v, xs)) = CountI(xs) + 1
+  proof:
+    1. CountI(TeleI_ticons(v, xs)) = CountI(xs) + 1 by eq_refl
+
+lemma TeleI_count(n : Int):
+  given 1: CountI(TeleI_tinil) = 0
+  given 2: all k in Z: all v in VecI(A, k + 1): all t in TeleI(A, k): CountI(t) = k => CountI(TeleI_ticons(v, t)) = k + 1
+  prove: all t in TeleI(A, n): CountI(t) = n
+  proof:
+    3. all t in TeleI(A, n): CountI(t) = n by data_induction(1, 2, P = CountI(t) = n)
+
+lemma TeleI_one(v : VecI(A, 1)):
+  prove: TeleI_ticons(v, TeleI_tinil) = TeleI_ticons(v, TeleI_tinil)
+  proof:
+    1. TeleI_ticons(v, TeleI_tinil) = TeleI_ticons(v, TeleI_tinil) by eq_refl
+
+data Tele2(A, n : Nat) =
+  t2nil at n = Nat_zero |
+  t2cons(x : Vec(A, Nat_succ(Nat_succ(k))), Tele2(A, k)) at n = Nat_succ(Nat_succ(k))
+
+lemma Tele2_t2cons_inj(x : Vec(A, Nat_succ(Nat_succ(k))), xs : Tele2(A, k), y : Vec(A, Nat_succ(Nat_succ(k))), ys : Tele2(A, k)):
+  given 1: Tele2_t2cons(x, xs) = Tele2_t2cons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+def Count2(t : Tele2(A, n)) : Nat =
+  match t with
+  | t2nil => Nat_zero
+  | t2cons(v, xs) => Nat_succ(Count2(xs))
+
+lemma Count2_t2cons(v : Vec(A, Nat_succ(Nat_succ(k))), xs : Tele2(A, k)):
+  prove: Count2(Tele2_t2cons(v, xs)) = Nat_succ(Count2(xs))
+  proof:
+    1. Count2(Tele2_t2cons(v, xs)) = Nat_succ(Count2(xs)) by eq_refl
+
+lemma Tele2_count(n : Nat):
+  given 1: Count2(Tele2_t2nil) = Nat_zero
+  given 2: all k in Nat: all v in Vec(A, Nat_succ(Nat_succ(k))): all t in Tele2(A, k): Count2(t) = k => Count2(Tele2_t2cons(v, t)) = Nat_succ(Nat_succ(k))
+  prove: all t in Tele2(A, n): Count2(t) = n
+  proof:
+    3. all t in Tele2(A, n): Count2(t) = n by data_induction(1, 2, P = Count2(t) = n)

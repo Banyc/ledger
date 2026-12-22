@@ -1321,6 +1321,76 @@ fn the_telescope_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A telescope field at a computed index expression emits the constructor at that expression:
+/// `Vec A (Nat.succ k)`, `VecI A (k + 1)` and `Vec A (Nat.succ (Nat.succ k))`, with their laws,
+/// recursors, structural definitions and fibre lemmas.
+#[test]
+fn a_computed_telescope_emits_its_index_expression_inductive_and_laws() {
+    let scratch = Scratch::new("telescope-computed-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/telescope_computed.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the computed telescope fixture emits");
+    let module = std::fs::read_to_string(out.join("telescope_computed.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Tele (A : Type) : Nat → Type where\n",
+        "  | tcons : {k : Nat} → (x : Vec A (Nat.succ k)) → Tele A k → Tele A (Nat.succ k)\n",
+        "theorem Tele_tcons_injective {A : Type} {k : Nat}",
+        "theorem Tele_tnil_tcons_apart {A : Type} {k : Nat}",
+        "theorem Tele_principle",
+        "def Count {α",
+        "theorem Tele_count",
+        "theorem Tele_one",
+        "inductive TeleI (A : Type) : ℤ → Type where\n",
+        "  | ticons : {k : ℤ} → (x : VecI A (k + 1)) → TeleI A k → TeleI A (k + 1)\n",
+        "theorem TeleI_ticons_injective {A : Type} {k : ℤ}",
+        "theorem TeleI_tinil_ticons_apart {A : Type} {k : ℤ}",
+        "theorem TeleI_principle",
+        "def CountI",
+        "theorem TeleI_count",
+        "theorem TeleI_one",
+        "inductive Tele2 (A : Type) : Nat → Type where\n",
+        "  | t2cons : {k : Nat} → (x : Vec A (Nat.succ (Nat.succ k))) → Tele2 A k → Tele2 A (Nat.succ (Nat.succ k))\n",
+        "theorem Tele2_t2cons_injective {A : Type} {k : Nat}",
+        "theorem Tele2_principle",
+        "def Count2",
+        "theorem Tele2_count",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The computed telescope fixture builds under the pin: the constructors at their index
+/// expressions, recursors, laws, structural definitions and fibre lemmas typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_computed_telescope_family_builds_in_lean() {
+    let scratch = Scratch::new("telescope-computed-lean");
+    let (_, module) = certified_direct(&scratch, "telescope_computed.ledger", "telescope_computed");
+    for line in [
+        "inductive Tele (A : Type) : Nat → Type where",
+        "| tcons : {k : Nat} → (x : Vec A (Nat.succ k)) → Tele A k → Tele A (Nat.succ k)",
+        "inductive TeleI (A : Type) : ℤ → Type where",
+        "| ticons : {k : ℤ} → (x : VecI A (k + 1)) → TeleI A k → TeleI A (k + 1)",
+        "inductive Tele2 (A : Type) : Nat → Type where",
+        "| t2cons : {k : Nat} → (x : Vec A (Nat.succ (Nat.succ k))) → Tele2 A k → Tele2 A (Nat.succ (Nat.succ k))",
+        "theorem Tele_principle",
+        "theorem TeleI_principle",
+        "theorem Tele2_principle",
+        "theorem Tele_count",
+        "theorem TeleI_count",
+        "theorem Tele2_count",
+        "theorem Tele_one",
+        "theorem TeleI_one",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]

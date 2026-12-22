@@ -698,6 +698,41 @@ fn a_telescope_checks_with_its_dependent_field_and_structural_definition() {
     }
 }
 
+/// A telescope field at a computed index expression: `Vec(A, Nat_succ(k))` at the `Nat` index,
+/// `VecI(A, k + 1)` at the `Int` index and the composition `Vec(A, Nat_succ(Nat_succ(k)))`, each
+/// with its laws, structural definition, fibre induction and concrete construction.
+#[test]
+fn a_computed_telescope_checks_with_its_index_expressions_and_laws() {
+    let file = tree("data/telescope_computed.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Tele",
+        "ok   lemma Tele_tcons_inj",
+        "ok   lemma Tele_apart",
+        "ok   fun    Count",
+        "ok   lemma Count_tcons",
+        "ok   lemma Tele_count",
+        "ok   lemma Tele_one",
+        "ok   data   VecI",
+        "ok   data   TeleI",
+        "ok   lemma TeleI_ticons_inj",
+        "ok   lemma TeleI_apart",
+        "ok   fun    CountI",
+        "ok   lemma CountI_ticons",
+        "ok   lemma TeleI_count",
+        "ok   lemma TeleI_one",
+        "ok   data   Tele2",
+        "ok   lemma Tele2_t2cons_inj",
+        "ok   fun    Count2",
+        "ok   lemma Count2_t2cons",
+        "ok   lemma Tele2_count",
+        "22 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter:
 /// `Vec(A, n)` is indexed by `Bag A`, its constraints are `Bag`'s constructor terms at `A`, and its
 /// laws, structural definitions and fibre lemma check.

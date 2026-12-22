@@ -686,9 +686,9 @@ impl Data {
         Ok(())
     }
 
-    /// Every field of another indexed family applies that family at local variables or declaration
-    /// parameters of the matching component sorts: an unbound variable or a wrongly sorted one is
-    /// refused.
+    /// Every field of another indexed family applies that family at a term at the matching component
+    /// sorts: a constructor application, arithmetic over local variables, or a local variable, and an
+    /// unbound variable, a wrongly sorted term or a term at another sort is refused.
     fn validate_dependent_fields(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         for constructor in &self.constructors {
             let mut local: BTreeMap<Name, SortName> = BTreeMap::new();
@@ -737,39 +737,49 @@ impl Data {
                     let Some(wanted) = component else {
                         continue;
                     };
-                    let Term::Var(variable) = term else {
-                        return Err(format!(
-                            "{}'s field writes {} and its term `{term}` is no local index variable \
-                             or declaration parameter of {}'s component {}",
-                            constructor.name,
-                            field.text(),
-                            family,
-                            position
-                        ));
-                    };
-                    let Some(found) = local.get(variable) else {
-                        if target_constructor_constant(containers, family, variable, position) {
-                            continue;
+                    match field_term_sort(term, &local, containers) {
+                        Ok(found) if same_index_sort(&found, &wanted) => {}
+                        Ok(found) => {
+                            return Err(format!(
+                                "{}'s field writes {} and its term {term} has sort {found}, and \
+                                 {}'s term component {} is {wanted}",
+                                constructor.name,
+                                field.text(),
+                                family,
+                                position
+                            ));
                         }
-                        return Err(format!(
-                            "{}'s field writes {} and {variable} is neither a local index variable of \
-                             the constructor nor a declaration parameter, so {}'s term component {} \
-                             is out of scope",
-                            constructor.name,
-                            field.text(),
-                            family,
-                            position
-                        ));
-                    };
-                    if *found != wanted {
-                        return Err(format!(
-                            "{}'s field writes {} and its term {variable} has sort {found}, and \
-                             {}'s term component {} is {wanted}",
-                            constructor.name,
-                            field.text(),
-                            family,
-                            position
-                        ));
+                        Err(FieldTermIssue::Unbound(variable)) => {
+                            return Err(format!(
+                                "{}'s field writes {} and {variable} is neither a local index variable \
+                                 of the constructor nor a declaration parameter, so {}'s term component \
+                                 {} is out of scope",
+                                constructor.name,
+                                field.text(),
+                                family,
+                                position
+                            ));
+                        }
+                        Err(FieldTermIssue::WrongSort { term, found }) => {
+                            return Err(format!(
+                                "{}'s field writes {} and its term {term} has sort {found}, and \
+                                 {}'s term component {} is {wanted}",
+                                constructor.name,
+                                field.text(),
+                                family,
+                                position
+                            ));
+                        }
+                        Err(FieldTermIssue::NotTerm) => {
+                            return Err(format!(
+                                "{}'s field writes {} and its term `{term}` is no term at {wanted}, \
+                                 {}'s term component {}",
+                                constructor.name,
+                                field.text(),
+                                family,
+                                position
+                            ));
+                        }
                     }
                 }
             }
@@ -778,30 +788,85 @@ impl Data {
     }
 }
 
-/// Whether a name is a nullary constructor of the index sort a field's term component is written at.
-fn target_constructor_constant(
+enum FieldTermIssue {
+    Unbound(Name),
+    WrongSort { term: Box<Term>, found: SortName },
+    NotTerm,
+}
+
+/// The sort an index expression has over a constructor's local variables and declared index sorts.
+fn field_term_sort(
+    term: &Term,
+    local: &BTreeMap<Name, SortName>,
     containers: &BTreeMap<Name, Data>,
-    family: &str,
-    variable: &str,
-    position: usize,
-) -> bool {
-    let Some(target) = containers.get(family) else {
-        return false;
-    };
-    let parameter = target.value_params.get(position).or_else(|| {
-        target
-            .indices
-            .get(position.saturating_sub(target.value_params.len()))
-    });
-    let Some(parameter) = parameter else {
-        return false;
-    };
-    let Some(index_sort) = target.index_data(parameter, containers) else {
-        return false;
-    };
-    index_sort.constructors.iter().any(|constructor| {
-        index_sort.term_name(constructor) == variable && constructor.fields.is_empty()
-    })
+) -> Result<SortName, FieldTermIssue> {
+    match term {
+        Term::Int(_) => Ok(SortName::Int),
+        Term::Var(name) => {
+            if let Some(found) = local.get(name) {
+                return Ok(found.clone());
+            }
+            if let Some((owner, declared)) = index_constructor(containers, name) {
+                if declared.fields.is_empty() {
+                    return Ok(SortName::Opaque(owner.name.clone()));
+                }
+                return Err(FieldTermIssue::NotTerm);
+            }
+            Err(FieldTermIssue::Unbound(name.clone()))
+        }
+        Term::Call(name, args) => {
+            let Some((owner, declared)) = index_constructor(containers, name) else {
+                return Err(FieldTermIssue::NotTerm);
+            };
+            if args.len() != declared.fields.len() {
+                return Err(FieldTermIssue::NotTerm);
+            }
+            for (argument, field) in args.iter().zip(&declared.fields) {
+                let found = field_term_sort(argument, local, containers)?;
+                if !same_index_sort(&found, &field.sort) {
+                    return Err(FieldTermIssue::WrongSort {
+                        term: Box::new(argument.clone()),
+                        found,
+                    });
+                }
+            }
+            Ok(SortName::Opaque(owner.name.clone()))
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            for operand in [a, b] {
+                let found = field_term_sort(operand, local, containers)?;
+                if found != SortName::Int {
+                    return Err(FieldTermIssue::WrongSort {
+                        term: operand.clone(),
+                        found,
+                    });
+                }
+            }
+            Ok(SortName::Int)
+        }
+        _ => Err(FieldTermIssue::NotTerm),
+    }
+}
+
+/// Whether two index-sort names are the same, treating a declared family applied to its arguments
+/// as its own name when one side writes it bare.
+fn same_index_sort(left: &SortName, right: &SortName) -> bool {
+    if left == right {
+        return true;
+    }
+    match (left, right) {
+        (SortName::Opaque(a), SortName::Applied(b, _))
+        | (SortName::Applied(a, _), SortName::Opaque(b)) => a == b,
+        (SortName::Applied(a, arguments), SortName::Applied(b, others)) => {
+            a == b
+                && arguments.len() == others.len()
+                && arguments
+                    .iter()
+                    .zip(others)
+                    .all(|(left, right)| same_index_sort(left, right))
+        }
+        _ => false,
+    }
 }
 
 /// Where a field names the declared sort: the containers it sits under, outermost first, and the
