@@ -68,8 +68,25 @@ impl Datatypes {
     /// Record one declaration. A sort and a constructor term each name one declaration, so a name the
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
+        self.declare_with(data, &BTreeMap::new())
+    }
+
+    /// The same with a mutual block's sibling declarations in scope for the index validation and
+    /// materialization: a peer indexed field binds the constructor's local index variable.
+    pub fn declare_with(
+        &mut self,
+        data: &Data,
+        siblings: &BTreeMap<Name, Data>,
+    ) -> Result<(), String> {
+        let mut containers = self.sorts.clone();
+        for (name, sibling) in siblings {
+            containers
+                .entry(name.clone())
+                .or_insert_with(|| sibling.clone());
+        }
+        containers.insert(data.name.clone(), data.clone());
         let shadowed = shadowed(data);
-        let materialized = ast::materialize_data(&shadowed, &self.sorts)?;
+        let materialized = ast::materialize_data(&shadowed, &containers)?;
         let data = &materialized;
         if let Some(held) = self.sorts.get(&data.name) {
             return Err(if held.builtin() {

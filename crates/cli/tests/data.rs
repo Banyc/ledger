@@ -537,6 +537,34 @@ fn a_mutual_declaration_checks_with_its_laws_and_mutual_definitions() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+/// Two indexed `data` declarations that cite each other are one mutual block: a peer field at a
+/// local index variable binds that variable for the constructor's constraint, the laws and fibre
+/// induction hold for both sorts, and definitions recurse through the block on the peer field.
+#[test]
+fn a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition() {
+    let file = tree("data/mutual_indexed.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Even",
+        "ok   data   Odd",
+        "ok   lemma Even_esucc_inj",
+        "ok   lemma Even_apart",
+        "ok   lemma Odd_osucc_inj",
+        "ok   fun    CountEven",
+        "ok   fun    CountOdd",
+        "ok   lemma CountEven_ezero",
+        "ok   lemma CountEven_esucc",
+        "ok   lemma CountOdd_osucc",
+        "ok   lemma Even_count",
+        "ok   lemma Odd_count",
+        "13 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A declaration whose field carries the declared sort under a sequence step, at one step
 /// (`Rose(A)`) and at two (`Deep(A)`): the four laws check, the step assumes the container's own
 /// hypothesis, and a definition over the sort and one over the container both check.

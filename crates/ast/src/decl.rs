@@ -423,6 +423,93 @@ impl Data {
         }
     }
 
+    /// The sorts mutually recursive with this one in the file's `data` declarations, this one
+    /// excluded: the strongly connected component of the field-reference graph that holds it.
+    pub fn mutual_siblings(&self, containers: &BTreeMap<Name, Data>) -> BTreeSet<Name> {
+        fn walk(sort: &SortName, containers: &BTreeMap<Name, Data>, into: &mut BTreeSet<Name>) {
+            match sort {
+                SortName::Opaque(name) | SortName::Applied(name, _) => {
+                    if containers.contains_key(name) {
+                        into.insert(name.clone());
+                    }
+                }
+                SortName::Indexed(name, _, _) => {
+                    if containers.contains_key(name) {
+                        into.insert(name.clone());
+                    }
+                }
+                SortName::Seq(inner) | SortName::Set(inner) => walk(inner, containers, into),
+                SortName::Product(left, right) => {
+                    walk(left, containers, into);
+                    walk(right, containers, into);
+                }
+                _ => {}
+            }
+        }
+        fn references(data: &Data, containers: &BTreeMap<Name, Data>, into: &mut BTreeSet<Name>) {
+            for constructor in &data.constructors {
+                for field in &constructor.fields {
+                    walk(&field.sort, containers, into);
+                }
+            }
+        }
+        let reach = |from: &str, containers: &BTreeMap<Name, Data>| -> BTreeSet<Name> {
+            let mut seen = BTreeSet::new();
+            let mut stack = vec![from.to_owned()];
+            while let Some(sort) = stack.pop() {
+                if !seen.insert(sort.clone()) {
+                    continue;
+                }
+                let data = if sort == self.name {
+                    self
+                } else {
+                    let Some(data) = containers.get(&sort) else {
+                        continue;
+                    };
+                    data
+                };
+                let mut next = BTreeSet::new();
+                references(data, containers, &mut next);
+                for target in next {
+                    stack.push(target);
+                }
+            }
+            seen
+        };
+        let forward = reach(&self.name, containers);
+        let mut siblings = BTreeSet::new();
+        for name in &forward {
+            if name == &self.name {
+                continue;
+            }
+            if reach(name, containers).contains(&self.name) {
+                siblings.insert(name.clone());
+            }
+        }
+        siblings
+    }
+
+    /// A peer field of a mutual block at a local index variable: the sibling sort the field writes,
+    /// when the sibling is indexed and mutually recursive with this declaration, and the field's
+    /// index tuple.
+    fn peer_indexed_field<'a>(
+        &self,
+        field: &Field,
+        containers: &'a BTreeMap<Name, Data>,
+    ) -> Option<(&'a Data, Vec<Term>)> {
+        let SortName::Indexed(name, _, terms) = &field.sort else {
+            return None;
+        };
+        if name == &self.name || !self.mutual_siblings(containers).contains(name) {
+            return None;
+        }
+        let peer = containers.get(name)?;
+        if !peer.indexed() {
+            return None;
+        }
+        Some((peer, terms.clone()))
+    }
+
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
     pub fn refusal(&self) -> Result<(), String> {
         self.refusal_with(&BTreeMap::new())
@@ -491,7 +578,15 @@ impl Data {
                         if let Some(name) = &field.name {
                             named.insert(name.clone());
                         }
-                        let Some(terms) = field.recursive_index_terms(self, containers) else {
+                        let (target, terms) = if let Some(terms) =
+                            field.recursive_index_terms(self, containers)
+                        {
+                            (self, terms)
+                        } else if let Some((peer, terms)) =
+                            self.peer_indexed_field(field, containers)
+                        {
+                            (peer, terms)
+                        } else {
                             if field.recurs(self) {
                                 return Err(format!(
                                     "{}'s recursive field writes {}, and a recursive field is at a \
@@ -502,7 +597,7 @@ impl Data {
                             }
                             continue;
                         };
-                        let arity = self.term_arity();
+                        let arity = target.term_arity();
                         if terms.len() != arity {
                             return Err(format!(
                                 "{}'s recursive field writes {}, and a recursive field is at a \
@@ -511,8 +606,8 @@ impl Data {
                                 field.text()
                             ));
                         }
-                        let (leading, trailing) = terms.split_at(self.value_params.len());
-                        for (term, parameter) in leading.iter().zip(&self.value_params) {
+                        let (leading, trailing) = terms.split_at(target.value_params.len());
+                        for (term, parameter) in leading.iter().zip(&target.value_params) {
                             if *term != Term::Var(parameter.name.clone()) {
                                 return Err(format!(
                                     "{}'s recursive field writes {}, and its value parameter is {}",
@@ -727,15 +822,24 @@ impl Data {
                     local.insert(name.clone(), field.sort.clone());
                 }
             }
+            let siblings = self.mutual_siblings(containers);
             for field in &constructor.fields {
                 let mut sorts = Vec::new();
                 indexed_sorts(&field.sort, &mut sorts);
                 for (name, _, terms) in &sorts {
-                    if *name != &self.name {
+                    let target = if *name == &self.name {
+                        self
+                    } else if siblings.contains(*name) {
+                        let Some(peer) = containers.get(*name) else {
+                            continue;
+                        };
+                        peer
+                    } else {
                         continue;
-                    }
-                    for (position, term) in terms.iter().enumerate().skip(self.value_params.len()) {
-                        let Some(index) = self.indices.get(position - self.value_params.len())
+                    };
+                    for (position, term) in terms.iter().enumerate().skip(target.value_params.len())
+                    {
+                        let Some(index) = target.indices.get(position - target.value_params.len())
                         else {
                             continue;
                         };

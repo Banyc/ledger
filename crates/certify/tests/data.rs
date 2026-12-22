@@ -547,6 +547,64 @@ fn the_mutual_declaration_and_definitions_build_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A mutual block of indexed families emits Lean's mutual indexed inductives, each sort's laws and
+/// indexed principle, the joint principle carrying both indexed motives, and the structural mutual
+/// definitions over the pair.
+#[test]
+fn a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle() {
+    let scratch = Scratch::new("mutual-indexed-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/mutual_indexed.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the mutual indexed fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("mutual_indexed.lean")).expect("the module is written");
+    for line in [
+        "mutual\ninductive Even (A : Type) : Nat → Type where\n",
+        "  | ezero : Even A Nat.zero\n",
+        "  | esucc : {k : Nat} → Odd A k → Even A (Nat.succ k)\n",
+        "inductive Odd (A : Type) : Nat → Type where\n",
+        "  | osucc : {k : Nat} → Even A k → Odd A (Nat.succ k)\n",
+        "theorem Even_esucc_injective {A : Type} {k : Nat}",
+        "theorem Even_ezero_esucc_apart {A : Type} {k : Nat}",
+        "theorem Odd_osucc_injective {A : Type} {k : Nat}",
+        "theorem Even_principle {A : Type} {P : («idx0» : Nat) → Even A «idx0» → Prop}",
+        "theorem Odd_principle {A : Type} {P : («idx0» : Nat) → Odd A «idx0» → Prop}",
+        "theorem Even_Odd_principle {A : Type} {P0 : («idx0» : Nat) → Even A «idx0» → Prop} {P1 : («idx0» : Nat) → Odd A «idx0» → Prop}",
+        "(h_Even_esucc : ∀ {k : Nat} (x0 : Odd A k), P1 k x0 → P0 (Nat.succ k) (Even.esucc x0 : Even A (Nat.succ k)))",
+        "(h_Odd_osucc : ∀ {k : Nat} (x0 : Even A k), P0 k x0 → P1 (Nat.succ k) (Odd.osucc x0 : Odd A (Nat.succ k)))",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(module.contains("theorem Even_count"), "{module}");
+    assert!(module.contains("theorem Odd_count"), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The mutual indexed block builds under the pin: Lean's mutual indexed inductives, the joint
+/// indexed recursor and both structural definitions typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_indexed_families_build_in_lean() {
+    let scratch = Scratch::new("mutual-indexed-lean");
+    let (_, module) = certified_direct(&scratch, "mutual_indexed.ledger", "mutual_indexed");
+    for line in [
+        "mutual\ninductive Even (A : Type) : Nat → Type where",
+        "inductive Odd (A : Type) : Nat → Type where",
+        "theorem Even_Odd_principle",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+        "theorem Even_count",
+        "theorem Odd_count",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A mutual block whose definitions state one shared measure emits Lean's `mutual … end` with each
 /// definition's `termination_by` and `decreasing_by`, the scalar and the lexicographic tuple forms.
 #[test]

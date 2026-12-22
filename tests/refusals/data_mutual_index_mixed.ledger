@@ -1,0 +1,5 @@
+data Nat = zero | succ(Nat)
+
+data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A)) at n = Nat_succ(k)
+
+data Odd(A) = osucc(Even(A, k))

@@ -761,6 +761,14 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     let mut functions: Vec<&Function> = Vec::new();
     let mut relations: Vec<&ast::Relation> = Vec::new();
     let mut quotients: Vec<&ast::Quotient> = Vec::new();
+    let datas: Vec<ast::Data> = imported
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Decl::Data(data) => Some(data.clone()),
+            _ => None,
+        })
+        .collect();
+    env.declare_datatypes(&datas)?;
     for declaration in imported {
         match declaration {
             Decl::Def(def) => definitions.push(def),
@@ -777,7 +785,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Predicate(predicate) => env.declare_predicate(predicate)?,
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
             Decl::Carrier(carrier) => env.declare_carrier(carrier)?,
-            Decl::Data(data) => env.declare_datatype(data)?,
+            Decl::Data(_) => {}
             Decl::Module(_) | Decl::Use(_) => {}
         }
     }
@@ -901,14 +909,16 @@ impl Checker {
     /// declaration and not a dependency, so nothing it names has to stand above it. A declaration
     /// the schedule already refused is not registered, so its reason is not every other line's.
     fn declare_sorts(&mut self, ordered: &Order) -> Result<(), String> {
-        for (position, declaration) in ordered.declarations.iter().enumerate() {
-            if let Decl::Data(data) = declaration
-                && ordered.refused[position].is_none()
-            {
-                self.env.declare_datatype(data)?;
-            }
-        }
-        Ok(())
+        let datas: Vec<ast::Data> = ordered
+            .declarations
+            .iter()
+            .enumerate()
+            .filter_map(|(position, declaration)| match declaration {
+                Decl::Data(data) if ordered.refused[position].is_none() => Some(data.clone()),
+                _ => None,
+            })
+            .collect();
+        self.env.declare_datatypes(&datas)
     }
 
     fn import(&mut self, imported: &[&Decl]) -> Result<(), String> {

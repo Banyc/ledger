@@ -981,6 +981,31 @@ motive with the other block sorts' motives constant at `True`, and the **joint p
 conjuncts are `Even.rec` and `Odd.rec` at both motives. Lean's kernel checks the mutual recursor and
 the joint theorem; the certify test builds the module under the pin.
 
+A mutual block of **indexed** families is the same strongly connected component of the
+field-reference graph: `data Nat = zero | succ(Nat)`, `data Even(A, n : Nat) = ezero at n =
+Nat_zero | esucc(Odd(A, k)) at n = Nat_succ(k)` and `data Odd(A, n : Nat) = osucc(Even(A, k)) at n =
+Nat_succ(k)` are one block. A peer indexed field at a local index variable binds that variable as a
+self recursive field does (`Data::peer_indexed_field` and `Data::mutual_siblings` in
+`crates/ast/src/decl.rs`), so each constructor's constraint determines its own result index; a peer
+field writes an index the constraint leaves unresolved, or a mutual block mixes an indexed and an
+unindexed family at an index without a constraint, and is refused with the existing index messages
+(`tests/refusals/data_mutual_index_unresolved.ledger`, `data_mutual_index_mixed.ledger`). The laws
+are per sort at the constrained constructors, `data_induction` is the per-sort fibre principle over
+the peer field's index variable, and `def CountEven`/`CountOdd` recurse through the peer field.
+Lean 4.35 accepts the direct mutual indexed block — `mutual inductive Even (A : Type) : Nat → Type`
+with `| ezero : Even A Nat.zero` and `| esucc : {k : Nat} → Odd A k → Even A (Nat.succ k)`, beside
+`inductive Odd (A : Type) : Nat → Type` with `| osucc : {k : Nat} → Even A k → Odd A (Nat.succ k)` —
+so no combined tagged sort is needed. The emitter writes each sort's indexed injectivity, apartness
+and cases laws, each sort's indexed `X_principle` at its own motive with the other block sort's
+motive constant over its index tuple (`fun (a : Nat) (_ : Odd A a) => True`), and the **joint
+principle** `Even_Odd_principle {P0 : (a : Nat) → Even A a → Prop} {P1 : (a : Nat) → Odd A a →
+Prop} … : (∀ a u, P0 a u) ∧ (∀ a u, P1 a u)` whose two conjuncts are `Even.rec` and `Odd.rec` at
+both indexed motives. `tests/data/mutual_indexed.ledger` checks `13 checked, 0 refused`; checking is
+pinned by `crates/cli/tests/data.rs::a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition`
+and emission and the Lean build by
+`crates/certify/tests/data.rs::a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle`
+and `the_mutual_indexed_families_build_in_lean`.
+
 A definition over the sort reads it at the fields the declaration types: `def Crown(r : Rose(A)) : A`
 is the payload of either clause. A definition over the container of the declared sort matches the
 container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which is the descent a nested
@@ -2408,6 +2433,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
 | a container field's occurrence at an index no field binds or the constraint leaves outside the result index (`data_container_index_undetermined`, `data_container_index_outside`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index`; `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a container field's element family at the wrong index sort (`data_container_index_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
+| a mutual indexed peer field whose constraint leaves its index out of the result index (`data_mutual_index_unresolved`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
+| a mutual block mixing an indexed and an unindexed family at an index no field binds (`data_mutual_index_mixed`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |

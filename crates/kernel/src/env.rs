@@ -464,6 +464,26 @@ impl Env {
         Ok(())
     }
 
+    /// Record a file's declared sorts, each materialized with the siblings of its mutual block in
+    /// scope so a peer indexed field binds the constructor's local index variable.
+    pub fn declare_datatypes(&mut self, datas: &[Data]) -> Result<(), String> {
+        let all: BTreeMap<Name, Data> = datas
+            .iter()
+            .map(|data| (data.name.clone(), data.clone()))
+            .collect();
+        for data in datas {
+            let siblings: BTreeMap<Name, Data> = data
+                .mutual_siblings(&all)
+                .into_iter()
+                .filter_map(|name| all.get(&name).map(|held| (name, held.clone())))
+                .collect();
+            self.datatypes.declare_with(data, &siblings)?;
+            self.carriers.insert(data.name.clone());
+            self.carriers.extend(data.params.iter().cloned());
+        }
+        Ok(())
+    }
+
     /// Record a quotient declaration after its obligations were checked: the quotient sort is a
     /// carrier whose set constant a quantifier ranges over, the class map is a term former, and
     /// the one law fact states both directions of the class map equality.

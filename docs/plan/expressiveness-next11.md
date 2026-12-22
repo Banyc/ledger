@@ -154,4 +154,93 @@ declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger
 
 ## 3. Mutual indexed families
 
-A mutual block of indexed families (`data Even(A, n : Nat) = 
+A mutual block of indexed families (`data Nat = zero | succ(Nat)`,
+`data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A, k)) at n = Nat_succ(k)`,
+`data Odd(A, n : Nat) = osucc(Even(A, k)) at n = Nat_succ(k)`): in a mutual block, a peer field
+(a field of the sibling sort at a local index variable) binds that index variable as a self
+recursive field does, so each constructor's constraint determines its own result index. The block
+is the existing strongly connected component of the `data` field-reference graph; no keyword is
+added. Per-sort `data_inj` and `data_disjoint` hold at the constrained constructors, `data_induction`
+builds each sort's fibre principle, and a mutual definition recurses on the peer field. Emission
+writes Lean's mutual indexed inductives with per-sort indexed principles and the joint principle
+carrying both sorts' index motives. Refusals pinned: a peer field at an index the constraint leaves
+unresolved (`esucc's recursive field is at index k, and its constraint `n = Nat_zero` puts the
+result index outside that field's index`), and a mutual block mixing an indexed and an unindexed
+family at an index without a constraint (`esucc's constraint `n = Nat_succ(k)` mentions k, which no
+field's index binds, so it does not determine the constructor's result index`).
+
+## S3 measured
+
+**Landed, complete for the single-index mutual block.** A mutual block of indexed families is
+recognised by the existing SCC of the `data` field-reference graph (`Data::mutual_siblings` in
+`crates/ast/src/decl.rs`; `kernel::check::import` and `Checker::declare_sorts` declare the file's
+sorts together so a sibling is in scope while its peer is materialized). A peer indexed field
+(`Odd(A, k)` in `Even` and `Even(A, k)` in `Odd`) binds `k` exactly as a self recursive field does;
+the constructor's constraint determines its own result index, and `validate_dependent_fields` reads
+the peer's index sort for the local variable. The kernel and emitter treat the peer field as a
+block-sort field (`Datatypes::mutual_field`), so `match` refinement, the mutual structural
+definition check, and Lean's mutual recursor all read it.
+
+**Surface and laws.** `tests/data/mutual_indexed.ledger` states `Nat`, `Even`, `Odd` (`esucc` and
+`osucc` constrain `n = Nat_succ(k)`), `Even_esucc_inj`, `Even_apart`, `Odd_osucc_inj`, the mutual
+definitions `CountEven`/`CountOdd` over the peer field, their equations, and the fibre lemmas
+`Even_count` and `Odd_count` (`13 checked, 0 refused`). `data_induction` on either sort binds the
+constructor's local index variable `k` at the peer field's index and concludes at the variable fibre;
+the joint principle is the emitted `Even_Odd_principle` carrying both sorts' indexed motives
+`{P0 : (a : Nat) → Even A a → Prop} {P1 : (a : Nat) → Odd A a → Prop}` over `Even.rec`/`Odd.rec`.
+
+**Emission.** Lean 4.35 accepts the direct mutual indexed block, so no obstruction arose:
+
+```
+mutual
+inductive Even (A : Type) : Nat → Type where
+  | ezero : Even A Nat.zero
+  | esucc : {k : Nat} → Odd A k → Even A (Nat.succ k)
+inductive Odd (A : Type) : Nat → Type where
+  | osucc : {k : Nat} → Even A k → Odd A (Nat.succ k)
+end
+```
+
+with `Even.esucc`/`Odd.osucc` injectivity, `Even.ezero_esucc_apart`, `Even_cases`, `Odd_cases`,
+per-sort `Even_principle`/`Odd_principle` at their indexed motives (the other sort's motive constant
+at `True` over `(a : Nat) → (Odd A a) → Prop`), and the joint `Even_Odd_principle`:
+
+```
+theorem Even_Odd_principle {A : Type}
+  {P0 : («idx0» : Nat) → Even A «idx0» → Prop}
+  {P1 : («idx0» : Nat) → Odd A «idx0» → Prop}
+  (h_Even_ezero : P0 Nat.zero (Even.ezero : Even A Nat.zero))
+  (h_Even_esucc : ∀ {k : Nat} (x0 : Odd A k), P1 k x0 → P0 (Nat.succ k) (Even.esucc x0 : Even A (Nat.succ k)))
+  (h_Odd_osucc : ∀ {k : Nat} (x0 : Even A k), P0 k x0 → P1 (Nat.succ k) (Odd.osucc x0 : Odd A (Nat.succ k)))
+  : (∀ («idx0» : Nat) (u : Even A «idx0»), P0 «idx0» u) ∧
+    (∀ («idx0» : Nat) (u : Odd A «idx0»), P1 «idx0» u) := by
+  constructor
+  · intro «idx0» u
+    exact Even.rec (motive_1 := P0) (motive_2 := P1) h_Even_ezero
+      (fun {k : Nat} x0 ih0 => h_Even_esucc x0 ih0)
+      (fun {k : Nat} x0 ih0 => h_Odd_osucc x0 ih0) u
+  · intro «idx0» u
+    exact Odd.rec (motive_1 := P0) (motive_2 := P1) h_Even_ezero
+      (fun {k : Nat} x0 ih0 => h_Even_esucc x0 ih0)
+      (fun {k : Nat} x0 ih0 => h_Odd_osucc x0 ih0) u
+```
+
+The emitted mutual definitions are Lean's `mutual def CountEven … def CountOdd … end`; the module
+builds under the pin in `crates/certify/tests/data.rs::the_mutual_indexed_families_build_in_lean`, with
+emission pinned by `a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle` and
+checking by `crates/cli/tests/data.rs::a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition`.
+
+**Refusals pinned.** `tests/refusals/data_mutual_index_unresolved.ledger` pins `esucc's recursive
+field is at index k, and its constraint `n = Nat_zero` puts the result index outside that field's
+index`; `tests/refusals/data_mutual_index_mixed.ledger` pins `esucc's constraint `n = Nat_succ(k)`
+mentions k, which no field's index binds, so it does not determine the constructor's result index`.
+Both are in `crates/cli/tests/refusals.rs`.
+
+**Measured at this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
+`ledger primitives` is 5, and `check --audit` reports 0 unbacked; no `axiom`, no
+`source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive added.
+**Reduced:** the mutual indexed block is emitted directly (Lean 4.35 has no restriction here); the
+fixture exercises one declared-sort index (`Nat`) and the peer field is a direct indexed field of a
+sibling (a peer under a container or a mutual block mixing indexed and unindexed sorts with a
+well-formed constraint is not emitted).

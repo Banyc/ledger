@@ -1,0 +1,65 @@
+# Two indexed families whose fields cite each other are one mutual block: `Even` and `Odd` are
+# indexed by the same `Nat` and each constructor constrains its result index at its peer field's
+# local index variable `k`. The peer field binds `k` as a self recursive field does, the laws hold
+# at each constructor's constrained fibre, a mutual definition recurses on the peer field, and
+# fibre induction proves the index invariant for both sorts.
+data Nat = zero | succ(Nat)
+
+data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A, k)) at n = Nat_succ(k)
+
+data Odd(A, n : Nat) = osucc(Even(A, k)) at n = Nat_succ(k)
+
+lemma Even_esucc_inj(o1 : Odd(A, k), o2 : Odd(A, k)):
+  given 1: Even_esucc(o1) = Even_esucc(o2)
+  prove: o1 = o2
+  proof:
+    2. o1 = o2 by data_inj(1)
+
+lemma Even_apart(o : Odd(A, k)):
+  given 1: Even_ezero = Even_esucc(o)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Odd_osucc_inj(e1 : Even(A, k), e2 : Even(A, k)):
+  given 1: Odd_osucc(e1) = Odd_osucc(e2)
+  prove: e1 = e2
+  proof:
+    2. e1 = e2 by data_inj(1)
+
+def CountEven(t : Even(A, n)) : Nat =
+  match t with
+  | ezero => Nat_zero
+  | esucc(o) => Nat_succ(CountOdd(o))
+
+def CountOdd(t : Odd(A, n)) : Nat =
+  match t with
+  | osucc(e) => Nat_succ(CountEven(e))
+
+lemma CountEven_ezero:
+  prove: CountEven(Even_ezero) = Nat_zero
+  proof:
+    1. CountEven(Even_ezero) = Nat_zero by eq_refl
+
+lemma CountEven_esucc(o : Odd(A, k)):
+  prove: CountEven(Even_esucc(o)) = Nat_succ(CountOdd(o))
+  proof:
+    1. CountEven(Even_esucc(o)) = Nat_succ(CountOdd(o)) by eq_refl
+
+lemma CountOdd_osucc(e : Even(A, k)):
+  prove: CountOdd(Odd_osucc(e)) = Nat_succ(CountEven(e))
+  proof:
+    1. CountOdd(Odd_osucc(e)) = Nat_succ(CountEven(e)) by eq_refl
+
+lemma Even_count(n : Nat):
+  given 1: CountEven(Even_ezero) = Nat_zero
+  given 2: all k in Nat: all o in Odd(A, k): CountEven(Even_esucc(o)) = Nat_succ(k)
+  prove: all v in Even(A, n): CountEven(v) = n
+  proof:
+    3. all v in Even(A, n): CountEven(v) = n by data_induction(1, 2, P = CountEven(v) = n)
+
+lemma Odd_count(n : Nat):
+  given 1: all k in Nat: all e in Even(A, k): CountOdd(Odd_osucc(e)) = Nat_succ(k)
+  prove: all v in Odd(A, n): CountOdd(v) = n
+  proof:
+    2. all v in Odd(A, n): CountOdd(v) = n by data_induction(1, P = CountOdd(v) = n)

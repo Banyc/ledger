@@ -1107,14 +1107,18 @@ fn module_text(
     }
     env.stable();
     let ordered = schedule::build_with(&read.declarations, &declarations);
+    let mut all_containers = env.datatypes().all().clone();
     for data in &ordered.datatypes {
-        let accepted = data.refusal_with(env.datatypes().all()).is_ok();
-        if accepted {
-            env.declare_datatype(data).map_err(|reason| {
-                Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)])
-            })?;
-        }
+        all_containers.insert(data.name.clone(), data.clone());
     }
+    let accepted: Vec<ast::Data> = ordered
+        .datatypes
+        .iter()
+        .filter(|data| data.refusal_with(&all_containers).is_ok())
+        .cloned()
+        .collect();
+    env.declare_datatypes(&accepted)
+        .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
     let gated = kernel::check::gate(&ordered.declarations, &mut env);
     let refused = refusals(&ordered, &gated);
 
@@ -1694,6 +1698,9 @@ fn mutual_datatype_text(
         shadowed.push(held);
         names.push(name);
     }
+    if shadowed.iter().any(ast::Data::indexed) {
+        return mutual_indexed_datatype_text(&shadowed, &names, containers, named, folds);
+    }
     let mut text = format!("namespace {DATATYPES}\n\nmutual\n");
     for (data, name) in shadowed.iter().zip(&names) {
         text.push_str(&inductive_text(data, name, containers, named));
@@ -1726,6 +1733,448 @@ fn mutual_datatype_text(
     text.push_str(&format!("end {DATATYPES}\n"));
     let _ = power_set;
     Ok(text)
+}
+
+/// The per-sort and joint principles of a mutual block of indexed families: each constructor's
+/// index constraint is a function of the block's local index variables, so each principle binds the
+/// index tuple and the joint principle carries both sorts' indexed motives over Lean's mutual recursor.
+fn mutual_indexed_datatype_text(
+    shadowed: &[ast::Data],
+    names: &[String],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    folds: bool,
+) -> Result<String, String> {
+    let sort_names: Vec<Name> = shadowed.iter().map(|data| data.name.clone()).collect();
+    let mut text = format!("namespace {DATATYPES}\n\nmutual\n");
+    for (data, name) in shadowed.iter().zip(names) {
+        if has_indexed_seq_field(data) {
+            return Err(format!(
+                "{} is an indexed family under a `Seq` step inside a mutual block, which the \
+                 mutual indexed emission does not write",
+                data.name
+            ));
+        }
+        text.push_str(&inductive_text(data, name, containers, named));
+    }
+    text.push_str("end\n\n");
+    for (data, name) in shadowed.iter().zip(names) {
+        text.push_str(&indexed_laws_without_principle(
+            data, name, containers, named,
+        ));
+        text.push_str(&mutual_indexed_sort_principle(
+            shadowed,
+            names,
+            &sort_names,
+            data,
+            containers,
+            named,
+        ));
+    }
+    text.push_str(&mutual_indexed_joint_principle(
+        shadowed,
+        names,
+        &sort_names,
+        containers,
+        named,
+    ));
+    if folds {
+        for (data, name) in shadowed.iter().zip(names) {
+            text.push_str(&fold_helper_text(data, name, containers, named));
+        }
+    }
+    text.push_str(&format!("end {DATATYPES}\n"));
+    Ok(text)
+}
+
+/// The index argument names a principle uses in its motive and conclusion.
+fn mutual_index_names(data: &ast::Data) -> Vec<String> {
+    (0..data.indices.len())
+        .map(|component| format!("«idx{component}»"))
+        .collect()
+}
+
+/// A family applied at the named index arguments.
+fn mutual_indexed_family(data: &ast::Data, name: &str, index_names: &[String]) -> String {
+    let mut applied = if data.params.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} {}", data.params.join(" "))
+    };
+    for parameter in &data.value_params {
+        applied.push(' ');
+        applied.push_str(&parameter.name);
+    }
+    for index_name in index_names {
+        applied.push(' ');
+        applied.push_str(&index_argument(index_name));
+    }
+    applied
+}
+
+/// The motive of a block sort held constant at `True` in another sort's principle.
+fn mutual_indexed_true_motive(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let index_types = index_sort_texts(data, containers, named);
+    let index_names = mutual_index_names(data);
+    let mut binders: Vec<String> = index_names
+        .iter()
+        .zip(&index_types)
+        .map(|(index_name, index_type)| format!("({index_name} : {index_type})"))
+        .collect();
+    let applied = mutual_indexed_family(data, name, &index_names);
+    binders.push(format!("(_ : {applied})"));
+    format!("fun {} => True", binders.join(" "))
+}
+
+/// Every block-sort field of a constructor with its induction hypothesis name.
+fn mutual_indexed_ihs(
+    data: &ast::Data,
+    constructor: &ast::Constructor,
+    sort_names: &[Name],
+) -> Vec<(usize, Option<usize>, String)> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    for (position, field) in constructor.fields.iter().enumerate() {
+        if let Some(other) = mutual_field_index(data, field, sort_names) {
+            out.push((position, Some(other), format!("ih{at}")));
+            at += 1;
+        }
+    }
+    out
+}
+
+fn mutual_indexed_sort_principle(
+    datas: &[ast::Data],
+    names: &[String],
+    sort_names: &[Name],
+    target: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let target_index = sort_names
+        .iter()
+        .position(|name| name == &target.name)
+        .unwrap_or(0);
+    let target_name = &names[target_index];
+    let index_names = mutual_index_names(target);
+    let index_types = index_sort_texts(target, containers, named);
+    let mut text = format!("theorem {}_principle ", target.name);
+    if !target.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", target.params.join(" ")));
+    }
+    for parameter in &target.value_params {
+        text.push_str(&format!(
+            "{{{} : {}}} ",
+            parameter.name,
+            value_param_sort_text(target, parameter, containers, named)
+        ));
+    }
+    let mut motive_type = String::from("{P : ");
+    for (index_name, index_type) in index_names.iter().zip(&index_types) {
+        motive_type.push_str(&format!("({index_name} : {index_type}) → "));
+    }
+    motive_type.push_str(&format!(
+        "{} → Prop}}",
+        mutual_indexed_family(target, target_name, &index_names)
+    ));
+    text.push_str(&motive_type);
+    let mut givens = Vec::new();
+    for constructor in &target.constructors {
+        let var_types = constructor_index_var_types(target, constructor, containers, named);
+        let built = indexed_arguments(target, target_name, constructor, "x", containers, named);
+        let mut index_args = Vec::new();
+        for component in 0..target.indices.len() {
+            index_args.push(rendered_constraint_at(
+                target,
+                component,
+                constructor,
+                "x",
+                containers,
+                named,
+            ));
+        }
+        let mut conclusion = "P".to_owned();
+        for arg in &index_args {
+            conclusion.push(' ');
+            conclusion.push_str(&index_argument(arg));
+        }
+        conclusion.push_str(&format!(
+            " ({} : {})",
+            built.call,
+            indexed_applied_text_with_prefix(
+                target,
+                target_name,
+                constructor,
+                "x",
+                containers,
+                named
+            )
+        ));
+        for (position, field) in constructor.fields.iter().enumerate().rev() {
+            if mutual_field_index(target, field, sort_names) == Some(target_index) {
+                let mut premise = "P".to_owned();
+                for component in 0..target.indices.len() {
+                    let rendered = rendered_field_index_at(
+                        target,
+                        component,
+                        constructor,
+                        field,
+                        "x",
+                        containers,
+                        named,
+                    )
+                    .unwrap_or_else(|| "0".to_owned());
+                    premise.push(' ');
+                    premise.push_str(&index_argument(&rendered));
+                }
+                premise.push(' ');
+                premise.push_str(&built.names[position]);
+                conclusion = format!("{premise} → {conclusion}");
+            }
+        }
+        let mut binders = Vec::new();
+        for (variable, index_type) in &var_types {
+            binders.push(format!("{{{variable} : {index_type}}}"));
+        }
+        binders.extend(built.binders.clone());
+        let given = if binders.is_empty() {
+            conclusion
+        } else {
+            format!("∀ {}, {conclusion}", binders.join(" "))
+        };
+        givens.push(format!("(h_{} : {given})", constructor.name));
+    }
+    let mut cases = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let var_types = constructor_index_var_types(data, constructor, containers, named);
+            let built = indexed_arguments(data, name, constructor, "x", containers, named);
+            let ihs = mutual_indexed_ihs(data, constructor, sort_names);
+            let mut params: Vec<String> = var_types
+                .iter()
+                .map(|(variable, index_type)| format!("{{{variable} : {index_type}}}"))
+                .collect();
+            params.extend(built.names.iter().cloned());
+            params.extend(ihs.iter().map(|(_, _, ih)| ih.clone()));
+            let body = if index == target_index {
+                let mut used = built.names.clone();
+                for (_, other, ih) in &ihs {
+                    if *other == Some(target_index) {
+                        used.push(ih.clone());
+                    }
+                }
+                let call = format!("h_{} {}", constructor.name, used.join(" "));
+                call.trim_end().to_owned()
+            } else {
+                "True.intro".to_owned()
+            };
+            cases.push(if params.is_empty() {
+                body
+            } else {
+                format!("(fun {} => {body})", params.join(" "))
+            });
+        }
+    }
+    let mut motives = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        if index == target_index {
+            motives.push(format!("(motive_{} := P)", index + 1));
+        } else {
+            let true_motive = mutual_indexed_true_motive(data, name, containers, named);
+            motives.push(format!("(motive_{} := {true_motive})", index + 1));
+        }
+    }
+    let mut conclusion = String::new();
+    for (index_name, index_type) in index_names.iter().zip(&index_types) {
+        conclusion.push_str(&format!("({index_name} : {index_type}) "));
+    }
+    let applied = mutual_indexed_family(target, target_name, &index_names);
+    conclusion.push_str(&format!("(u : {applied}), P"));
+    for index_name in &index_names {
+        conclusion.push(' ');
+        conclusion.push_str(&index_argument(index_name));
+    }
+    conclusion.push_str(" u");
+    let intros = index_names.join(" ");
+    text.push_str(&format!(
+        " {} : ∀ {conclusion} := by\n  intro {}u\n  exact {target_name}.rec {} {} u\n\n",
+        givens.join(" "),
+        if intros.is_empty() {
+            String::new()
+        } else {
+            format!("{intros} ")
+        },
+        motives.join(" "),
+        cases.join(" ")
+    ));
+    text
+}
+
+fn mutual_indexed_joint_principle(
+    datas: &[ast::Data],
+    names: &[String],
+    sort_names: &[Name],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let first = &datas[0];
+    let joint_name: String = sort_names
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("_");
+    let mut text = format!("theorem {joint_name}_principle ");
+    if !first.params.is_empty() {
+        text.push_str(&format!("{{{} : Type}} ", first.params.join(" ")));
+    }
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        let index_names = mutual_index_names(data);
+        let index_types = index_sort_texts(data, containers, named);
+        text.push_str(&format!("{{P{index} : "));
+        for (index_name, index_type) in index_names.iter().zip(&index_types) {
+            text.push_str(&format!("({index_name} : {index_type}) → "));
+        }
+        text.push_str(&format!(
+            "{} → Prop}} ",
+            mutual_indexed_family(data, name, &index_names)
+        ));
+    }
+    let mut givens = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let var_types = constructor_index_var_types(data, constructor, containers, named);
+            let built = indexed_arguments(data, name, constructor, "x", containers, named);
+            let mut index_args = Vec::new();
+            for component in 0..data.indices.len() {
+                index_args.push(rendered_constraint_at(
+                    data,
+                    component,
+                    constructor,
+                    "x",
+                    containers,
+                    named,
+                ));
+            }
+            let mut conclusion = format!("P{index}");
+            for arg in &index_args {
+                conclusion.push(' ');
+                conclusion.push_str(&index_argument(arg));
+            }
+            conclusion.push_str(&format!(
+                " ({} : {})",
+                built.call,
+                indexed_applied_text_with_prefix(data, name, constructor, "x", containers, named)
+            ));
+            for (position, field) in constructor.fields.iter().enumerate().rev() {
+                if let Some(other) = mutual_field_index(data, field, sort_names) {
+                    let mut premise = format!("P{other}");
+                    for component in 0..data.indices.len() {
+                        let rendered = rendered_field_index_at(
+                            data,
+                            component,
+                            constructor,
+                            field,
+                            "x",
+                            containers,
+                            named,
+                        )
+                        .unwrap_or_else(|| "0".to_owned());
+                        premise.push(' ');
+                        premise.push_str(&index_argument(&rendered));
+                    }
+                    premise.push(' ');
+                    premise.push_str(&built.names[position]);
+                    conclusion = format!("{premise} → {conclusion}");
+                }
+            }
+            let mut binders = Vec::new();
+            for (variable, index_type) in &var_types {
+                binders.push(format!("{{{variable} : {index_type}}}"));
+            }
+            binders.extend(built.binders.clone());
+            let given = if binders.is_empty() {
+                conclusion
+            } else {
+                format!("∀ {}, {conclusion}", binders.join(" "))
+            };
+            givens.push(format!("(h_{}_{} : {given})", data.name, constructor.name));
+        }
+    }
+    let mut conjuncts = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        let index_names = mutual_index_names(data);
+        let index_types = index_sort_texts(data, containers, named);
+        let mut conjunct = String::from("(∀ ");
+        for (index_name, index_type) in index_names.iter().zip(&index_types) {
+            conjunct.push_str(&format!("({index_name} : {index_type}) "));
+        }
+        let applied = mutual_indexed_family(data, name, &index_names);
+        conjunct.push_str(&format!("(u : {applied}), P{index}"));
+        for index_name in &index_names {
+            conjunct.push(' ');
+            conjunct.push_str(&index_argument(index_name));
+        }
+        conjunct.push_str(" u)");
+        conjuncts.push(conjunct);
+    }
+    text.push_str(&format!(
+        " {} : {} := by\n  constructor\n",
+        givens.join(" "),
+        conjuncts.join(" ∧ ")
+    ));
+    let mut cases = Vec::new();
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        for constructor in &data.constructors {
+            let var_types = constructor_index_var_types(data, constructor, containers, named);
+            let built = indexed_arguments(data, name, constructor, "x", containers, named);
+            let ihs = mutual_indexed_ihs(data, constructor, sort_names);
+            let mut params: Vec<String> = var_types
+                .iter()
+                .map(|(variable, index_type)| format!("{{{variable} : {index_type}}}"))
+                .collect();
+            params.extend(built.names.iter().cloned());
+            params.extend(ihs.iter().map(|(_, _, ih)| ih.clone()));
+            let mut args = built.names.clone();
+            args.extend(ihs.iter().map(|(_, _, ih)| ih.clone()));
+            let body = format!("h_{}_{} {}", data.name, constructor.name, args.join(" "));
+            cases.push(if params.is_empty() {
+                body
+            } else {
+                format!("(fun {} => {body})", params.join(" "))
+            });
+        }
+    }
+    let mut motives = Vec::new();
+    for (index, _data) in datas.iter().enumerate() {
+        motives.push(format!("(motive_{} := P{index})", index + 1));
+    }
+    for (index, data) in datas.iter().enumerate() {
+        let name = &names[index];
+        let index_names = mutual_index_names(data);
+        let intros = if index_names.is_empty() {
+            "u".to_owned()
+        } else {
+            format!("{} u", index_names.join(" "))
+        };
+        text.push_str(&format!(
+            "  · intro {intros}\n    exact {name}.rec {} {} u\n",
+            motives.join(" "),
+            cases.join(" ")
+        ));
+    }
+    text.push('\n');
+    text
 }
 
 /// Whether a field names one of the sorts in a mutual block, and which one.
