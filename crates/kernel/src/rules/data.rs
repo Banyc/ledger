@@ -251,6 +251,35 @@ fn rename_index(term: &Term, names: &std::collections::BTreeMap<Name, Name>) -> 
             name.clone(),
             args.iter().map(|arg| rename_index(arg, names)).collect(),
         ),
+        Term::Seq(sort) => Term::Seq(Box::new(rename_sort(sort, names))),
+        other => other.clone(),
+    }
+}
+
+/// A sort with its indexed terms renamed, so a field's binder set `Seq(Tree(A, k))` renames k.
+fn rename_sort(sort: &SortName, names: &std::collections::BTreeMap<Name, Name>) -> SortName {
+    match sort {
+        SortName::Seq(inner) => SortName::Seq(Box::new(rename_sort(inner, names))),
+        SortName::Set(inner) => SortName::Set(Box::new(rename_sort(inner, names))),
+        SortName::Product(left, right) => SortName::Product(
+            Box::new(rename_sort(left, names)),
+            Box::new(rename_sort(right, names)),
+        ),
+        SortName::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|arg| rename_sort(arg, names))
+                .collect(),
+        ),
+        SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|arg| rename_sort(arg, names))
+                .collect(),
+            terms.iter().map(|term| rename_index(term, names)).collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -344,10 +373,23 @@ fn fibre_given(
             .recursion_with(data, datatypes.all())
             .filter(|nesting| !nesting.containers.is_empty())
         {
+            let field_index: Vec<Term> = if nesting.terms.len() > data.value_params.len() {
+                nesting.terms[data.value_params.len()..]
+                    .iter()
+                    .map(renamed_component)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let entry_body = if field_index.is_empty() {
+                body.clone()
+            } else {
+                substitute_tuple(body, index_vars, &field_index)
+            };
             let assumed = entries(
                 &nesting.containers,
                 &names[position],
-                body,
+                &entry_body,
                 holes,
                 fresh,
                 datatypes,

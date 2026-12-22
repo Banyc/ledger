@@ -607,7 +607,11 @@ impl<'a> Ctx<'a> {
                 let _ = self.sorts.unify(&at, &Sort::Seq(Box::new(held.clone())));
                 match self.sorts.find(&at) {
                     Sort::Seq(inner) if !matches!(self.sorts.find(&inner), Sort::Var(_)) => {
-                        format!("([] : List {})", self.sort_argument(&inner)?)
+                        if let Some((head, type_text)) = self.seq_helper(&inner)? {
+                            format!("({head}.nil : {type_text})")
+                        } else {
+                            format!("([] : List {})", self.sort_argument(&inner)?)
+                        }
                     }
                     _ => "[]".to_owned(),
                 }
@@ -617,11 +621,19 @@ impl<'a> Ctx<'a> {
                 let Sort::Seq(element) = found else {
                     return Err(format!("`cons` is at {found}, and not a sequence"));
                 };
-                format!(
-                    "(List.cons{}{})",
-                    self.argument(head, &element)?,
-                    self.argument(tail, &at)?
-                )
+                if let Some((full_head, _)) = self.seq_helper(&element)? {
+                    format!(
+                        "({full_head}.cons{}{})",
+                        self.argument(head, &element)?,
+                        self.argument(tail, &at)?
+                    )
+                } else {
+                    format!(
+                        "(List.cons{}{})",
+                        self.argument(head, &element)?,
+                        self.argument(tail, &at)?
+                    )
+                }
             }
             Term::Product(inner) => {
                 let element = self.own(inner)?;
@@ -724,12 +736,19 @@ impl<'a> Ctx<'a> {
             }
             Term::Filter(sequence, entry) => {
                 let found = self.sorts.find(&at);
-                let Sort::Seq(_) = found else {
+                let Sort::Seq(ref element) = found else {
                     return Err(format!("`filter` is at {found}, and not a sequence"));
                 };
+                let helper = self.seq_helper(element)?;
                 let sequence = self.term(sequence, &at)?;
                 let body = self.beneath(&entry.var, |ctx| ctx.formula(&entry.body))?;
-                format!("(Ledger.filter {sequence} (fun {} => {body}))", entry.var)
+                match helper {
+                    Some((full_head, _)) => format!(
+                        "({full_head}_filter (fun {} => {body}) {sequence})",
+                        entry.var
+                    ),
+                    None => format!("(Ledger.filter {sequence} (fun {} => {body}))", entry.var),
+                }
             }
             Term::Comprehend(bind) => {
                 let set = match &bind.set {
@@ -900,15 +919,84 @@ impl<'a> Ctx<'a> {
                 let acc = format!("«fold.{}»", self.collected.folds);
                 self.collected.folds += 1;
                 match container {
-                    Sort::Seq(_) => {
-                        self.locals.push((bind.entry.clone(), entry.clone()));
-                        self.locals.push((bind.acc.clone(), acc.clone()));
-                        let body = self.term(&bind.body, &at);
-                        self.locals.pop();
-                        self.locals.pop();
-                        let body = body?;
-                        let sequence = self.term(sequence, &container)?;
-                        format!("(List.foldr (fun {entry} {acc} => {body}) {identity} {sequence})")
+                    Sort::Seq(ref element) => {
+                        let helper = self.seq_helper(element)?;
+                        if let Some((full_head, _)) = helper {
+                            let data = match self.sorts.find(element) {
+                                Sort::Indexed(name, _) => self.env.datatype(&name).cloned(),
+                                _ => None,
+                            }
+                            .ok_or_else(|| {
+                                "a sequence container field has no declared family".to_owned()
+                            })?;
+                            let tag = self.collected.folds;
+                            self.collected.folds += 1;
+                            let k_names: Vec<String> = (0..data.indices.len())
+                                .map(|component| format!("«fold.{tag}.k{component}»"))
+                                .collect();
+                            let index_types: Vec<String> = data
+                                .indices
+                                .iter()
+                                .map(|index| {
+                                    let sort = sort_name(&index.sort)?;
+                                    self.sort(&sort)
+                                })
+                                .collect::<Result<_, _>>()?;
+                            let implicit_binders: String = k_names
+                                .iter()
+                                .zip(&index_types)
+                                .map(|(k, sort)| format!("{{{k} : {sort}}} "))
+                                .collect();
+                            if self.in_function {
+                                let go = format!("«fold.{tag}.go»");
+                                let x = format!("«fold.{tag}.f0»");
+                                let xs = format!("«fold.{tag}.f1»");
+                                let mut helper_type = full_head.clone();
+                                for parameter in &data.params {
+                                    let index = self.collected.opaque_type(self.sorts, parameter);
+                                    helper_type.push_str(&format!(" α{index}"));
+                                }
+                                for k in &k_names {
+                                    helper_type.push(' ');
+                                    helper_type.push_str(k);
+                                }
+                                let result = self.sort(&at)?;
+                                self.locals.push((bind.entry.clone(), x.clone()));
+                                self.locals.push((bind.acc.clone(), format!("({go} {xs})")));
+                                let body = self.term(&bind.body, &at);
+                                self.locals.pop();
+                                self.locals.pop();
+                                let body = body?;
+                                let sequence = self.term(sequence, &container)?;
+                                format!(
+                                    "(let rec {go} {implicit_binders}(v : {helper_type}) : {result} := \
+                                     match v with | {full_head}.nil => {identity} \
+                                     | {full_head}.cons {x} {xs} => {body}; {go} {sequence})"
+                                )
+                            } else {
+                                self.locals.push((bind.entry.clone(), entry.clone()));
+                                self.locals.push((bind.acc.clone(), acc.clone()));
+                                let body = self.term(&bind.body, &at);
+                                self.locals.pop();
+                                self.locals.pop();
+                                let body = body?;
+                                let sequence = self.term(sequence, &container)?;
+                                format!(
+                                    "({full_head}_fold {identity} (fun {implicit_binders}{entry} {acc} => {body}) {sequence})"
+                                )
+                            }
+                        } else {
+                            self.locals.push((bind.entry.clone(), entry.clone()));
+                            self.locals.push((bind.acc.clone(), acc.clone()));
+                            let body = self.term(&bind.body, &at);
+                            self.locals.pop();
+                            self.locals.pop();
+                            let body = body?;
+                            let sequence = self.term(sequence, &container)?;
+                            format!(
+                                "(List.foldr (fun {entry} {acc} => {body}) {identity} {sequence})"
+                            )
+                        }
                     }
                     Sort::Opaque(ref name) | Sort::Indexed(ref name, _) => {
                         let indexed = matches!(container, Sort::Indexed(..));
@@ -1278,6 +1366,38 @@ impl<'a> Ctx<'a> {
         self.sort(&sort)
     }
 
+    /// The mutual auxiliary Lean inductive an indexed family's `Seq` container field emits, when
+    /// the element sort is that family: its head name and its type at the element's index tuple.
+    fn seq_helper(&mut self, element: &Sort) -> Result<Option<(String, String)>, String> {
+        let found = self.sorts.find(element);
+        let Sort::Indexed(name, terms) = found else {
+            return Ok(None);
+        };
+        let Some(data) = self.env.datatype(&name).cloned() else {
+            return Ok(None);
+        };
+        if !data.has_seq_container() {
+            return Ok(None);
+        }
+        let block = self.datatypes(&name);
+        let full_head = format!("{block}.{}_Seq", data.emitted_name());
+        let mut type_text = full_head.clone();
+        for parameter in &data.params {
+            let index = self.collected.opaque_type(self.sorts, parameter);
+            type_text.push_str(&format!(" α{index}"));
+        }
+        for (component, term) in terms.iter().enumerate() {
+            let rendered = self.index_term(&name, component, term);
+            type_text.push(' ');
+            if rendered.contains(' ') && !(rendered.starts_with('(') && rendered.ends_with(')')) {
+                type_text.push_str(&format!("({rendered})"));
+            } else {
+                type_text.push_str(&rendered);
+            }
+        }
+        Ok(Some((full_head, type_text)))
+    }
+
     /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
     pub fn sort(&mut self, sort: &Sort) -> Result<String, String> {
         Ok(match self.sorts.find(sort) {
@@ -1296,7 +1416,14 @@ impl<'a> Ctx<'a> {
                 text
             }
             Sort::Set(inner) => format!("Set {}", self.sort_argument(&inner)?),
-            Sort::Seq(inner) => format!("List {}", self.sort_argument(&inner)?),
+            Sort::Seq(inner) => {
+                let element = self.sorts.find(&inner);
+                if let Some((_, helper)) = self.seq_helper(&element)? {
+                    helper
+                } else {
+                    format!("List {}", self.sort_argument(&inner)?)
+                }
+            }
             Sort::Product(left, right) => format!(
                 "{} × {}",
                 self.sort_argument(&left)?,

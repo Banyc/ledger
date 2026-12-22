@@ -2030,7 +2030,12 @@ fn inductive_text(
             .iter()
             .map(|index_type| format!("{index_type} → "))
             .collect();
-        let mut text = format!("inductive {name}{binders} : {arrows}Type where\n");
+        let mut text = if has_indexed_seq_field(data) {
+            "mutual\n".to_owned()
+        } else {
+            String::new()
+        };
+        text.push_str(&format!("inductive {name}{binders} : {arrows}Type where\n"));
         for constructor in &data.constructors {
             let var_types = constructor_index_var_types(data, constructor, containers, named);
             let index_binders: String = var_types
@@ -2079,6 +2084,103 @@ fn inductive_text(
                     fields.join(" → ")
                 ));
             }
+        }
+        if has_indexed_seq_field(data) {
+            let helper = format!("{name}_Seq");
+            let cs: Vec<String> = (0..data.indices.len())
+                .map(|component| format!("«c{component}»"))
+                .collect();
+            let index_binders: String = cs
+                .iter()
+                .zip(&index_types)
+                .map(|(c, index_type)| format!("{{{c} : {index_type}}} → "))
+                .collect();
+            let mut family_args: Vec<String> = data.params.clone();
+            family_args.extend(
+                data.value_params
+                    .iter()
+                    .map(|parameter| parameter.name.clone()),
+            );
+            let args = family_args.join(" ");
+            let at_indices = if cs.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", cs.join(" "))
+            };
+            let family = if args.is_empty() {
+                format!("{name}{at_indices}")
+            } else {
+                format!("{name} {args}{at_indices}")
+            };
+            let container = if args.is_empty() {
+                format!("{helper}{at_indices}")
+            } else {
+                format!("{helper} {args}{at_indices}")
+            };
+            text.push_str(&format!(
+                "inductive {helper}{binders} : {arrows}Type where\n  \
+                 | nil : {index_binders}{container}\n  \
+                 | cons : {index_binders}{family} → {container} → {container}\n"
+            ));
+            text.push_str("end\n");
+            let def_params = indexed_type_params(data, containers, named);
+            let cs_typed: String = cs
+                .iter()
+                .zip(&index_types)
+                .map(|(c, index_type)| format!("({c} : {index_type})"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let f_binders: String = cs
+                .iter()
+                .zip(&index_types)
+                .map(|(c, index_type)| format!("({c} : {index_type}) → "))
+                .collect();
+            let cs_pattern = cs.join(" ");
+            let cs_pattern = if cs_pattern.is_empty() {
+                "_".to_owned()
+            } else {
+                cs_pattern
+            };
+            let fold_call = if cs.is_empty() {
+                format!("{helper}_fold e f xs")
+            } else {
+                format!("f {cs_pattern} x ({helper}_fold e f xs)")
+            };
+            let fold_def = format!(
+                "def {helper}_fold {def_params}{{R : Type}} (e : R) \
+                 (f : {f_binders}{family} → R → R) : \
+                 {index_binders}{container} → R\n  \
+                 | _, {helper}.nil => e\n  \
+                 | {cs_pattern}, {helper}.cons x xs => {fold_call}\n\n"
+            );
+            let index_params: String = cs
+                .iter()
+                .zip(&index_types)
+                .map(|(c, index_type)| format!("{{{c} : {index_type}}} "))
+                .collect();
+            let filter_def = format!(
+                "noncomputable def {helper}_filter {def_params}{index_params} \
+                 (p : {family} → Prop) : {container} → {container}\n  \
+                 | {helper}.nil => {helper}.nil\n  \
+                 | {helper}.cons x xs => if p x then {helper}.cons x ({helper}_filter p xs) \
+                 else {helper}_filter p xs\n\n"
+            );
+            let filter_nil = format!(
+                "theorem {helper}_filter_nil {def_params}{cs_typed} \
+                 (p : {family} → Prop) : \
+                 {helper}_filter p ({helper}.nil : {container}) = {helper}.nil := rfl\n\n"
+            );
+            let filter_cons = format!(
+                "theorem {helper}_filter_cons_of_pos {def_params}{cs_typed} \
+                 (p : {family} → Prop) (x : {family}) (xs : {container}) (h : p x) : \
+                 {helper}_filter p ({helper}.cons x xs) = \
+                 {helper}.cons x ({helper}_filter p xs) := by\n  \
+                 simp [{helper}_filter, h]\n\n"
+            );
+            text.push_str(&fold_def);
+            text.push_str(&filter_def);
+            text.push_str(&filter_nil);
+            text.push_str(&filter_cons);
         }
         return text;
     }
@@ -2199,6 +2301,55 @@ fn index_sort_text_for(
     index_sort_text_at(data, 0, containers, named)
 }
 
+/// The terms of a `Seq` container field's occurrence of the declared index family, when the field
+/// is `Seq (Family (…, index))` at one sequence step.
+fn indexed_seq_terms<'a>(sort: &'a ast::SortName, data: &ast::Data) -> Option<&'a [ast::Term]> {
+    let ast::SortName::Seq(inner) = sort else {
+        return None;
+    };
+    match inner.as_ref() {
+        ast::SortName::Indexed(name, _, terms) if name == &data.name => Some(terms),
+        _ => None,
+    }
+}
+
+/// Whether any constructor field carries the indexed family under a `Seq` step.
+fn has_indexed_seq_field(data: &ast::Data) -> bool {
+    data.indexed()
+        && data.constructors.iter().any(|constructor| {
+            constructor
+                .fields
+                .iter()
+                .any(|field| indexed_seq_terms(&field.sort, data).is_some())
+        })
+}
+
+/// Every indexed application in a sort tree, outermost first.
+fn for_each_indexed(
+    sort: &ast::SortName,
+    visit: &mut impl FnMut(&Name, &[ast::SortName], &[ast::Term]),
+) {
+    match sort {
+        ast::SortName::Indexed(name, arguments, terms) => {
+            visit(name, arguments, terms);
+            for argument in arguments {
+                for_each_indexed(argument, visit);
+            }
+        }
+        ast::SortName::Seq(inner) | ast::SortName::Set(inner) => for_each_indexed(inner, visit),
+        ast::SortName::Product(left, right) => {
+            for_each_indexed(left, visit);
+            for_each_indexed(right, visit);
+        }
+        ast::SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                for_each_indexed(argument, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// One constructor of the index sort by its term spelling.
 fn index_constructor<'a>(index_data: &'a ast::Data, name: &str) -> Option<&'a ast::Constructor> {
     index_data
@@ -2251,7 +2402,7 @@ fn constructor_index_var_types(
         );
     }
     for field in &constructor.fields {
-        if let ast::SortName::Indexed(_, _, terms) = &field.sort {
+        for_each_indexed(&field.sort, &mut |_, _, terms| {
             let leading = data.value_params.len();
             for (position, term) in terms.iter().enumerate().skip(leading) {
                 let component = position - leading;
@@ -2267,7 +2418,7 @@ fn constructor_index_var_types(
                     &mut push,
                 );
             }
-        }
+        });
     }
     vars
 }
@@ -2670,7 +2821,27 @@ fn nested_type(
         }
     };
     match sort {
-        SortName::Seq(inner) => list(nested_type(data, name, inner, containers, named)),
+        SortName::Seq(inner) => {
+            if let Some(terms) = indexed_seq_terms(sort, data) {
+                let mut args: Vec<String> = data.params.clone();
+                args.extend(
+                    data.value_params
+                        .iter()
+                        .map(|parameter| parameter.name.clone()),
+                );
+                let leading = data.value_params.len();
+                for (component, term) in terms.iter().enumerate().skip(leading) {
+                    let text = term_text_at(data, component, term, containers, named);
+                    args.push(index_argument(&text));
+                }
+                return if args.is_empty() {
+                    format!("{name}_Seq")
+                } else {
+                    format!("{name}_Seq {}", args.join(" "))
+                };
+            }
+            list(nested_type(data, name, inner, containers, named))
+        }
         SortName::Applied(held, arguments) if held == &data.name => {
             if arguments.len() == data.params.len() {
                 applied_text(name, data)
@@ -3817,6 +3988,33 @@ fn indexed_principle_text(
                 }
                 premise.push_str(&format!(" {}", built.names[position]));
                 conclusion = format!("{premise} → {conclusion}");
+            } else if let Some(terms) = indexed_seq_terms(&field.sort, data) {
+                let mut field_indexes = Vec::new();
+                let leading = data.value_params.len();
+                for component in 0..data.indices.len() {
+                    let rendered = terms
+                        .get(leading + component)
+                        .map(|term| substitute_field_vars(constructor, "x", term))
+                        .map(|term| index_term_text_at(data, component, &term, containers, named))
+                        .unwrap_or_else(|| "0".to_owned());
+                    field_indexes.push(rendered);
+                }
+                let mut p_field = "P".to_owned();
+                for arg in &field_indexes {
+                    p_field.push(' ');
+                    p_field.push_str(&index_argument(arg));
+                }
+                let entry = format!("e{position}");
+                let value = &built.names[position];
+                let filter = if has_indexed_seq_field(data) {
+                    format!("{name}_Seq_filter")
+                } else {
+                    "Ledger.filter".to_owned()
+                };
+                let entries =
+                    format!("{filter} (fun {entry} => {p_field} {entry}) {value} = {value}");
+                ihs.push(format!("ih{position}"));
+                conclusion = format!("({entries}) → {conclusion}");
             }
         }
         let mut binders = Vec::new();
@@ -3890,10 +4088,12 @@ fn indexed_principle_text(
         p_args.push_str(&index_argument(index_name));
     }
     p_args.push_str(" u");
-    let recursive = data
-        .constructors
-        .iter()
-        .any(|constructor| constructor.fields.iter().any(|field| field.recurs(data)));
+    let recursive = data.constructors.iter().any(|constructor| {
+        constructor
+            .fields
+            .iter()
+            .any(|field| field.recurs(data) || indexed_seq_terms(&field.sort, data).is_some())
+    });
     let mut proof_lines = format!("  intro {} u\n", index_names.join(" "));
     if !recursive && data.indices.len() > 1 {
         proof_lines.push_str("  cases u with\n");
@@ -3950,6 +4150,43 @@ fn indexed_principle_text(
                 args.join(" ")
             ));
         }
+    } else if has_indexed_seq_field(data) {
+        let helper = format!("{name}_Seq");
+        let mut helper_args = family_args.clone();
+        helper_args.extend(index_names.iter().cloned());
+        let helper_at = if helper_args.is_empty() {
+            helper.clone()
+        } else {
+            format!("{helper} {}", helper_args.join(" "))
+        };
+        let binder_text: String = index_names
+            .iter()
+            .zip(&index_types)
+            .map(|(index_name, index_type)| format!("({index_name} : {index_type}) "))
+            .collect();
+        let p_at_indices: String = index_names
+            .iter()
+            .map(|index_name| format!(" {}", index_argument(index_name)))
+            .collect();
+        let filter = format!("{helper}_filter");
+        let motive2 = format!(
+            "(motive_2 := fun {binder_text}(v : {helper_at}) => \
+             {filter} (fun e => P{p_at_indices} e) v = v)"
+        );
+        let cs: Vec<String> = (0..data.indices.len())
+            .map(|component| format!("«c{component}»"))
+            .collect();
+        let cons_binders: String = cs.iter().map(|c| format!("{{{c}}} ")).collect();
+        let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
+        let cons_minor = format!(
+            "(fun {cons_binders}head tail ih_head ih_tail => by\n      \
+             simp [{filter}, ih_head, ih_tail])"
+        );
+        let recursor = format!(
+            "{name}.rec (motive_1 := P) {motive2} {} {nil_minor} {cons_minor} u",
+            minors.join(" ")
+        );
+        proof_lines.push_str(&format!("  exact {recursor}\n"));
     } else {
         let recursor = if data.indices.len() == 1 {
             format!("{name}.rec {} u", minors.join(" "))

@@ -452,6 +452,21 @@ fn each_refusal_names_its_reason() {
              and VecI's term component 0 is Int",
         ),
         (
+            "data_container_index_undetermined",
+            "node's constraint `n = Nat_succ(j)` mentions j, which no field's index binds, so it \
+             does not determine the constructor's result index",
+        ),
+        (
+            "data_container_index_outside",
+            "node's recursive field is at index k, and its constraint `n = Nat_zero` puts the \
+             result index outside that field's index",
+        ),
+        (
+            "data_container_index_sort",
+            "node's field writes Seq Tree(A, m) and its term m has sort Int, and Tree's term \
+             component 0 is Nat",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -787,6 +802,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_telescope_computed", "Bad"),
         ("data_telescope_computed_unbound", "Bad"),
         ("data_telescope_computed_sort", "Bad"),
+        ("data_container_index_undetermined", "Tree"),
+        ("data_container_index_outside", "Tree"),
+        ("data_container_index_sort", "Tree"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

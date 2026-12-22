@@ -14,9 +14,9 @@ pub use decl::{
     Argument, Arm, Body, Carrier, Clause, Clauses, Constructor, Data, Decl, Decreasing, Def,
     Equation, Field, FoldShape, Function, Given, IndexConstraint, IndexParam, IndexResolution,
     Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
-    Quotient, QuotientCanon, QuotientObligation, Ref, Relation, RelationClause, RelationDecrease,
-    Rule, SortName, Source, Start, Step, Supplied, Symbol, Value, materialize_data,
-    normalize_indexed, render, resolve_multi_constraints, supplied,
+    Quotient, QuotientCanon, QuotientObligation, Recursion, Ref, Relation, RelationClause,
+    RelationDecrease, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value,
+    materialize_data, normalize_indexed, render, resolve_multi_constraints, supplied,
 };
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};

@@ -1,0 +1,47 @@
+# An indexed family whose recursive field sits under a container step: `Tree(A, n)`'s `node` field
+# is `Seq(Tree(A, k))` at the local index variable `k`, so the container field binds `k` and the
+# constraint `n = Nat_succ(k)` determines the result index. `docs/shape.md` §2.4 states the form.
+data Nat = zero | succ(Nat)
+
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Tree(A, k)), A) at n = Nat_succ(k)
+
+# The constructor is injective at its shared index, including the container field.
+lemma Tree_node_inj(c : Seq(Tree(A, k)), a : A, d : Seq(Tree(A, k)), b : A):
+  given 1: Tree_node(c, a) = Tree_node(d, b)
+  prove: c = d && a = b
+  proof:
+    2. c = d && a = b by data_inj(1)
+
+# The two constructors constrain disjoint index fibres.
+lemma Tree_apart(c : Seq(Tree(A, k)), a : A):
+  given 1: Tree_leaf = Tree_node(c, a)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition over the tree folding the children: the recursive call is on an entry of
+# the node's container field.
+def Count(t : Tree(A, n)) : Int =
+  match t with
+  | leaf => 0
+  | node(children, a) => 1 + fold(children, 0, x, acc, Count(x) + acc)
+
+lemma Count_node(c : Seq(Tree(A, k)), a : A):
+  prove: Count(Tree_node(c, a)) = 1 + fold(c, 0, x, acc, Count(x) + acc)
+  proof:
+    1. Count(Tree_node(c, a)) = 1 + fold(c, 0, x, acc, Count(x) + acc) by eq_refl
+
+# Fibre induction: the container field's entries satisfy the motive at the field's index `k`.
+def Zero(t : Tree(A, n)) : Nat =
+  match t with
+  | leaf => Nat_zero
+  | node(children, a) => Nat_zero
+
+lemma Tree_zero(n : Nat):
+  given 1: Zero(Tree_leaf) = Nat_zero
+  given 2: all k in Nat: all c in Seq(Tree(A, k)): all a in A: (filter(c, x, Zero(x) = Nat_zero) = c) => Zero(Tree_node(c, a)) = Nat_zero
+  prove: all t in Tree(A, n): Zero(t) = Nat_zero
+  proof:
+    3. all t in Tree(A, n): Zero(t) = Nat_zero by data_induction(1, 2, P = Zero(t) = Nat_zero)

@@ -132,11 +132,29 @@ impl Field {
         containers_in_scope: &BTreeMap<Name, Data>,
     ) -> Option<Recursion> {
         let mut containers = Vec::new();
-        let arguments = occurrence(&self.sort, data, &mut containers, containers_in_scope)?;
+        let (arguments, terms) =
+            occurrence(&self.sort, data, &mut containers, containers_in_scope)?;
         Some(Recursion {
             containers,
             arguments,
+            terms,
         })
+    }
+
+    /// The index tuple a recursive field binds: the field itself when it is the declared indexed
+    /// family, and the occurrence's terms when the family sits under container steps.
+    pub fn recursive_index_terms(
+        &self,
+        data: &Data,
+        containers: &BTreeMap<Name, Data>,
+    ) -> Option<Vec<Term>> {
+        if let SortName::Indexed(name, _, terms) = &self.sort
+            && name == &data.name
+        {
+            return Some(terms.clone());
+        }
+        let nesting = self.recursion_with(data, containers)?;
+        (!nesting.containers.is_empty()).then_some(nesting.terms)
     }
 
     /// Whether the field's sort names the declared sort anywhere inside it, under whatever formers:
@@ -444,6 +462,7 @@ impl Data {
                 }
             }
             if let Some(index) = self.index() {
+                self.validate_dependent_fields(containers)?;
                 for constructor in &self.constructors {
                     if constructor.constraints.len() > 1 {
                         return Err(format!(
@@ -472,12 +491,8 @@ impl Data {
                         if let Some(name) = &field.name {
                             named.insert(name.clone());
                         }
-                        if let SortName::Indexed(name, _, terms) = &field.sort {
-                            if name != &self.name {
-                                continue;
-                            }
-                            let arity = self.term_arity();
-                            if terms.len() != arity {
+                        let Some(terms) = field.recursive_index_terms(self, containers) else {
+                            if field.recurs(self) {
                                 return Err(format!(
                                     "{}'s recursive field writes {}, and a recursive field is at a \
                                      local index variable",
@@ -485,18 +500,38 @@ impl Data {
                                     field.text()
                                 ));
                             }
-                            let (leading, trailing) = terms.split_at(self.value_params.len());
-                            for (term, parameter) in leading.iter().zip(&self.value_params) {
-                                if *term != Term::Var(parameter.name.clone()) {
-                                    return Err(format!(
-                                        "{}'s recursive field writes {}, and its value parameter is {}",
-                                        constructor.name,
-                                        field.text(),
-                                        parameter.name
-                                    ));
-                                }
+                            continue;
+                        };
+                        let arity = self.term_arity();
+                        if terms.len() != arity {
+                            return Err(format!(
+                                "{}'s recursive field writes {}, and a recursive field is at a \
+                                 local index variable",
+                                constructor.name,
+                                field.text()
+                            ));
+                        }
+                        let (leading, trailing) = terms.split_at(self.value_params.len());
+                        for (term, parameter) in leading.iter().zip(&self.value_params) {
+                            if *term != Term::Var(parameter.name.clone()) {
+                                return Err(format!(
+                                    "{}'s recursive field writes {}, and its value parameter is {}",
+                                    constructor.name,
+                                    field.text(),
+                                    parameter.name
+                                ));
                             }
-                            if let Some(Term::Var(variable)) = trailing.first() {
+                        }
+                        if trailing.is_empty() {
+                            return Err(format!(
+                                "{}'s recursive field writes {}, and a recursive field is at a \
+                                 local index variable",
+                                constructor.name,
+                                field.text()
+                            ));
+                        }
+                        for term in trailing {
+                            if let Term::Var(variable) = term {
                                 bound.push(variable.clone());
                             } else {
                                 return Err(format!(
@@ -506,13 +541,6 @@ impl Data {
                                     field.text()
                                 ));
                             }
-                        } else if field.recurs(self) {
-                            return Err(format!(
-                                "{}'s recursive field writes {}, and a recursive field is at a \
-                                 local index variable",
-                                constructor.name,
-                                field.text()
-                            ));
                         }
                     }
                     let mut value_vars = BTreeSet::new();
@@ -550,7 +578,6 @@ impl Data {
                         }
                     }
                 }
-                self.validate_dependent_fields(containers)?;
                 return self.check_indexed_fields(containers);
             }
             for constructor in &self.constructors {
@@ -696,8 +723,15 @@ impl Data {
                 local.insert(parameter.name.clone(), parameter.sort.clone());
             }
             for field in &constructor.fields {
-                if let SortName::Indexed(name, _, terms) = &field.sort {
-                    if name != &self.name {
+                if let Some(name) = &field.name {
+                    local.insert(name.clone(), field.sort.clone());
+                }
+            }
+            for field in &constructor.fields {
+                let mut sorts = Vec::new();
+                indexed_sorts(&field.sort, &mut sorts);
+                for (name, _, terms) in &sorts {
+                    if *name != &self.name {
                         continue;
                     }
                     for (position, term) in terms.iter().enumerate().skip(self.value_params.len()) {
@@ -706,79 +740,84 @@ impl Data {
                             continue;
                         };
                         if let Term::Var(variable) = term {
-                            local.insert(variable.clone(), index.sort.clone());
+                            local
+                                .entry(variable.clone())
+                                .or_insert_with(|| index.sort.clone());
                         }
                     }
                 }
             }
             for field in &constructor.fields {
-                let SortName::Indexed(family, _, terms) = &field.sort else {
-                    continue;
-                };
-                if family == &self.name {
-                    continue;
-                }
-                let Some(target) = containers.get(family) else {
-                    continue;
-                };
-                if terms.len() != target.term_arity() {
-                    continue;
-                }
-                for (position, term) in terms.iter().enumerate() {
-                    let component = target
-                        .value_params
-                        .get(position)
-                        .or_else(|| {
-                            target
-                                .indices
-                                .get(position.saturating_sub(target.value_params.len()))
-                        })
-                        .map(|parameter| parameter.sort.clone());
-                    let Some(wanted) = component else {
+                let mut sorts = Vec::new();
+                indexed_sorts(&field.sort, &mut sorts);
+                for (family, _, terms) in sorts {
+                    if family == &self.name
+                        && matches!(&field.sort, SortName::Indexed(name, _, _) if name == &self.name)
+                    {
+                        continue;
+                    }
+                    let Some(target) = containers.get(family) else {
                         continue;
                     };
-                    match field_term_sort(term, &local, containers) {
-                        Ok(found) if same_index_sort(&found, &wanted) => {}
-                        Ok(found) => {
-                            return Err(format!(
-                                "{}'s field writes {} and its term {term} has sort {found}, and \
-                                 {}'s term component {} is {wanted}",
-                                constructor.name,
-                                field.text(),
-                                family,
-                                position
-                            ));
-                        }
-                        Err(FieldTermIssue::Unbound(variable)) => {
-                            return Err(format!(
-                                "{}'s field writes {} and {variable} is neither a local index variable \
-                                 of the constructor nor a declaration parameter, so {}'s term component \
-                                 {} is out of scope",
-                                constructor.name,
-                                field.text(),
-                                family,
-                                position
-                            ));
-                        }
-                        Err(FieldTermIssue::WrongSort { term, found }) => {
-                            return Err(format!(
-                                "{}'s field writes {} and its term {term} has sort {found}, and \
-                                 {}'s term component {} is {wanted}",
-                                constructor.name,
-                                field.text(),
-                                family,
-                                position
-                            ));
-                        }
-                        Err(FieldTermIssue::NotTerm) => {
-                            return Err(format!(
-                                "{}'s field writes {} and its term `{term}` is no term at {wanted}, \
-                                 {}'s term component {}",
-                                constructor.name,
-                                field.text(),
-                                family,
-                                position
-                            ));
+                    if terms.len() != target.term_arity() {
+                        continue;
+                    }
+                    for (position, term) in terms.iter().enumerate() {
+                        let component = target
+                            .value_params
+                            .get(position)
+                            .or_else(|| {
+                                target
+                                    .indices
+                                    .get(position.saturating_sub(target.value_params.len()))
+                            })
+                            .map(|parameter| parameter.sort.clone());
+                        let Some(wanted) = component else {
+                            continue;
+                        };
+                        match field_term_sort(term, &local, containers) {
+                            Ok(found) if same_index_sort(&found, &wanted) => {}
+                            Ok(found) => {
+                                return Err(format!(
+                                    "{}'s field writes {} and its term {term} has sort {found}, and \
+                                     {}'s term component {} is {wanted}",
+                                    constructor.name,
+                                    field.text(),
+                                    family,
+                                    position
+                                ));
+                            }
+                            Err(FieldTermIssue::Unbound(variable)) => {
+                                return Err(format!(
+                                    "{}'s field writes {} and {variable} is neither a local index variable \
+                                     of the constructor nor a declaration parameter, so {}'s term component \
+                                     {} is out of scope",
+                                    constructor.name,
+                                    field.text(),
+                                    family,
+                                    position
+                                ));
+                            }
+                            Err(FieldTermIssue::WrongSort { term, found }) => {
+                                return Err(format!(
+                                    "{}'s field writes {} and its term {term} has sort {found}, and \
+                                     {}'s term component {} is {wanted}",
+                                    constructor.name,
+                                    field.text(),
+                                    family,
+                                    position
+                                ));
+                            }
+                            Err(FieldTermIssue::NotTerm) => {
+                                return Err(format!(
+                                    "{}'s field writes {} and its term `{term}` is no term at {wanted}, \
+                                     {}'s term component {}",
+                                    constructor.name,
+                                    field.text(),
+                                    family,
+                                    position
+                                ));
+                            }
                         }
                     }
                 }
@@ -876,6 +915,31 @@ fn same_index_sort(left: &SortName, right: &SortName) -> bool {
 pub struct Recursion {
     pub containers: Vec<SortName>,
     pub arguments: Vec<SortName>,
+    pub terms: Vec<Term>,
+}
+
+/// Every `Indexed` sort written in a sort tree, outermost first: a field's own indexed application
+/// and one under a container step are the same fact for the declaration's field validation.
+fn indexed_sorts<'a>(sort: &'a SortName, into: &mut Vec<(&'a Name, &'a [SortName], &'a [Term])>) {
+    match sort {
+        SortName::Indexed(name, arguments, terms) => {
+            into.push((name, arguments, terms));
+            for argument in arguments {
+                indexed_sorts(argument, into);
+            }
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => indexed_sorts(inner, into),
+        SortName::Product(left, right) => {
+            indexed_sorts(left, into);
+            indexed_sorts(right, into);
+        }
+        SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                indexed_sorts(argument, into);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The sort tree a field writes, read inward: a `Seq` step is a container, the declared sort at it is
@@ -886,24 +950,28 @@ fn occurrence(
     data: &Data,
     containers: &mut Vec<SortName>,
     containers_in_scope: &BTreeMap<Name, Data>,
-) -> Option<Vec<SortName>> {
+) -> Option<(Vec<SortName>, Vec<Term>)> {
     match sort {
         SortName::Seq(inner) => {
-            let arguments = occurrence(inner, data, containers, containers_in_scope)?;
+            let (arguments, terms) = occurrence(inner, data, containers, containers_in_scope)?;
             containers.insert(0, sort.clone());
-            Some(arguments)
+            Some((arguments, terms))
         }
-        SortName::Applied(name, args) if name == &data.name => Some(args.clone()),
-        SortName::Indexed(name, args, _) if name == &data.name => Some(args.clone()),
-        SortName::Opaque(name) if !data.builtin() && name == &data.name => Some(Vec::new()),
+        SortName::Applied(name, args) if name == &data.name => Some((args.clone(), Vec::new())),
+        SortName::Indexed(name, args, terms) if name == &data.name => {
+            Some((args.clone(), terms.clone()))
+        }
+        SortName::Opaque(name) if !data.builtin() && name == &data.name => {
+            Some((Vec::new(), Vec::new()))
+        }
         SortName::Applied(name, args) if name != &data.name && args.len() == 1 => {
             let container = containers_in_scope.get(name)?;
             if container.builtin() || container.params.len() != 1 {
                 return None;
             }
-            let arguments = occurrence(&args[0], data, containers, containers_in_scope)?;
+            let (arguments, terms) = occurrence(&args[0], data, containers, containers_in_scope)?;
             containers.insert(0, sort.clone());
-            Some(arguments)
+            Some((arguments, terms))
         }
         _ => None,
     }
@@ -3106,10 +3174,38 @@ pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Resul
 }
 
 impl Data {
+    /// Whether a constructor field carries the declared indexed family under one `Seq` step.
+    pub fn has_seq_container(&self) -> bool {
+        self.indexed()
+            && self.constructors.iter().any(|constructor| {
+                constructor.fields.iter().any(|field| {
+                    matches!(&field.sort, SortName::Seq(inner)
+                        if matches!(inner.as_ref(), SortName::Indexed(name, _, _) if name == &self.name))
+                })
+            })
+    }
+
     fn check_indexed_fields(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         for constructor in &self.constructors {
             for field in &constructor.fields {
                 if field.recurs(self) {
+                    continue;
+                }
+                if let Some(nesting) = field
+                    .recursion_with(self, containers)
+                    .filter(|nesting| !nesting.containers.is_empty())
+                {
+                    let written: Vec<SortName> =
+                        self.params.iter().cloned().map(SortName::Opaque).collect();
+                    if nesting.arguments != written {
+                        return Err(format!(
+                            "{}'s field writes {} and the declared sort is {}, so a nested field \
+                             is the declared sort at the declaration's own parameters",
+                            constructor.name,
+                            field.text(),
+                            self.sort_text(),
+                        ));
+                    }
                     continue;
                 }
                 if field.mentions(self) {
@@ -3123,7 +3219,6 @@ impl Data {
                 }
             }
         }
-        let _ = containers;
         Ok(())
     }
 }

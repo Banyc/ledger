@@ -733,6 +733,29 @@ fn a_computed_telescope_checks_with_its_index_expressions_and_laws() {
     }
 }
 
+/// A recursive container field of an indexed family: `Tree(A, n)`'s `node` field is
+/// `Seq(Tree(A, k))`, so the container field binds `k`, the constructor's constraint determines the
+/// result index, and the laws, the structural fold definition and fibre induction check.
+#[test]
+fn an_indexed_container_family_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/indexed_container.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Tree",
+        "ok   lemma Tree_node_inj",
+        "ok   lemma Tree_apart",
+        "ok   fun    Count",
+        "ok   lemma Count_node",
+        "ok   fun    Zero",
+        "ok   lemma Tree_zero",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter:
 /// `Vec(A, n)` is indexed by `Bag A`, its constraints are `Bag`'s constructor terms at `A`, and its
 /// laws, structural definitions and fibre lemma check.

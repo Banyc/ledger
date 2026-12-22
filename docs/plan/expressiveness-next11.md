@@ -103,40 +103,55 @@ under the pin. A structural definition over the tree (e.g. a node count folding 
 checks. Refusals pinned: a container field at an index the constraint does not bind, and a container
 field whose element family is at the wrong index sort.
 
+## S2 measured
+
+**Landed for `Seq` before a declared container.** A recursive field of an indexed family may sit under
+one `Seq` step at a local index variable: `data Nat = zero | succ(Nat)`,
+`data Tree(A, n : Nat) = leaf at n = Nat_zero | node(Seq(Tree(A, k)), A) at n = Nat_succ(k)`. The
+occurrence under the container is recognised structurally (`Field::recursive_index_terms` walks the
+same container steps `Field::recursion_with` does; `Data::has_seq_container` is the one predicate
+for the form), its index terms bind the constructor's local index variables, and the existing
+constraint check determines the result index. The kernel binds the occurrence's index against the
+actual element sort in `env::bind_container_field`, so `Tree_node(c, a)` infers `Tree(A,
+Nat_succ(k))` from `c : Seq(Tree(A, k))`. Fibre `data_induction` combines the nested container step
+with the fibre motive: the `node` given binds `k` over `Nat`, `c` over `Seq(Tree(A, k))`, assumes
+`filter(c, x, P(x, k)) = c` at the field's index, and concludes at `Nat_succ(k)`; the reflection in
+formula canonicalisation also renames an index variable carried inside a `Term::Seq` sort. `match`
+refinement and `absurd` are unchanged. `tests/data/indexed_container.ledger` states `Tree`,
+`Tree_node_inj`, `Tree_apart`, the structural `Count` folding the children with `fold`, its equation
+`Count_node`, `Zero`, and the fibre lemma `Tree_zero` (`8 checked, 0 refused`), pinned in
+`crates/cli/tests/data.rs::an_indexed_container_family_checks_with_its_laws_and_structural_definition`
+and in `crates/certify/tests/data.rs::an_indexed_container_family_emits_its_indexed_container_inductive_and_laws`
+and `the_indexed_container_family_builds_in_lean`.
+
+**Emission obstruction and reduction.** Lean 4.35 rejects the direct nested indexed inductive:
+`List (Tree A k)` fails the kernel with `invalid nested inductive datatype 'List', nested
+inductive datatypes parameters cannot contain local variables`. The emitter therefore writes the
+container as a mutually defined indexed auxiliary inductive: `mutual inductive Tree (A : Type) :
+Nat → Type where | leaf : Tree A Nat.zero | node : {k : Nat} → Tree_Seq A k → A → Tree A
+(Nat.succ k)` beside `inductive Tree_Seq (A : Type) : Nat → Type where | nil : {k : Nat} → Tree_Seq
+A k | cons : {k : Nat} → Tree A k → Tree_Seq A k → Tree_Seq A k`, with `Tree_Seq_filter`,
+`Tree_Seq_fold`, and the surface `Seq(Tree(A, k))` sort, `nil`/`cons`, `filter` and `fold`
+translating to that container. `Tree.rec` gets `motive_1 := P` and `motive_2 := fun k v =>
+Tree_Seq_filter (fun e => P k e) v = v`; `Tree_principle`'s `h_node` carries
+`(Tree_Seq_filter (fun e0 => P k e0) x0 = x0) →` and is discharged at those two motives, and the
+structural `Count` folds through a local `let rec` over `Tree_Seq` in its definition so Lean accepts
+the entry call. **Reduced:** exactly the `Seq`-before-a-declared-container form landed;
+`Bag(Tree(A, k))` at a declared container and nested `Seq(Seq(Tree(A, k)))` are not emitted (the
+emitter's auxiliary container is one `Seq` step) and stay outside this item.
+
+**Refusals pinned.** `tests/refusals/data_container_index_undetermined.ledger` pins `node's constraint
+`n = Nat_succ(j)` mentions j, which no field's index binds, so it does not determine the
+constructor's result index`; `data_container_index_outside.ledger` pins `node's recursive field is at
+index k, and its constraint `n = Nat_zero` puts the result index outside that field's index`; and
+`data_container_index_sort.ledger` pins `node's field writes Seq Tree(A, m) and its term m has sort
+Int, and Tree's term component 0 is Nat`. All three are in `crates/cli/tests/refusals.rs`.
+
+**Measured at this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
+`ledger primitives` is 5, `check --audit` reports 0 unbacked; no `axiom`, no
+`source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive added.
+
 ## 3. Mutual indexed families
 
-A mutual block of indexed families (`data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A,
-k)) at n = Nat_succ(k)` / `data Odd(A, n : Nat) = osucc(Even(A, k)) at n = Nat_succ(k)`): a peer
-field `Odd(A, k)` binds the index variable `k`, each constructor's constraint determines its own
-result index, the joint induction principle carries both sorts' index motives, and the emitted Lean
-is the mutual indexed `inductive Even (A : Type) : Nat → Type / Odd (A : Type) : Nat → Type` with
-the joint recursor, building under the pin; a structural mutual definition over the pair checks.
-Refusals pinned: a peer field at an index the constraint leaves unresolved, and a mutual block mixing
-indexed and unindexed families at an index without a constraint.
-
-## 4. What stays refused and is the boundary
-
-A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field, a
-propositional index equality between sorts, coinduction, a decision beyond the five primitives, and
-the first-order boundary unchanged: a term-family parameter (`f/1`), lambdas, `funext`, a function
-sort, quantification over a function or a relation. Their fixtures stay and none becomes writable.
-
-## 5. The record
-
-Each item's landed / reduced / kept-refused outcome with its measured effect (declarations added or
-deleted, statement changes named, fixtures added, every pinned refusal with its exact message);
-`ledger rules` stays **38**; `primitives` 5; no `axiom`; `source: lean:`/`from: lean:` none; audit 0
-unbacked; every count equal to the binary or labelled historical.
-
-## Order and acceptance
-
-**S1** computed field index expressions → **S2** a container field of an indexed family → **S3**
-mutual indexed families → **S4** the boundary → **S5** the record.
-
-Each item: a fixture that states the form, a pinned refusal for what stays refused, the emitted Lean
-builds under the pin (the release gate runs), no statement weakened, no per-name or per-file branch
-(an index expression is a term at the index sort; a container field is recognised structurally), and
-the effect measured. If an item resists, land the smaller sound form (one constructor application
-over a local variable before a general expression; `Seq` before a declared container; the mutual
-block's index at `Nat_succ(k)` only) and record the exact statement, the obstruction and the
-measurement in this file.
+A mutual block of indexed families (`data Even(A, n : Nat) = 

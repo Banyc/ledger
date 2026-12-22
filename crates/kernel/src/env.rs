@@ -116,6 +116,94 @@ fn declared_sort(name: &str, datatypes: &Datatypes) -> bool {
     datatypes.declares(name)
 }
 
+/// Bind a container field's recursive occurrence against the actual argument sort, descending the
+/// `Seq` steps to the occurrence at its index tuple so the constructor's local index variables are
+/// bound as a direct recursive field's are.
+fn bind_container_field(
+    nesting: &ast::Recursion,
+    actual: &Sort,
+    data: &Data,
+    value_terms: &BTreeMap<Name, Term>,
+    indices: &mut BTreeMap<Name, Term>,
+    sorts: &mut Sorts,
+) -> Result<(), String> {
+    fn walk(
+        written: &SortName,
+        actual: &Sort,
+        data: &Data,
+        value_terms: &BTreeMap<Name, Term>,
+        indices: &mut BTreeMap<Name, Term>,
+        sorts: &mut Sorts,
+    ) -> Result<(), String> {
+        match written {
+            SortName::Seq(inner) => match sorts.find(actual) {
+                Sort::Seq(element) => walk(inner, &element, data, value_terms, indices, sorts),
+                other => sorts
+                    .unify(&self::sort_of_name(written), &other)
+                    .map_err(|reason| reason.to_string()),
+            },
+            SortName::Indexed(family, _, terms) if family == &data.name => {
+                let actual = sorts.find(actual);
+                let actual_terms = match &actual {
+                    Sort::Indexed(other, actual_terms)
+                        if other == &data.name && actual_terms.len() == data.term_arity() =>
+                    {
+                        actual_terms.clone()
+                    }
+                    Sort::Var(_) => {
+                        let mut fresh = Vec::with_capacity(data.term_arity());
+                        for _ in 0..data.value_params.len() {
+                            fresh.push(sorts.fresh_term());
+                        }
+                        for _ in 0..data.indices.len() {
+                            fresh.push(sorts.fresh_term());
+                        }
+                        sorts
+                            .unify(&actual, &Sort::Indexed(data.name.clone(), fresh.clone()))
+                            .map_err(|reason| reason.to_string())?;
+                        fresh
+                    }
+                    other => {
+                        return Err(format!(
+                            "the recursive occurrence is at {}, and the field writes {written}",
+                            other
+                        ));
+                    }
+                };
+                let leading = data.value_params.len();
+                for (pattern, actual_term) in terms[..leading].iter().zip(&actual_terms[..leading])
+                {
+                    let resolved = crate::datatype::substitute_index(pattern, value_terms)?;
+                    let resolved = sorts.resolve_term(&resolved);
+                    sorts
+                        .unify_term(&resolved, actual_term)
+                        .map_err(|reason| reason.to_string())?;
+                }
+                crate::datatype::bind_index_tuple(
+                    &terms[leading..],
+                    &actual_terms[leading..],
+                    indices,
+                )
+            }
+            other => {
+                let found = sorts.find(actual);
+                sorts
+                    .unify(&self::sort_of_name(other), &found)
+                    .map_err(|reason| reason.to_string())
+            }
+        }
+    }
+    let Some(first) = nesting.containers.first() else {
+        return Ok(());
+    };
+    if !matches!(first, SortName::Seq(_)) {
+        return Err(format!(
+            "{first} is a declared container over an indexed family, which is not supported"
+        ));
+    }
+    walk(first, actual, data, value_terms, indices, sorts)
+}
+
 /// The kernel sort a signature's name denotes.
 pub(crate) fn sort_of_name(name: &SortName) -> Sort {
     match name {
@@ -1891,6 +1979,22 @@ fn sort_of_unrecorded(
                         &mut indices,
                     )
                     .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
+                    continue;
+                }
+                if let Some(nesting) = data
+                    .indexed()
+                    .then(|| field.recursion_with(data, env.datatypes().all()))
+                    .flatten()
+                    .filter(|nesting| !nesting.containers.is_empty())
+                {
+                    bind_container_field(&nesting, &found, data, &value_terms, &mut indices, sorts)
+                        .map_err(|reason| {
+                            format!(
+                                "{name}'s field writes {} and the application supplies \
+                             `{argument}` at {found}: {reason}",
+                                field.text()
+                            )
+                        })?;
                     continue;
                 }
                 if let Some(variable) = &field.index_var {

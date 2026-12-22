@@ -1391,6 +1391,63 @@ fn the_computed_telescope_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A recursive container field of an indexed family emits the indexed `Tree` beside its `Seq`
+/// container inductive, its auxiliary filter and fold, its laws, its fibre principle carrying the
+/// container's induction hypothesis, and the structural and fibre definitions.
+#[test]
+fn an_indexed_container_family_emits_its_indexed_container_inductive_and_laws() {
+    let scratch = Scratch::new("indexed-container-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/indexed_container.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the indexed container fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("indexed_container.lean")).expect("the module is written");
+    for line in [
+        "mutual\ninductive Tree (A : Type) : Nat → Type where\n",
+        "  | leaf : Tree A Nat.zero\n",
+        "  | node : {k : Nat} → Tree_Seq A k → A → Tree A (Nat.succ k)\n",
+        "inductive Tree_Seq (A : Type) : Nat → Type where\n",
+        "def Tree_Seq_fold",
+        "noncomputable def Tree_Seq_filter",
+        "theorem Tree_node_injective {A : Type} {k : Nat}",
+        "theorem Tree_leaf_node_apart {A : Type} {k : Nat}",
+        "theorem Tree_cases",
+        "theorem Tree_principle",
+        "(h_node : ∀ {k : Nat} (x0 : Tree_Seq A k) (x1 : A), (Tree_Seq_filter (fun e0 => P k e0) x0 = x0) →",
+        "exact Tree.rec",
+        "def Count",
+        "theorem Count_node",
+        "def Zero",
+        "theorem Tree_zero",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The indexed container fixture builds under the pin: the mutual indexed inductive, its
+/// recursor principle, the container filter and fold, the structural count and the fibre lemma.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_container_family_builds_in_lean() {
+    let scratch = Scratch::new("indexed-container-lean");
+    let (_, module) = certified_direct(&scratch, "indexed_container.ledger", "indexed_container");
+    for line in [
+        "inductive Tree (A : Type) : Nat → Type where",
+        "| node : {k : Nat} → Tree_Seq A k → A → Tree A (Nat.succ k)",
+        "inductive Tree_Seq (A : Type) : Nat → Type where",
+        "theorem Tree_principle",
+        "def Count",
+        "def Zero",
+        "theorem Tree_zero",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]

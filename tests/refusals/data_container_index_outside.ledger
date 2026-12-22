@@ -1,0 +1,5 @@
+# A container field at an index the constructor's constraint leaves out of the result index.
+data Nat = zero | succ(Nat)
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Tree(A, k)), A) at n = Nat_zero

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Name, TBind, Term};
+use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Name, SortName, TBind, Term};
 
 /// Whether a variable collection reads a comprehension's body: the free variables of a term do, and
 /// the names a relation's own sort is the sort of do not, since a body is a statement whose own
@@ -59,7 +59,12 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(left, free, reach);
             collect_term(right, free, reach);
         }
-        Term::Seq(_) | Term::Nil => {}
+        Term::Seq(sort) => {
+            for term in sort_terms(sort) {
+                collect_term(term, free, reach);
+            }
+        }
+        Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             collect_term(head, free, reach);
             collect_term(tail, free, reach);
@@ -253,6 +258,64 @@ fn canonical_name(next: &mut usize) -> Name {
     name
 }
 
+/// Every index term a sort carries, so the variable walks reach into a `Seq(Tree(A, k))` binder set.
+fn sort_terms(sort: &SortName) -> Vec<&Term> {
+    let mut into = Vec::new();
+    collect_sort_terms(sort, &mut into);
+    into
+}
+
+fn collect_sort_terms<'a>(sort: &'a SortName, into: &mut Vec<&'a Term>) {
+    match sort {
+        SortName::Seq(inner) | SortName::Set(inner) => collect_sort_terms(inner, into),
+        SortName::Product(left, right) => {
+            collect_sort_terms(left, into);
+            collect_sort_terms(right, into);
+        }
+        SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                collect_sort_terms(argument, into);
+            }
+        }
+        SortName::Indexed(_, arguments, terms) => {
+            for argument in arguments {
+                collect_sort_terms(argument, into);
+            }
+            for term in terms {
+                into.push(term);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn map_sort_terms(sort: &SortName, map: &mut impl FnMut(&Term) -> Term) -> SortName {
+    match sort {
+        SortName::Seq(inner) => SortName::Seq(Box::new(map_sort_terms(inner, map))),
+        SortName::Set(inner) => SortName::Set(Box::new(map_sort_terms(inner, map))),
+        SortName::Product(left, right) => SortName::Product(
+            Box::new(map_sort_terms(left, map)),
+            Box::new(map_sort_terms(right, map)),
+        ),
+        SortName::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| map_sort_terms(argument, map))
+                .collect(),
+        ),
+        SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| map_sort_terms(argument, map))
+                .collect(),
+            terms.iter().map(map).collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usize) -> Term {
     match term {
         Term::Var(name) => Term::Var(bound.get(name).cloned().unwrap_or_else(|| name.clone())),
@@ -269,7 +332,9 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
         Term::Opaque(name) => Term::Opaque(name.clone()),
         Term::Empty => Term::Empty,
         Term::Absurd => Term::Absurd,
-        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Seq(sort) => Term::Seq(Box::new(map_sort_terms(sort, &mut |term| {
+            rename_binders(term, bound, next)
+        }))),
         Term::Nil => Term::Nil,
         Term::Add(a, b) => Term::Add(
             rename_binders(a, bound, next).boxed(),
@@ -792,7 +857,9 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
             subst_term(right, hole, to, fresh).boxed(),
         ),
         Term::Comprehend(bind) => Term::Comprehend(Box::new(subst_bind(bind, hole, to, fresh))),
-        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Seq(sort) => Term::Seq(Box::new(map_sort_terms(sort, &mut |term| {
+            subst_term(term, hole, to, fresh)
+        }))),
         Term::Nil => Term::Nil,
         Term::Cons(head, tail) => Term::Cons(
             subst_term(head, hole, to, fresh).boxed(),
@@ -1595,7 +1662,10 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
         Term::Comprehend(bind) => {
             Term::Comprehend(Box::new(replace_in_bind(bind, from, to, fresh)))
         }
-        Term::Seq(_) | Term::Nil => term.clone(),
+        Term::Seq(sort) => Term::Seq(Box::new(map_sort_terms(sort, &mut |term| {
+            replace_in_term(term, from, to, fresh)
+        }))),
+        Term::Nil => term.clone(),
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             let head = replace_in_term(head, from, to, fresh);
             let tail = replace_in_term(tail, from, to, fresh);
@@ -1765,7 +1835,12 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(right, names);
         }
         Term::Comprehend(bind) => mention_bind(bind, names),
-        Term::Seq(_) | Term::Nil => {}
+        Term::Seq(sort) => {
+            for term in sort_terms(sort) {
+                mention_term(term, names);
+            }
+        }
+        Term::Nil => {}
         Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
             mention_term(head, names);
             mention_term(tail, names);
@@ -2270,7 +2345,9 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
             set: substitute_relation_term(&bind.set, formal, actual),
             body: substitute_relation_formula(&bind.body, formal, actual).boxed(),
         })),
-        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Seq(sort) => Term::Seq(Box::new(map_sort_terms(sort, &mut |term| {
+            substitute_relation_term(term, formal, actual)
+        }))),
         Term::Nil => Term::Nil,
         Term::Cons(a, b) => Term::Cons(
             substitute_relation_term(a, formal, actual).boxed(),

@@ -1,0 +1,6 @@
+# A container field whose element family is at the wrong index sort: `m : Int` where Tree's
+# index component is `Nat`.
+data Nat = zero | succ(Nat)
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(m : Int, Seq(Tree(A, m)), A) at n = Nat_succ(k)

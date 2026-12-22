@@ -871,6 +871,54 @@ ih1) u`, and `Tele_cases`/`Tele_tcons_injective`/`Tele_tnil_tcons_apart` quantif
 field at the computed index argument. A field at a value parameter (`data Wrap(A, x : Int) = wrap(v :
 VecI(A, x))`) uses the same path.
 
+#### An indexed family's recursive field under a container
+
+A recursive field of an indexed family may sit under a `Seq` step at a local index variable: `data
+Tree(A, n : Nat) = leaf at n = Nat_zero | node(Seq(Tree(A, k)), A) at n = Nat_succ(k)`. The
+field's occurrence is the declared family at `k` inside the `Seq` node; the occurrence's index term
+is what the recursive field binds, so `bound` carries `k` and the constructor's constraint
+determines the result index by the same check a direct recursive field gets. The container field is
+recognised structurally from the field sort (`Field::recursive_index_terms` walks the same declared
+`Seq`/one-parameter container steps `Field::recursion_with` does), with no name keyed on. A
+container field at an index the constraint does not bind refuses with the existing index messages:
+`tests/refusals/data_container_index_undetermined.ledger` pins `node's constraint `n = Nat_succ(j)`
+mentions j, which no field's index binds, so it does not determine the constructor's result index`,
+and `tests/refusals/data_container_index_outside.ledger` pins `node's recursive field is at index k,
+and its constraint `n = Nat_zero` puts the result index outside that field's index`. A container
+field whose element family is at the wrong index sort refuses in the dependent-field check:
+`tests/refusals/data_container_index_sort.ledger` pins `node's field writes Seq Tree(A, m) and its
+term m has sort Int, and Tree's term component 0 is Nat`. All three are pinned beside their exact
+messages in `crates/cli/tests/refusals.rs`.
+
+The kernel binds the container field's occurrence index against the actual element sort on
+constructor application (`env::bind_container_field`), descending the `Seq` steps to the indexed
+occurrence, so `Tree_node(c, a)` infers its result index from `c` at `Seq(Tree(A, k))` as a direct
+recursive field does. Fibre `data_induction` combines the nested container step with the fibre
+motive: the given for `node` binds `k` over `Nat`, the container field over `Seq(Tree(A, k))`, then
+assumes every entry satisfies the motive at the field's index,
+`filter(c, x, P(x, k)) = c`, and concludes `P(n, node(c, a))` at `Nat_succ(k)`; `match` refinement
+and `absurd` are unchanged. A structural definition folds the container field with the same `fold`
+term: `def Count(t : Tree(A, n)) : Int = match t with | leaf => 0 | node(children, a) => 1 +
+fold(children, 0, x, acc, Count(x) + acc)` checks, its recursive call descends a fold entry, and
+`tests/data/indexed_container.ledger` states `Nat`, `Tree`, `Tree_node_inj`, `Tree_apart`, `Count`,
+`Count_node`, `Zero` and the fibre lemma `Tree_zero` (`8 checked, 0 refused`), pinned in
+`crates/cli/tests/data.rs` and with emission and a Lean build in `crates/certify/tests/data.rs`.
+
+Lean 4.35 refuses a nested indexed inductive whose nested parameter contains the constructor's local
+index variable: `List (Tree A k)` fails with `invalid nested inductive datatype 'List', nested
+inductive datatypes parameters cannot contain local variables`. The emitter therefore writes the
+container as its own indexed inductive in one `mutual` block with the family, `inductive Tree (A :
+Type) : Nat → Type` beside `inductive Tree_Seq (A : Type) : Nat → Type` (`nil` and `cons` at any
+index `k`), and emits `Tree_Seq_filter` and `Tree_Seq_fold` over it. Surface `Seq(Tree(A, k))` sorts,
+`nil`/`cons`, `filter` and `fold` translate to that container, while the mutual indexed `Tree.rec`
+has `motive_1 := P` and `motive_2 := fun k v => Tree_Seq_filter (fun e => P k e) v = v`;
+`Tree_principle` states the container induction premise in `h_node` and discharges `Tree.rec` at
+that auxiliary motive. The recursive `Count` folds through a local `let rec` over `Tree_Seq` in the
+definition (so Lean's termination checker accepts the entry call) and through `Tree_Seq_fold` in
+statements. **Reduced:** the landed container form is `Seq` at one step before a declared container;
+a declared container over an indexed occurrence (`Bag(Tree(A, k))`) and nested `Seq` steps over an
+indexed occurrence are not emitted and stay outside this item.
+
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
 `Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
 step does not need a varying index checks: the emitted helper (`Vec_fold`) takes the index as an
@@ -2358,6 +2406,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
+| a container field's occurrence at an index no field binds or the constraint leaves outside the result index (`data_container_index_undetermined`, `data_container_index_outside`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index`; `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
+| a container field's element family at the wrong index sort (`data_container_index_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |
