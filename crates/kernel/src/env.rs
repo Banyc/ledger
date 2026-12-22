@@ -1928,8 +1928,6 @@ fn sort_of_unrecorded(
                 let wanted = self::sort_of_name(&field.sort);
                 sorts.unify(&found, &wanted).map_err(|_| refused())?;
             }
-            // A dependent field reads its index expression over the constructor's index variables,
-            // so it is matched once the recursive and implicit fields have bound them.
             for (argument, field, found) in dependent {
                 let refused = || {
                     format!(

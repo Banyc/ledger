@@ -857,8 +857,8 @@ Nat_succ(Nat_succ(k)))`, and a definition over the telescope recursing on its ta
 pinned in `crates/cli/tests/data.rs` and with emission and a Lean build in
 `crates/certify/tests/data.rs`. `tests/data/telescope_computed.ledger` states the computed forms:
 `Tele` (`Vec(A, Nat_succ(k))`), `TeleI` over `VecI(A, k + 1)`, and `Tele2` over the composition,
-each with injectivity, apartness, a structural `Count`, its fibre induction and the concrete `Tele_one`
-/`TeleI_one` (`22 checked, 0 refused`), pinned in `crates/cli/tests/data.rs` and with emission and a
+each with injectivity, apartness, a structural `Count`, its fibre induction and the concrete
+`Tele_one` / `TeleI_one` (`22 checked, 0 refused`), pinned in `crates/cli/tests/data.rs` and with emission and a
 Lean build in `crates/certify/tests/data.rs`. Lean emission writes
 `inductive Tele (A : Type) : Nat → Type where | tnil : Tele A Nat.zero | tcons : {k : Nat} → (x : Vec
 A (Nat.succ k)) → Tele A k → Tele A (Nat.succ k)`, and at the `Int` index `inductive TeleI (A :
