@@ -84,7 +84,7 @@ writes x : VecI(A, Nat_succ(k) + 1) and its term Nat_succ(k) has sort Nat, and V
 component 0 is Int`). The existing `data_telescope_unbound` and `data_telescope_sort` messages are
 unchanged, all pinned in `crates/cli/tests/refusals.rs`.
 
-**Measured at `4ad8f48f`.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+**Measured at `79934071` (S1).** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
 declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
 `ledger primitives` is 5, and `check --audit` reports 0 unbacked; no `axiom`, no
 `source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive was
@@ -129,11 +129,12 @@ and `the_indexed_container_family_builds_in_lean`.
 inductive datatypes parameters cannot contain local variables`. The emitter therefore writes the
 container as a mutually defined indexed auxiliary inductive: `mutual inductive Tree (A : Type) :
 Nat → Type where | leaf : Tree A Nat.zero | node : {k : Nat} → Tree_Seq A k → A → Tree A
-(Nat.succ k)` beside `inductive Tree_Seq (A : Type) : Nat → Type where | nil : {k : Nat} → Tree_Seq
-A k | cons : {k : Nat} → Tree A k → Tree_Seq A k → Tree_Seq A k`, with `Tree_Seq_filter`,
-`Tree_Seq_fold`, and the surface `Seq(Tree(A, k))` sort, `nil`/`cons`, `filter` and `fold`
-translating to that container. `Tree.rec` gets `motive_1 := P` and `motive_2 := fun k v =>
-Tree_Seq_filter (fun e => P k e) v = v`; `Tree_principle`'s `h_node` carries
+(Nat.succ k)` beside `inductive Tree_Seq (A : Type) : Nat → Type where | nil : {«c0» : Nat} →
+Tree_Seq A «c0» | cons : {«c0» : Nat} → Tree A «c0» → Tree_Seq A «c0» → Tree_Seq A «c0»`, with
+`Tree_Seq_filter`, `Tree_Seq_fold`, and the surface `Seq(Tree(A, k))` sort, `nil`/`cons`, `filter`
+and `fold` translating to that container. `Tree.rec` gets `motive_1 := P` and `motive_2 := fun
+(«idx0» : Nat) (v : Tree_Seq A «idx0») => Tree_Seq_filter (fun e => P «idx0» e) v = v`;
+`Tree_principle`'s `h_node` carries
 `(Tree_Seq_filter (fun e0 => P k e0) x0 = x0) →` and is discharged at those two motives, and the
 structural `Count` folds through a local `let rec` over `Tree_Seq` in its definition so Lean accepts
 the entry call. **Reduced:** exactly the `Seq`-before-a-declared-container form landed;
@@ -147,7 +148,7 @@ index k, and its constraint `n = Nat_zero` puts the result index outside that fi
 `data_container_index_sort.ledger` pins `node's field writes Seq Tree(A, m) and its term m has sort
 Int, and Tree's term component 0 is Nat`. All three are in `crates/cli/tests/refusals.rs`.
 
-**Measured at this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+**Measured at `a0bc9699` (S2).** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
 declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
 `ledger primitives` is 5, `check --audit` reports 0 unbacked; no `axiom`, no
 `source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive added.
@@ -187,7 +188,7 @@ definitions `CountEven`/`CountOdd` over the peer field, their equations, and the
 `Even_count` and `Odd_count` (`13 checked, 0 refused`). `data_induction` on either sort binds the
 constructor's local index variable `k` at the peer field's index and concludes at the variable fibre;
 the joint principle is the emitted `Even_Odd_principle` carrying both sorts' indexed motives
-`{P0 : (a : Nat) → Even A a → Prop} {P1 : (a : Nat) → Odd A a → Prop}` over `Even.rec`/`Odd.rec`.
+`{P0 : («idx0» : Nat) → Even A «idx0» → Prop} {P1 : («idx0» : Nat) → Odd A «idx0» → Prop}` over `Even.rec`/`Odd.rec`.
 
 **Emission.** Lean 4.35 accepts the direct mutual indexed block, so no obstruction arose:
 
@@ -236,7 +237,7 @@ index`; `tests/refusals/data_mutual_index_mixed.ledger` pins `esucc's constraint
 mentions k, which no field's index binds, so it does not determine the constructor's result index`.
 Both are in `crates/cli/tests/refusals.rs`.
 
-**Measured at this change.** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
+**Measured at `54beeed0` (S3).** No `std/` declaration changed: `ledger check std/main.ledger` is 1348
 declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
 `ledger primitives` is 5, and `check --audit` reports 0 unbacked; no `axiom`, no
 `source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive added.
@@ -244,3 +245,153 @@ declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger
 fixture exercises one declared-sort index (`Nat`) and the peer field is a direct indexed field of a
 sibling (a peer under a container or a mutual block mixing indexed and unindexed sorts with a
 well-formed constraint is not emitted).
+
+## Final tally
+
+Measured at the S5 tree (this docs-only change on `54beeed0`): `ledger check std/main.ledger` is
+**1348 declarations, 0 refused**; `ledger report std/main.ledger` ends `tree: 1136 proved, 0
+attributed`; `ledger rules` lists **38**; `ledger primitives` lists **5**; `ledger check --audit
+std/main.ledger` exits 0 with **0 `unbacked`** lines. No `std/` file changed at S1–S5, so every stage
+measured 1348 declarations and 1136 proved: S1 at `79934071`, S2 at `a0bc9699`, S3 at `54beeed0`,
+S4 and S5 at this tree. `std/` declares no `axiom` and carries no `source: lean:` or `from: lean:`
+clause.
+
+### S1 — a field's sort at a computed index expression: landed
+
+The surface is as written: `Tele` with `tcons(x : Vec(A, Nat_succ(k)), Tele(A, k)) at n =
+Nat_succ(k)`, `TeleI` with `ticons(x : VecI(A, k + 1), TeleI(A, k)) at n = k + 1`, and `Tele2` with
+`t2cons(x : Vec(A, Nat_succ(Nat_succ(k))), Tele2(A, k)) at n = Nat_succ(Nat_succ(k))`. The emitted
+Lean field at the computed index is exactly
+`| tcons : {k : Nat} → (x : Vec A (Nat.succ k)) → Tele A k → Tele A (Nat.succ k)`, with
+`| ticons : {k : ℤ} → (x : VecI A (k + 1)) → TeleI A k → TeleI A (k + 1)` and
+`| t2cons : {k : Nat} → (x : Vec A (Nat.succ (Nat.succ k))) → Tele2 A k → Tele2 A (Nat.succ (Nat.succ k))`.
+`tests/data/telescope_computed.ledger` checks **22 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_computed_telescope_checks_with_its_index_expressions_and_laws` and by
+`crates/certify/tests/data.rs::a_computed_telescope_emits_its_index_expression_inductive_and_laws`
+and `the_computed_telescope_family_builds_in_lean`; `tests/data/telescope.ledger` is unchanged at
+9 checked, 0 refused. Refusals pinned in `crates/cli/tests/refusals.rs`, each exact message:
+`data_telescope_computed` (the converted malformed `Vec(A, Nat_succ(k, k))` fixture):
+``c's field writes x : Vec(A, Nat_succ(k, k)) and its term `Nat_succ(k, k)` is no term at Nat, Vec's term component 0``;
+`data_telescope_computed_unbound`:
+`c's field writes x : Vec(A, Nat_succ(j)) and j is neither a local index variable of the constructor nor a declaration parameter, so Vec's term component 0 is out of scope`;
+`data_telescope_computed_sort`:
+`c's field writes x : VecI(A, Nat_succ(k) + 1) and its term Nat_succ(k) has sort Nat, and VecI's term component 0 is Int`;
+and the existing `data_telescope_unbound`:
+`c's field writes x : Vec(A, j) and j is neither a local index variable of the constructor nor a declaration parameter, so Vec's term component 0 is out of scope`,
+and `data_telescope_sort`:
+`c's field writes x : VecI(A, k) and its term k has sort Nat, and VecI's term component 0 is Int`.
+**Reduced / kept refused:** none; the `Nat` constructor-application form, the `Int` arithmetic form
+and the composition all landed and build under the pin.
+
+### S2 — a recursive container field of an indexed family: landed for one `Seq` step, reduced
+
+The surface is `data Tree(A, n : Nat) = leaf at n = Nat_zero | node(Seq(Tree(A, k)), A) at n =
+Nat_succ(k)`. `tests/data/indexed_container.ledger` checks **8 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::an_indexed_container_family_checks_with_its_laws_and_structural_definition`
+and by `crates/certify/tests/data.rs::an_indexed_container_family_emits_its_indexed_container_inductive_and_laws`
+and `the_indexed_container_family_builds_in_lean`. The emitted Lean is the mutual indexed block:
+
+```
+mutual
+inductive Tree (A : Type) : Nat → Type where
+  | leaf : Tree A Nat.zero
+  | node : {k : Nat} → Tree_Seq A k → A → Tree A (Nat.succ k)
+inductive Tree_Seq (A : Type) : Nat → Type where
+  | nil : {«c0» : Nat} → Tree_Seq A «c0»
+  | cons : {«c0» : Nat} → Tree A «c0» → Tree_Seq A «c0» → Tree_Seq A «c0»
+end
+```
+
+with `Tree_Seq_fold`, `Tree_Seq_filter`, and the recursor principle quoted exactly:
+
+```
+theorem Tree_principle {A : Type} {P : («idx0» : Nat) → Tree A «idx0» → Prop}
+  (h_leaf : P Nat.zero (Tree.leaf : Tree A Nat.zero))
+  (h_node : ∀ {k : Nat} (x0 : Tree_Seq A k) (x1 : A), (Tree_Seq_filter (fun e0 => P k e0) x0 = x0) → P (Nat.succ k) (Tree.node x0 x1 : Tree A (Nat.succ k)))
+  : ∀ («idx0» : Nat) (u : Tree A «idx0»), P «idx0» u := by
+  intro «idx0» u
+  exact Tree.rec (motive_1 := P) (motive_2 := fun («idx0» : Nat) (v : Tree_Seq A «idx0») => Tree_Seq_filter (fun e => P «idx0» e) v = v) h_leaf (fun {k} x0 x1 ih0 => h_node x0 x1 ih0) ...
+```
+
+Refusals pinned in `crates/cli/tests/refusals.rs`: `data_container_index_undetermined`:
+``node's constraint `n = Nat_succ(j)` mentions j, which no field's index binds, so it does not determine the constructor's result index``;
+`data_container_index_outside`:
+``node's recursive field is at index k, and its constraint `n = Nat_zero` puts the result index outside that field's index``;
+`data_container_index_sort`:
+`node's field writes Seq Tree(A, m) and its term m has sort Int, and Tree's term component 0 is Nat`.
+**Reduced:** only `Seq` at one step before a declared container landed; a declared container over an
+indexed occurrence (`Bag(Tree(A, k))`) and nested `Seq(Seq(Tree(A, k)))` stay outside this item and
+are not emitted (the emitter's auxiliary container is one `Seq` step).
+
+### S3 — mutual indexed families: landed for a single-index peer block, reduced
+
+The surface is `data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A, k)) at n = Nat_succ(k)`
+and `data Odd(A, n : Nat) = osucc(Even(A, k)) at n = Nat_succ(k)`.
+`tests/data/mutual_indexed.ledger` checks **13 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition` and by
+`crates/certify/tests/data.rs::a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle`
+and `the_mutual_indexed_families_build_in_lean`. The emitted mutual indexed block is:
+
+```
+mutual
+inductive Even (A : Type) : Nat → Type where
+  | ezero : Even A Nat.zero
+  | esucc : {k : Nat} → Odd A k → Even A (Nat.succ k)
+inductive Odd (A : Type) : Nat → Type where
+  | osucc : {k : Nat} → Even A k → Odd A (Nat.succ k)
+end
+```
+
+The joint principle is quoted exactly:
+
+```
+theorem Even_Odd_principle {A : Type} {P0 : («idx0» : Nat) → Even A «idx0» → Prop} {P1 : («idx0» : Nat) → Odd A «idx0» → Prop}  (h_Even_ezero : P0 Nat.zero (Even.ezero : Even A Nat.zero)) (h_Even_esucc : ∀ {k : Nat} (x0 : Odd A k), P1 k x0 → P0 (Nat.succ k) (Even.esucc x0 : Even A (Nat.succ k))) (h_Odd_osucc : ∀ {k : Nat} (x0 : Even A k), P0 k x0 → P1 (Nat.succ k) (Odd.osucc x0 : Odd A (Nat.succ k))) : (∀ («idx0» : Nat) (u : Even A «idx0»), P0 «idx0» u) ∧ (∀ («idx0» : Nat) (u : Odd A «idx0»), P1 «idx0» u) := by
+  constructor
+  · intro «idx0» u
+    exact Even.rec (motive_1 := P0) (motive_2 := P1) h_Even_ezero  (fun {k : Nat} x0 ih0 => h_Even_esucc x0 ih0) (fun {k : Nat} x0 ih0 => h_Odd_osucc x0 ih0) u
+  · intro «idx0» u
+    exact Odd.rec (motive_1 := P0) (motive_2 := P1) h_Even_ezero  (fun {k : Nat} x0 ih0 => h_Even_esucc x0 ih0) (fun {k : Nat} x0 ih0 => h_Odd_osucc x0 ih0) u
+```
+
+Refusals pinned in `crates/cli/tests/refusals.rs`: `data_mutual_index_unresolved`:
+``esucc's recursive field is at index k, and its constraint `n = Nat_zero` puts the result index outside that field's index``;
+`data_mutual_index_mixed`:
+``esucc's constraint `n = Nat_succ(k)` mentions k, which no field's index binds, so it does not determine the constructor's result index``.
+**Reduced:** the mutual indexed block is emitted directly (Lean 4.35 has no restriction here); the
+fixture exercises one declared-sort index (`Nat`) and the peer field is a direct indexed field of a
+sibling; a peer under a container and a mutual block mixing indexed and unindexed sorts with a
+well-formed constraint are not emitted.
+
+### S4 — the first-order boundary: kept refused, unchanged
+
+All four boundary fixtures refuse as pinned in `crates/cli/tests/refusals.rs`:
+`boundary_term_family` (`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a
+statement`), `boundary_quantified_function` (`f is a Int, not a statement`), and `boundary_funext`
+(`funext is not a lemma`). The `data` boundary refusals refuse with their existing messages:
+`data_field_set` (``bad's field writes Set Bad(A) and Set Bad(A) is no container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container``),
+`data_field_non_container` (``bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container``),
+`data_index_sort` (`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`), and `data_indexed_family`
+(`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its recursive field`),
+beside the telescope, container and mutual refusals above. The inline lambda/function-sort test
+`crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` is present (parser exit
+2, `a declaration was expected`). No boundary form was added or weakened.
+
+### S5 — the final record: landed
+
+This record: each stage section is labelled with its measured commit (`79934071`, `a0bc9699`,
+`54beeed0`); every touched claim in `docs/shape.md` is checked against the tree (the computed field
+index expression, the indexed container field, the mutual indexed families, the refusal rows and
+every count); every per-file `N checked` line in `README.md`, `docs/` and
+`crates/cli/tests/tree.rs` agrees with the binary's 59 per-file totals, with historical plan tallies
+bannered (`docs/plan/expressiveness-next10.md` now points here); and no `std/`, rule, primitive or
+emission path changed.
+
+### Counts and arithmetic
+
+**1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, 0 attributed and 0 unbacked. No
+`std/` file changed at S1–S5, so neither total moves. Rules stay **38** and no rule is retired or
+added: S1 sorts a field's index expression and reuses `data_inj`/`data_disjoint`/`data_induction`;
+S2 recognises a container occurrence structurally and reuses the container elimination and fibre
+induction; S3 reads the existing `data` SCC as a mutual block and reuses the indexed laws and
+induction; S4 keeps the boundary refused; S5 records. Primitives stay **5**, no `axiom` is added,
+and there is no `source: lean:`/`from: lean:`.

@@ -997,10 +997,11 @@ with `| ezero : Even A Nat.zero` and `| esucc : {k : Nat} → Odd A k → Even A
 `inductive Odd (A : Type) : Nat → Type` with `| osucc : {k : Nat} → Even A k → Odd A (Nat.succ k)` —
 so no combined tagged sort is needed. The emitter writes each sort's indexed injectivity, apartness
 and cases laws, each sort's indexed `X_principle` at its own motive with the other block sort's
-motive constant over its index tuple (`fun (a : Nat) (_ : Odd A a) => True`), and the **joint
-principle** `Even_Odd_principle {P0 : (a : Nat) → Even A a → Prop} {P1 : (a : Nat) → Odd A a →
-Prop} … : (∀ a u, P0 a u) ∧ (∀ a u, P1 a u)` whose two conjuncts are `Even.rec` and `Odd.rec` at
-both indexed motives. `tests/data/mutual_indexed.ledger` checks `13 checked, 0 refused`; checking is
+motive constant over its index tuple (`fun («idx0» : Nat) (_ : Odd A «idx0») => True`), and the **joint
+principle** `Even_Odd_principle {P0 : («idx0» : Nat) → Even A «idx0» → Prop} {P1 : («idx0» : Nat) →
+Odd A «idx0» → Prop} … : (∀ («idx0» : Nat) (u : Even A «idx0»), P0 «idx0» u) ∧ (∀ («idx0» : Nat)
+(u : Odd A «idx0»), P1 «idx0» u)` whose two conjuncts are `Even.rec` and `Odd.rec` at both
+indexed motives. `tests/data/mutual_indexed.ledger` checks `13 checked, 0 refused`; checking is
 pinned by `crates/cli/tests/data.rs::a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition`
 and emission and the Lean build by
 `crates/certify/tests/data.rs::a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle`
