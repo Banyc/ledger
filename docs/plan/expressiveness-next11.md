@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after value parameters and telescopes
 
+> Historical tally: the counts in this file are those at the end of next11 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next12.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan added a value parameter on a `data` sort (`data Box(x :
 Int) = box`), and a constructor field's sort at a local index variable (the telescope
