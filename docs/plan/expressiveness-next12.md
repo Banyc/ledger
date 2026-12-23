@@ -109,6 +109,78 @@ at an index the constraint leaves unresolved, and a container-wrapped peer at th
 Fixture `tests/data/mutual_indexed_container.ledger`, pinned in the CLI and certify tests with a
 Lean build.
 
+## T2 measured
+
+**Landed for `Seq` before a declared container.** In a mutual indexed block a constructor field may
+carry the sibling sort under one `Seq` step at a local index variable:
+`data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Seq(Odd(A, k))) at n = Nat_succ(k)` beside
+`data Odd(A, n : Nat) = osucc(Seq(Even(A, k))) at n = Nat_succ(k)`. The field is recognised
+structurally (`Field::container_occurrence` walks the same containers `Field::recursion_with` does and
+reads the sibling from `Data::mutual_siblings`; `Data::peer_indexed_field` is the one predicate), it
+binds the constructor's local index variables, `Data::validate_dependent_fields` sorts the field's
+index term at the peer's index sort, and each constructor's constraint determines its own result
+index. The kernel binds a peer container occurrence against the actual element sort on constructor
+application (`env::bind_container_field` at the peer declaration), and a structural definition
+folding the peer container's entries checks through the same `collect_fold_entries` walk a self
+container field uses. `match` refinement and `absurd` are unchanged. Per-sort fibre `data_induction`
+binds the peer container field and its index variable; the container hypothesis belongs to the joint
+principle, because the per-sort motive ranges over the target sort alone.
+
+**Surface and laws.** `tests/data/mutual_indexed_container.ledger` states `Nat`, `Even`/`Odd` with
+the container-wrapped peer fields, `Even_esucc_inj`, `Even_apart`, `Odd_osucc_inj`, the mutual folding
+definitions `CountEven`/`CountOdd` over the peer `Seq` fields with their equations, the refined
+`Even_at_zero` (the `esucc` arm `absurd` at `Nat_zero`), `ZeroEven`/`ZeroOdd`, and the fibre lemmas
+`Even_zero`/`Odd_zero` (`16 checked, 0 refused`), pinned by
+`crates/cli/tests/data.rs::a_mutual_indexed_container_block_checks_with_its_laws_and_mutual_folding`.
+
+**Emission.** Lean 4.35 rejects both direct `List (Tree A k)` and direct `List (Odd A k)` in a
+mutual indexed block for the same nested-parameter reason, so the emitter writes one auxiliary
+indexed inductive per block sort inside the same `mutual` block with its `_fold` and `_filter`:
+
+```
+mutual
+inductive Even (A : Type) : Nat → Type where
+  | ezero : Even A Nat.zero
+  | esucc : {k : Nat} → Odd_Seq A k → Even A (Nat.succ k)
+inductive Odd (A : Type) : Nat → Type where
+  | osucc : {k : Nat} → Even_Seq A k → Odd A (Nat.succ k)
+inductive Even_Seq (A : Type) : Nat → Type where
+  | nil : {«c0» : Nat} → Even_Seq A «c0»
+  | cons : {«c0» : Nat} → Even A «c0» → Even_Seq A «c0» → Even_Seq A «c0»
+inductive Odd_Seq (A : Type) : Nat → Type where
+  | nil : {«c0» : Nat} → Odd_Seq A «c0»
+  | cons : {«c0» : Nat} → Odd A «c0» → Odd_Seq A «c0» → Odd_Seq A «c0»
+end
+```
+
+with `Even_Seq_fold`/`Even_Seq_filter` and `Odd_Seq_fold`/`Odd_Seq_filter`. The recursors carry four
+motives: the two sort motives and the filter-equality motives
+`fun («idx0» : Nat) (v : Even_Seq A «idx0») => Even_Seq_filter (fun e => P0 «idx0» e) v = v` /
+`fun («idx0» : Nat) (v : Odd_Seq A «idx0») => Odd_Seq_filter (fun e => P1 «idx0» e) v = v`. The
+per-sort `Even_principle`/`Odd_principle` hold the other sort's and helper motives at `True`, while
+the joint `Even_Odd_principle` carries the container hypotheses
+`(Odd_Seq_filter (fun e0 => P1 k e0) x0 = x0) → P0 (Nat.succ k) (Even.esucc x0 : Even A (Nat.succ k))`
+at `esucc` and the `Even_Seq_filter` counterpart with `P0` at `osucc`; its helper `nil`/`cons` cases
+close by `simp [filter, ih0, ih1]`. The mutual definitions emit Lean's `mutual def CountEven … def
+CountOdd … end`, folding the peer helper inductives. Emission is pinned by
+`crates/certify/tests/data.rs::a_mutual_indexed_container_block_emits_its_helpers_laws_and_joint_principle`
+and the Lean build by `the_mutual_indexed_container_families_build_in_lean`.
+
+**Refusals pinned.** `tests/refusals/data_mutual_container_unresolved.ledger` pins `esucc's recursive
+field is at index k, and its constraint `n = Nat_zero` puts the result index outside that field's
+index`; `tests/refusals/data_mutual_container_sort.ledger` pins `esucc's field writes Seq Odd(A, m)
+and its term m has sort Int, and Odd's term component 0 is Nat`. Both are in
+`crates/cli/tests/refusals.rs` beside their exact text.
+
+**Measured at `11810d89` (T2).** No `std/` declaration changed: `ledger check std/main.ledger` is
+1348 declarations / 0 refused, `ledger report` is 1136 proved / 0 attributed, `ledger rules` is 38,
+`ledger primitives` is 5, and `check --audit` reports 0 unbacked; no `axiom`, no
+`source: lean:`/`from: lean:`. Fixtures are added only under `tests/`; no rule or primitive was added.
+**Reduced:** the peer container is one `Seq` step before a declared container; a declared container
+over a peer indexed occurrence and nested `Seq(Seq(Odd(A, k)))` are not emitted and stay outside this
+item. Per-sort `data_induction` binds the peer container field without a container premise; the
+container hypotheses are carried by the joint principle and emitted on its `h_esucc`/`h_osucc`.
+
 ## 3. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field, a
