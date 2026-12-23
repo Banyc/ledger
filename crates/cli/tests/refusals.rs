@@ -493,6 +493,16 @@ fn each_refusal_names_its_reason() {
              does not determine the constructor's result index",
         ),
         (
+            "data_mutual_container_unresolved",
+            "esucc's recursive field is at index k, and its constraint `n = Nat_zero` puts the \
+             result index outside that field's index",
+        ),
+        (
+            "data_mutual_container_sort",
+            "esucc's field writes Seq Odd(A, m) and its term m has sort Int, and Odd's term \
+             component 0 is Nat",
+        ),
+        (
             "data_field_unsorted",
             "a1's field writes B and no sort is declared by B: a field is a parameter, a sort declared \
              above it, a carrier, or the declaration itself",
@@ -836,6 +846,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_container_computed_not_term", "Tree"),
         ("data_mutual_index_unresolved", "Even"),
         ("data_mutual_index_mixed", "Even"),
+        ("data_mutual_container_unresolved", "Even"),
+        ("data_mutual_container_sort", "Even"),
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),

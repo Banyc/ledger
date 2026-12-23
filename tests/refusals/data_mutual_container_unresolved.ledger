@@ -1,0 +1,9 @@
+# A container-wrapped peer field at an index the constructor's constraint leaves unresolved: the
+# field binds `k`, and `n = Nat_zero` puts the result index outside the field's index.
+data Nat = zero | succ(Nat)
+
+data Even(A, n : Nat) =
+  ezero at n = Nat_zero |
+  esucc(Seq(Odd(A, k))) at n = Nat_zero
+
+data Odd(A, n : Nat) = osucc(Seq(Even(A, k))) at n = Nat_succ(k)

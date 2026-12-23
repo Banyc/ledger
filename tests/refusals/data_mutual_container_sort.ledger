@@ -1,0 +1,9 @@
+# A container-wrapped peer field at the wrong index sort: `m : Int` where the peer `Odd`'s index
+# component is `Nat`.
+data Nat = zero | succ(Nat)
+
+data Even(A, n : Nat) =
+  ezero at n = Nat_zero |
+  esucc(k : Nat, m : Int, Seq(Odd(A, m))) at n = Nat_succ(k)
+
+data Odd(A, n : Nat) = osucc(Seq(Even(A, k))) at n = Nat_succ(k)

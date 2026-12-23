@@ -157,6 +157,38 @@ impl Field {
         (!nesting.containers.is_empty()).then_some(nesting.terms)
     }
 
+    /// A field carrying the declared sort or a mutual sibling under container steps: the declaration
+    /// the occurrence writes and the nesting that reaches it. A field written directly as a sort is
+    /// no container occurrence and is `None`.
+    pub fn container_occurrence(
+        &self,
+        data: &Data,
+        containers: &BTreeMap<Name, Data>,
+    ) -> Option<(Name, Recursion)> {
+        if let Some(nesting) = self.recursion_with(data, containers)
+            && !nesting.containers.is_empty()
+        {
+            return Some((data.name.clone(), nesting));
+        }
+        if !data.indexed() {
+            return None;
+        }
+        for name in data.mutual_siblings(containers) {
+            let Some(peer) = containers.get(&name) else {
+                continue;
+            };
+            if !peer.indexed() {
+                continue;
+            }
+            if let Some(nesting) = self.recursion_with(peer, containers)
+                && !nesting.containers.is_empty()
+            {
+                return Some((name, nesting));
+            }
+        }
+        None
+    }
+
     /// Whether the field's sort names the declared sort anywhere inside it, under whatever formers:
     /// the refusal's reading, since a form that is no container still writes the declaration's name.
     pub fn mentions(&self, data: &Data) -> bool {
@@ -497,17 +529,21 @@ impl Data {
         field: &Field,
         containers: &'a BTreeMap<Name, Data>,
     ) -> Option<(&'a Data, Vec<Term>)> {
-        let SortName::Indexed(name, _, terms) = &field.sort else {
-            return None;
-        };
-        if name == &self.name || !self.mutual_siblings(containers).contains(name) {
+        if let SortName::Indexed(name, _, terms) = &field.sort {
+            if name != &self.name && self.mutual_siblings(containers).contains(name) {
+                let peer = containers.get(name)?;
+                if peer.indexed() {
+                    return Some((peer, terms.clone()));
+                }
+            }
             return None;
         }
-        let peer = containers.get(name)?;
-        if !peer.indexed() {
+        let (name, nesting) = field.container_occurrence(self, containers)?;
+        if name == self.name {
             return None;
         }
-        Some((peer, terms.clone()))
+        let peer = containers.get(&name)?;
+        Some((peer, nesting.terms))
     }
 
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
@@ -626,7 +662,7 @@ impl Data {
                             ));
                         }
                         let under_container = field
-                            .recursion_with(self, containers)
+                            .recursion_with(target, containers)
                             .is_some_and(|nesting| !nesting.containers.is_empty());
                         for term in trailing {
                             if let Term::Var(variable) = term {
@@ -3344,15 +3380,31 @@ pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Resul
 }
 
 impl Data {
-    /// Whether a constructor field carries the declared indexed family under one `Seq` step.
-    pub fn has_seq_container(&self) -> bool {
-        self.indexed()
-            && self.constructors.iter().any(|constructor| {
+    /// Whether a constructor field carries this indexed family under one `Seq` step, in this sort or
+    /// a mutual sibling of its block.
+    pub fn seq_contained_in(&self, containers: &BTreeMap<Name, Data>) -> bool {
+        if !self.indexed() {
+            return false;
+        }
+        let mut owners: Vec<&Data> = vec![self];
+        for name in self.mutual_siblings(containers) {
+            if let Some(peer) = containers.get(&name) {
+                owners.push(peer);
+            }
+        }
+        owners.iter().any(|owner| {
+            owner.constructors.iter().any(|constructor| {
                 constructor.fields.iter().any(|field| {
                     matches!(&field.sort, SortName::Seq(inner)
                         if matches!(inner.as_ref(), SortName::Indexed(name, _, _) if name == &self.name))
                 })
             })
+        })
+    }
+
+    /// Whether a constructor field carries the declared indexed family under one `Seq` step.
+    pub fn has_seq_container(&self) -> bool {
+        self.seq_contained_in(&BTreeMap::new())
     }
 
     fn check_indexed_fields(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
@@ -3374,6 +3426,23 @@ impl Data {
                             constructor.name,
                             field.text(),
                             self.sort_text(),
+                        ));
+                    }
+                    continue;
+                }
+                if let Some((name, nesting)) = field.container_occurrence(self, containers)
+                    && name != self.name
+                    && let Some(peer) = containers.get(&name)
+                {
+                    let written: Vec<SortName> =
+                        peer.params.iter().cloned().map(SortName::Opaque).collect();
+                    if nesting.arguments != written {
+                        return Err(format!(
+                            "{}'s field writes {} and the declared sort is {}, so a nested field \
+                             is the declared sort at the declaration's own parameters",
+                            constructor.name,
+                            field.text(),
+                            peer.sort_text(),
                         ));
                     }
                     continue;

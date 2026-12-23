@@ -1376,7 +1376,7 @@ impl<'a> Ctx<'a> {
         let Some(data) = self.env.datatype(&name).cloned() else {
             return Ok(None);
         };
-        if !data.has_seq_container() {
+        if !data.seq_contained_in(self.env.datatypes().all()) {
             return Ok(None);
         }
         let block = self.datatypes(&name);

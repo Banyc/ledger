@@ -565,6 +565,37 @@ fn a_mutual_indexed_block_checks_with_its_laws_and_mutual_definition() {
     }
 }
 
+/// A mutual indexed block whose constructors carry the sibling sort under a container: the
+/// container-wrapped peer field binds the local index variable `k`, the laws and fibre induction
+/// hold on both sorts, and the mutual definitions fold the peer containers.
+#[test]
+fn a_mutual_indexed_container_block_checks_with_its_laws_and_mutual_folding() {
+    let file = tree("data/mutual_indexed_container.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Even",
+        "ok   data   Odd",
+        "ok   lemma Even_esucc_inj",
+        "ok   lemma Even_apart",
+        "ok   lemma Odd_osucc_inj",
+        "ok   fun    CountEven",
+        "ok   fun    CountOdd",
+        "ok   lemma CountEven_ezero",
+        "ok   lemma CountEven_esucc",
+        "ok   lemma CountOdd_osucc",
+        "ok   fun    Even_at_zero",
+        "ok   fun    ZeroEven",
+        "ok   fun    ZeroOdd",
+        "ok   lemma Even_zero",
+        "ok   lemma Odd_zero",
+        "16 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A declaration whose field carries the declared sort under a sequence step, at one step
 /// (`Rose(A)`) and at two (`Deep(A)`): the four laws check, the step assumes the container's own
 /// hypothesis, and a definition over the sort and one over the container both check.

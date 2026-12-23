@@ -1588,6 +1588,83 @@ fn the_container_field_at_a_computed_index_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A mutual indexed block whose constructors carry the sibling sort under `Seq` emits Lean's mutual
+/// indexed inductives, one `Seq` helper inductive and its filter and fold per sort, the laws, the
+/// per-sort and joint principles carrying the container hypotheses, and the mutual definitions.
+#[test]
+fn a_mutual_indexed_container_block_emits_its_helpers_laws_and_joint_principle() {
+    let scratch = Scratch::new("mutual-indexed-container-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/mutual_indexed_container.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the mutual indexed container fixture emits");
+    let module = std::fs::read_to_string(out.join("mutual_indexed_container.lean"))
+        .expect("the module is written");
+    for line in [
+        "mutual\ninductive Even (A : Type) : Nat → Type where\n",
+        "  | ezero : Even A Nat.zero\n",
+        "  | esucc : {k : Nat} → Odd_Seq A k → Even A (Nat.succ k)\n",
+        "inductive Odd (A : Type) : Nat → Type where\n",
+        "  | osucc : {k : Nat} → Even_Seq A k → Odd A (Nat.succ k)\n",
+        "inductive Even_Seq (A : Type) : Nat → Type where\n",
+        "  | cons : {«c0» : Nat} → Even A «c0» → Even_Seq A «c0» → Even_Seq A «c0»\n",
+        "inductive Odd_Seq (A : Type) : Nat → Type where\n",
+        "  | cons : {«c0» : Nat} → Odd A «c0» → Odd_Seq A «c0» → Odd_Seq A «c0»\n",
+        "def Even_Seq_fold",
+        "def Odd_Seq_fold",
+        "noncomputable def Even_Seq_filter",
+        "noncomputable def Odd_Seq_filter",
+        "theorem Even_esucc_injective {A : Type} {k : Nat} (f0 : Odd_Seq A k)",
+        "theorem Even_ezero_esucc_apart {A : Type} {k : Nat} (g0 : Odd_Seq A k)",
+        "theorem Odd_osucc_injective {A : Type} {k : Nat} (f0 : Even_Seq A k)",
+        "theorem Even_principle",
+        "theorem Odd_principle",
+        "theorem Even_Odd_principle",
+        "(h_Even_esucc : ∀ {k : Nat} (x0 : Odd_Seq A k), (Odd_Seq_filter (fun e0 => P1 k e0) x0 = x0) → P0 (Nat.succ k) (Even.esucc x0 : Even A (Nat.succ k)))",
+        "(h_Odd_osucc : ∀ {k : Nat} (x0 : Even_Seq A k), (Even_Seq_filter (fun e0 => P0 k e0) x0 = x0) → P1 (Nat.succ k) (Odd.osucc x0 : Odd A (Nat.succ k)))",
+        "(motive_3 := fun («idx0» : Nat) (v : Even_Seq A «idx0») => Even_Seq_filter (fun e => P0 «idx0» e) v = v)",
+        "(motive_4 := fun («idx0» : Nat) (v : Odd_Seq A «idx0») => Odd_Seq_filter (fun e => P1 «idx0» e) v = v)",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+        "theorem CountEven_esucc",
+        "theorem CountOdd_osucc",
+        "theorem Even_zero",
+        "theorem Odd_zero",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The mutual indexed container fixture builds under the pin: the mutual indexed inductives and
+/// their `Seq` helpers, the container helper recursor motives, the joint principle and the mutual
+/// structural definitions.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_indexed_container_families_build_in_lean() {
+    let scratch = Scratch::new("mutual-indexed-container-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "mutual_indexed_container.ledger",
+        "mutual_indexed_container",
+    );
+    for line in [
+        "mutual\ninductive Even (A : Type) : Nat → Type where",
+        "inductive Odd (A : Type) : Nat → Type where",
+        "inductive Even_Seq (A : Type) : Nat → Type where",
+        "inductive Odd_Seq (A : Type) : Nat → Type where",
+        "theorem Even_Odd_principle",
+        "mutual\ndef CountEven",
+        "def CountOdd",
+        "theorem Even_zero",
+        "theorem Odd_zero",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]

@@ -1,0 +1,88 @@
+# A mutual block of indexed families whose constructors carry the sibling sort under a container:
+# `Even`'s `esucc` field is `Seq(Odd(A, k))` and `Odd`'s `osucc` field is `Seq(Even(A, k))`. The
+# container-wrapped peer field binds the local index variable `k`, each constructor's constraint
+# determines its result index, the mutual definitions fold the peer containers, and fibre induction
+# proves both index invariants.
+data Nat = zero | succ(Nat)
+
+data Even(A, n : Nat) =
+  ezero at n = Nat_zero |
+  esucc(Seq(Odd(A, k))) at n = Nat_succ(k)
+
+data Odd(A, n : Nat) =
+  osucc(Seq(Even(A, k))) at n = Nat_succ(k)
+
+# The constructors are injective and apart at their shared index, including the container fields.
+lemma Even_esucc_inj(c : Seq(Odd(A, k)), d : Seq(Odd(A, k))):
+  given 1: Even_esucc(c) = Even_esucc(d)
+  prove: c = d
+  proof:
+    2. c = d by data_inj(1)
+
+lemma Even_apart(c : Seq(Odd(A, k))):
+  given 1: Even_ezero = Even_esucc(c)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Odd_osucc_inj(e1 : Seq(Even(A, k)), e2 : Seq(Even(A, k))):
+  given 1: Odd_osucc(e1) = Odd_osucc(e2)
+  prove: e1 = e2
+  proof:
+    2. e1 = e2 by data_inj(1)
+
+# Mutual structural definitions folding the peer containers: each recursive call is on an entry of
+# the peer field's `Seq`.
+def CountEven(t : Even(A, n)) : Int =
+  match t with
+  | ezero => 0
+  | esucc(c) => 1 + fold(c, 0, x, acc, CountOdd(x) + acc)
+
+def CountOdd(t : Odd(A, n)) : Int =
+  match t with
+  | osucc(c) => 1 + fold(c, 0, x, acc, CountEven(x) + acc)
+
+lemma CountEven_ezero:
+  prove: CountEven(Even_ezero) = 0
+  proof:
+    1. CountEven(Even_ezero) = 0 by eq_refl
+
+lemma CountEven_esucc(c : Seq(Odd(A, k))):
+  prove: CountEven(Even_esucc(c)) = 1 + fold(c, 0, x, acc, CountOdd(x) + acc)
+  proof:
+    1. CountEven(Even_esucc(c)) = 1 + fold(c, 0, x, acc, CountOdd(x) + acc) by eq_refl
+
+lemma CountOdd_osucc(c : Seq(Even(A, k))):
+  prove: CountOdd(Odd_osucc(c)) = 1 + fold(c, 0, x, acc, CountEven(x) + acc)
+  proof:
+    1. CountOdd(Odd_osucc(c)) = 1 + fold(c, 0, x, acc, CountEven(x) + acc) by eq_refl
+
+# Match refinement keeps the base fibre `Nat_zero`, and the `esucc` arm at `Nat_succ(k)` is absurd
+# there by the index sort's apartness.
+def Even_at_zero(t : Even(A, Nat_zero)) : Nat =
+  match t with
+  | ezero => Nat_zero
+  | esucc(c) => absurd
+
+# Fibre induction: the container field is bound at its index and the given is stated at the fibre.
+def ZeroEven(t : Even(A, n)) : Nat =
+  match t with
+  | ezero => Nat_zero
+  | esucc(c) => Nat_zero
+
+def ZeroOdd(t : Odd(A, n)) : Nat =
+  match t with
+  | osucc(c) => Nat_zero
+
+lemma Even_zero(n : Nat):
+  given 1: ZeroEven(Even_ezero) = Nat_zero
+  given 2: all k in Nat: all c in Seq(Odd(A, k)): ZeroEven(Even_esucc(c)) = Nat_zero
+  prove: all v in Even(A, n): ZeroEven(v) = Nat_zero
+  proof:
+    3. all v in Even(A, n): ZeroEven(v) = Nat_zero by data_induction(1, 2, P = ZeroEven(v) = Nat_zero)
+
+lemma Odd_zero(n : Nat):
+  given 1: all k in Nat: all c in Seq(Even(A, k)): ZeroOdd(Odd_osucc(c)) = Nat_zero
+  prove: all v in Odd(A, n): ZeroOdd(v) = Nat_zero
+  proof:
+    2. all v in Odd(A, n): ZeroOdd(v) = Nat_zero by data_induction(1, P = ZeroOdd(v) = Nat_zero)

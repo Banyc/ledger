@@ -2017,6 +2017,21 @@ fn sort_of_unrecorded(
                         })?;
                     continue;
                 }
+                if let Some((target, nesting)) =
+                    field.container_occurrence(data, env.datatypes().all())
+                    && target != data.name
+                    && let Some(peer) = env.datatype(&target)
+                {
+                    bind_container_field(&nesting, &found, peer, &value_terms, &mut indices, sorts)
+                        .map_err(|reason| {
+                            format!(
+                                "{name}'s field writes {} and the application supplies \
+                             `{argument}` at {found}: {reason}",
+                                field.text()
+                            )
+                        })?;
+                    continue;
+                }
                 if let Some(variable) = &field.index_var {
                     let wanted = self::sort_of_name(&field.sort);
                     sorts.unify(&found, &wanted).map_err(|_| refused())?;

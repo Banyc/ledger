@@ -195,6 +195,12 @@ impl Datatypes {
     /// Whether a field carries a sort mutually recursive with `data`'s, so a definition matching on
     /// `data` may recurse into that field as it recurses into one of its own sort.
     pub fn mutual_field(&self, data: &Data, field: &ast::Field) -> bool {
+        if let Some((name, _)) = field.container_occurrence(data, self.all())
+            && name != data.name
+            && self.mutual_group(&data.name).contains(&name)
+        {
+            return true;
+        }
         let target = match &field.sort {
             SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
                 name

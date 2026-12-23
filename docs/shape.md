@@ -1031,6 +1031,45 @@ and emission and the Lean build by
 `crates/certify/tests/data.rs::a_mutual_indexed_block_emits_its_indexed_inductives_laws_and_joint_principle`
 and `the_mutual_indexed_families_build_in_lean`.
 
+A mutual indexed block's constructor may carry the sibling sort under a **container** at a local
+index variable: `data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Seq(Odd(A, k))) at n =
+Nat_succ(k)` beside `data Odd(A, n : Nat) = osucc(Seq(Even(A, k))) at n = Nat_succ(k)`. The
+container-wrapped peer field binds `k` through the same structural container walk a self container
+field uses (`Field::container_occurrence` and `Data::peer_indexed_field` in `crates/ast/src/decl.rs`),
+so each constructor's constraint determines its own result index, and `Data::validate_dependent_fields`
+sorts the field's index term at the peer's index sort. A peer occurrence under one `Seq` step is
+recognised without a name keyed on; `Data::peer_indexed_field` reads the sibling from the mutual
+strongly connected component and `Field::container_occurrence` reads the containers. The kernel binds
+the peer container occurrence against the actual element sort on constructor application
+(`env::bind_container_field`), and a structural definition descending a peer container's fold entry
+is accepted by the same `collect_fold_entries` walk a self container field uses. `match` refinement
+and `absurd` are unchanged (`Even_at_zero` on `Even(A, Nat_zero)` states the `esucc` arm absurd). The
+refusals pinned are a container-wrapped peer field at an index the constraint leaves unresolved
+(`tests/refusals/data_mutual_container_unresolved.ledger`: `esucc's recursive field is at index k,
+and its constraint `n = Nat_zero` puts the result index outside that field's index`) and a
+container-wrapped peer at the wrong index sort (`tests/refusals/data_mutual_container_sort.ledger`:
+`esucc's field writes Seq Odd(A, m) and its term m has sort Int, and Odd's term component 0 is Nat`).
+
+Lean 4.35 rejects a direct `List (Odd A k)` inside the nested indexed mutual block for the same reason
+it rejects `List (Tree A k)`, so the emitter writes one auxiliary indexed inductive per block sort
+inside the same `mutual` block — `inductive Even_Seq (A : Type) : Nat → Type` with `nil : {«c0» :
+Nat} → Even_Seq A «c0»` and `cons : {«c0» : Nat} → Even A «c0» → Even_Seq A «c0» → Even_Seq A
+«c0»`, and the same `Odd_Seq` — with their `_fold` and `_filter` definitions. `Even.esucc`'s field is
+`Odd_Seq A k` and `Odd.osucc`'s is `Even_Seq A k`; the recursors carry four motives, the two sort
+motives and the two filter-equality motives (`motive_3 := fun idx v => Even_Seq_filter (fun e => P0
+idx e) v = v`, `motive_4` over `Odd_Seq` with `P1`), the per-sort `Even_principle`/`Odd_principle`
+hold the other sort's and helper motives at `True`, and the joint `Even_Odd_principle` carries the
+container hypotheses `(Odd_Seq_filter (fun e0 => P1 k e0) x0 = x0) → P0 (Nat.succ k) (Even.esucc x0 :
+Even A (Nat.succ k))` at `esucc` and `(Even_Seq_filter (fun e0 => P0 k e0) x0 = x0) → P1
+(Nat.succ k) (Odd.osucc x0 : Odd A (Nat.succ k))` at `osucc`. The mutual definitions
+`CountEven`/`CountOdd` fold the peer containers through the helper `fold`; `tests/data/mutual_indexed_container.ledger`
+checks `16 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_mutual_indexed_container_block_checks_with_its_laws_and_mutual_folding`
+and with emission and the Lean build by
+`crates/certify/tests/data.rs::a_mutual_indexed_container_block_emits_its_helpers_laws_and_joint_principle`
+and `the_mutual_indexed_container_families_build_in_lean`. **Reduced:** the peer container is one
+`Seq` step; a declared container or nested `Seq` over the peer occurrence is not emitted.
+
 A definition over the sort reads it at the fields the declaration types: `def Crown(r : Rose(A)) : A`
 is the payload of either clause. A definition over the container of the declared sort matches the
 container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which is the descent a nested
@@ -1063,7 +1102,7 @@ injectivity down a shared constructor — and refused otherwise.
 | --- | --- | --- |
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
-| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over the index sort (`Int` or the declared sort) first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
+| `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over the index sort (`Int` or the declared sort) first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index; in a mutual block a peer field is bound at its index, and a peer container field binds its index variable (`Seq(Odd(A, k))`) while its container hypothesis belongs to the joint principle, since the per-sort motive ranges over the target sort | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |
@@ -2463,6 +2502,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a container field's computed index expression that is no term at the index sort (`data_container_computed_not_term`) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
 | a mutual indexed peer field whose constraint leaves its index out of the result index (`data_mutual_index_unresolved`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a mutual block mixing an indexed and an unindexed family at an index no field binds (`data_mutual_index_mixed`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a container-wrapped peer field in a mutual indexed block whose constraint leaves its index out of the result index (`data_mutual_container_unresolved`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
+| a container-wrapped peer field in a mutual indexed block at the wrong index sort (`data_mutual_container_sort`) | `<c>'s field writes Seq <F>(<args>, <v>) and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |
 | a match arm that does not refine the fibre index (`match_index_refinement`, `head_int_positive_index`, `dependent_pair_indices`) | `the <c> arm of match on <X> has sort <arm>, and <f>'s result is <result>: the constructor's index constraint is <constraint>, so the arm does not refine the fibre index` |
 | an `absurd` arm whose index constraint does not contradict the scrutinee's index (`head_int_not_absurd`) | `the <c> arm of match on <X> writes an absurd body, and the arm's index constraint <constraint> does not contradict the scrutinee's index <index> by the index sort's apartness` |

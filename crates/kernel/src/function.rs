@@ -2370,8 +2370,9 @@ fn check_arm(
             .iter()
             .enumerate()
             .filter_map(|(position, field)| {
-                let nesting = field.recursion_with(data, datatypes.all())?;
-                (!nesting.containers.is_empty()).then(|| arm.binders[position].as_str())
+                field
+                    .container_occurrence(data, datatypes.all())
+                    .map(|_| arm.binders[position].as_str())
             })
             .collect(),
         _ => BTreeSet::new(),
