@@ -467,6 +467,22 @@ fn each_refusal_names_its_reason() {
              component 0 is Nat",
         ),
         (
+            "data_container_computed_unbound",
+            "node's field writes Seq Tree(A, Nat_succ(j)) and j is neither a local index variable \
+             of the constructor nor a declaration parameter, so Tree's term component 0 is out of \
+             scope",
+        ),
+        (
+            "data_container_computed_sort",
+            "nodeI's field writes Seq TreeI(A, Nat_succ(Nat_zero)) and its term Nat_succ(Nat_zero) \
+             has sort Nat, and TreeI's term component 0 is Int",
+        ),
+        (
+            "data_container_computed_not_term",
+            "node's field writes Seq Tree(A, Nat_succ(k, k)) and its term `Nat_succ(k, k)` is no \
+             term at Nat, Tree's term component 0",
+        ),
+        (
             "data_mutual_index_unresolved",
             "esucc's recursive field is at index k, and its constraint `n = Nat_zero` puts the \
              result index outside that field's index",
@@ -815,6 +831,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_container_index_undetermined", "Tree"),
         ("data_container_index_outside", "Tree"),
         ("data_container_index_sort", "Tree"),
+        ("data_container_computed_unbound", "Tree"),
+        ("data_container_computed_sort", "TreeI"),
+        ("data_container_computed_not_term", "Tree"),
         ("data_mutual_index_unresolved", "Even"),
         ("data_mutual_index_mixed", "Even"),
         ("data_field_unsorted", "A"),

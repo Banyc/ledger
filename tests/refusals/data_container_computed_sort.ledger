@@ -1,0 +1,6 @@
+# A container field's index expression at the wrong index sort: `TreeI` is indexed by `Int`, and
+# `Nat_succ(Nat_zero)` has sort `Nat`.
+data Nat = zero | succ(Nat)
+data TreeI(A, n : Int) =
+  leafI at n = 0 |
+  nodeI(Seq(TreeI(A, Nat_succ(Nat_zero))), A) at n = 1

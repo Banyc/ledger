@@ -625,9 +625,25 @@ impl Data {
                                 field.text()
                             ));
                         }
+                        let under_container = field
+                            .recursion_with(self, containers)
+                            .is_some_and(|nesting| !nesting.containers.is_empty());
                         for term in trailing {
                             if let Term::Var(variable) = term {
-                                bound.push(variable.clone());
+                                if index_constructor(containers, variable).is_none()
+                                    && !self.value_params.iter().any(|p| &p.name == variable)
+                                {
+                                    bound.push(variable.clone());
+                                }
+                            } else if under_container {
+                                let mut variables = BTreeSet::new();
+                                index_term_variables(
+                                    term,
+                                    containers,
+                                    &self.value_params,
+                                    &mut variables,
+                                );
+                                bound.extend(variables);
                             } else {
                                 return Err(format!(
                                     "{}'s recursive field writes {}, and a recursive field is at a \
@@ -823,6 +839,25 @@ impl Data {
                 }
             }
             let siblings = self.mutual_siblings(containers);
+            for constraint in &constructor.constraints {
+                let Some(index) = self
+                    .indices
+                    .iter()
+                    .find(|index| index.name == constraint.name)
+                else {
+                    continue;
+                };
+                let mut variables = BTreeSet::new();
+                index_term_variables(
+                    &constraint.value,
+                    containers,
+                    &self.value_params,
+                    &mut variables,
+                );
+                for variable in variables {
+                    local.entry(variable).or_insert_with(|| index.sort.clone());
+                }
+            }
             for field in &constructor.fields {
                 let mut sorts = Vec::new();
                 indexed_sorts(&field.sort, &mut sorts);
@@ -843,7 +878,9 @@ impl Data {
                         else {
                             continue;
                         };
-                        if let Term::Var(variable) = term {
+                        if let Term::Var(variable) = term
+                            && index_constructor(containers, variable).is_none()
+                        {
                             local
                                 .entry(variable.clone())
                                 .or_insert_with(|| index.sort.clone());
@@ -2880,6 +2917,35 @@ fn term_vars(term: &Term, into: &mut BTreeSet<Name>) {
         Term::Call(_, args) | Term::Apply(_, args) => {
             for arg in args {
                 term_vars(arg, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The local index variables an index expression mentions: every variable except the index sort's
+/// own constructors and the declaration's parameters.
+fn index_term_variables(
+    term: &Term,
+    containers: &BTreeMap<Name, Data>,
+    parameters: &[IndexParam],
+    into: &mut BTreeSet<Name>,
+) {
+    match term {
+        Term::Var(name) => {
+            if index_constructor(containers, name).is_none()
+                && !parameters.iter().any(|parameter| &parameter.name == name)
+            {
+                into.insert(name.clone());
+            }
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            index_term_variables(a, containers, parameters, into);
+            index_term_variables(b, containers, parameters, into);
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for argument in args {
+                index_term_variables(argument, containers, parameters, into);
             }
         }
         _ => {}

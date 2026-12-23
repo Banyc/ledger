@@ -784,6 +784,44 @@ fn an_indexed_container_family_checks_with_its_laws_and_structural_definition() 
     }
 }
 
+/// A container field at a computed index expression: `Tree` at `Seq(Tree(A, Nat_succ(k)))`,
+/// `TreeI` at `Seq(TreeI(A, k + 1))` and `Tree2` at `Seq(Tree2(A, Nat_succ(Nat_succ(k))))`, with
+/// their laws, structural fold definitions and fibre induction.
+#[test]
+fn a_container_field_at_a_computed_index_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/container_computed.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Tree",
+        "ok   lemma Tree_node_inj",
+        "ok   lemma Tree_apart",
+        "ok   fun    Count",
+        "ok   lemma Count_node",
+        "ok   fun    Zero",
+        "ok   lemma Tree_zero",
+        "ok   lemma Tree_one",
+        "ok   data   TreeI",
+        "ok   lemma TreeI_nodeI_inj",
+        "ok   lemma TreeI_apart",
+        "ok   fun    CountI",
+        "ok   lemma CountI_nodeI",
+        "ok   fun    ZeroI",
+        "ok   lemma TreeI_zeroI",
+        "ok   data   Tree2",
+        "ok   lemma Tree2_node2_inj",
+        "ok   lemma Tree2_apart",
+        "ok   fun    Count2",
+        "ok   lemma Count2_node2",
+        "ok   fun    Zero2",
+        "ok   lemma Tree2_zero2",
+        "23 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter:
 /// `Vec(A, n)` is indexed by `Bag A`, its constraints are `Bag`'s constructor terms at `A`, and its
 /// laws, structural definitions and fibre lemma check.

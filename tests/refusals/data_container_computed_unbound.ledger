@@ -1,0 +1,7 @@
+# A container field's index expression naming an unbound variable: `j` is neither a local index
+# variable of the constructor nor a declaration parameter, so `Seq(Tree(A, Nat_succ(j)))` cannot
+# instantiate.
+data Nat = zero | succ(Nat)
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Tree(A, Nat_succ(j))), A) at n = Nat_succ(k)

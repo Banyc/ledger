@@ -478,8 +478,8 @@ pub fn bind_index_pattern(
     actual: &Term,
     bindings: &mut BTreeMap<Name, Term>,
 ) -> Result<(), String> {
-    match pattern {
-        Term::Var(variable)
+    match (pattern, actual) {
+        (Term::Var(variable), _)
             if !matches!(actual, Term::Var(name) if name == variable)
                 || !bindings.contains_key(variable) =>
         {
@@ -493,6 +493,28 @@ pub fn bind_index_pattern(
                     Ok(())
                 }
             }
+        }
+        (Term::Call(left, left_args), Term::Call(right, right_args))
+            if left == right && left_args.len() == right_args.len() =>
+        {
+            for (pattern, actual) in left_args.iter().zip(right_args) {
+                bind_index_pattern(pattern, actual, bindings)?;
+            }
+            Ok(())
+        }
+        (Term::Apply(left, left_args), Term::Apply(right, right_args))
+            if left == right && left_args.len() == right_args.len() =>
+        {
+            for (pattern, actual) in left_args.iter().zip(right_args) {
+                bind_index_pattern(pattern, actual, bindings)?;
+            }
+            Ok(())
+        }
+        (Term::Add(left_a, left_b), Term::Add(right_a, right_b))
+        | (Term::Sub(left_a, left_b), Term::Sub(right_a, right_b))
+        | (Term::Mul(left_a, left_b), Term::Mul(right_a, right_b)) => {
+            bind_index_pattern(left_a, right_a, bindings)?;
+            bind_index_pattern(left_b, right_b, bindings)
         }
         _ => {
             let left = crate::sort::normalize_index(pattern);

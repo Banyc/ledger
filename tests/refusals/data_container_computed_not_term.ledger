@@ -1,0 +1,6 @@
+# A container field's index expression that is no term at the index sort: `Nat_succ` is the index
+# sort's one-field constructor, so applying it to two arguments is no term at `Nat`.
+data Nat = zero | succ(Nat)
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Tree(A, Nat_succ(k, k))), A) at n = Nat_succ(k)

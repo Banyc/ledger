@@ -1,0 +1,132 @@
+# A recursive container field at a computed index expression: `Tree(A, n)`'s `node` field is
+# `Seq(Tree(A, Nat_succ(k)))` at the local index variable `k` inside the constructor application, so
+# the container field binds `k` and the constraint `n = Nat_succ(k)` determines the result index.
+# `docs/shape.md` §2.4 states the form.
+data Nat = zero | succ(Nat)
+
+data Tree(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Tree(A, Nat_succ(k))), A) at n = Nat_succ(k)
+
+# The constructor is injective at its shared index, including the container field at its computed
+# index.
+lemma Tree_node_inj(c : Seq(Tree(A, Nat_succ(k))), a : A, d : Seq(Tree(A, Nat_succ(k))), b : A):
+  given 1: Tree_node(c, a) = Tree_node(d, b)
+  prove: c = d && a = b
+  proof:
+    2. c = d && a = b by data_inj(1)
+
+# The two constructors constrain disjoint index fibres.
+lemma Tree_apart(c : Seq(Tree(A, Nat_succ(k))), a : A):
+  given 1: Tree_leaf = Tree_node(c, a)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition over the tree folding the children at the computed index.
+def Count(t : Tree(A, n)) : Int =
+  match t with
+  | leaf => 0
+  | node(children, a) => 1 + fold(children, 0, x, acc, Count(x) + acc)
+
+lemma Count_node(c : Seq(Tree(A, Nat_succ(k))), a : A):
+  prove: Count(Tree_node(c, a)) = 1 + fold(c, 0, x, acc, Count(x) + acc)
+  proof:
+    1. Count(Tree_node(c, a)) = 1 + fold(c, 0, x, acc, Count(x) + acc) by eq_refl
+
+# Fibre induction: the container field's entries satisfy the motive at the computed index
+# `Nat_succ(k)`.
+def Zero(t : Tree(A, n)) : Nat =
+  match t with
+  | leaf => Nat_zero
+  | node(children, a) => Nat_zero
+
+lemma Tree_zero(n : Nat):
+  given 1: Zero(Tree_leaf) = Nat_zero
+  given 2: all k in Nat: all c in Seq(Tree(A, Nat_succ(k))): all a in A: (filter(c, x, Zero(x) = Nat_zero) = c) => Zero(Tree_node(c, a)) = Nat_zero
+  prove: all t in Tree(A, n): Zero(t) = Nat_zero
+  proof:
+    3. all t in Tree(A, n): Zero(t) = Nat_zero by data_induction(1, 2, P = Zero(t) = Nat_zero)
+
+lemma Tree_one(c : Seq(Tree(A, Nat_succ(Nat_zero))), a : A):
+  prove: Tree_node(c, a) = Tree_node(c, a)
+  proof:
+    1. Tree_node(c, a) = Tree_node(c, a) by eq_refl
+
+# The `Int` form at the arithmetic computed index `k + 1`.
+data TreeI(A, n : Int) =
+  leafI at n = 0 |
+  nodeI(Seq(TreeI(A, k + 1)), A) at n = k + 1
+
+lemma TreeI_nodeI_inj(c : Seq(TreeI(A, k + 1)), a : A, d : Seq(TreeI(A, k + 1)), b : A):
+  given 1: TreeI_nodeI(c, a) = TreeI_nodeI(d, b)
+  prove: c = d && a = b
+  proof:
+    2. c = d && a = b by data_inj(1)
+
+lemma TreeI_apart(c : Seq(TreeI(A, k + 1)), a : A):
+  given 1: TreeI_leafI = TreeI_nodeI(c, a)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def CountI(t : TreeI(A, n)) : Int =
+  match t with
+  | leafI => 0
+  | nodeI(children, a) => 1 + fold(children, 0, x, acc, CountI(x) + acc)
+
+lemma CountI_nodeI(c : Seq(TreeI(A, k + 1)), a : A):
+  prove: CountI(TreeI_nodeI(c, a)) = 1 + fold(c, 0, x, acc, CountI(x) + acc)
+  proof:
+    1. CountI(TreeI_nodeI(c, a)) = 1 + fold(c, 0, x, acc, CountI(x) + acc) by eq_refl
+
+def ZeroI(t : TreeI(A, n)) : Int =
+  match t with
+  | leafI => 0
+  | nodeI(children, a) => 0
+
+lemma TreeI_zeroI(n : Int):
+  given 1: ZeroI(TreeI_leafI) = 0
+  given 2: all k in Z: all c in Seq(TreeI(A, k + 1)): all a in A: (filter(c, x, ZeroI(x) = 0) = c) => ZeroI(TreeI_nodeI(c, a)) = 0
+  prove: all t in TreeI(A, n): ZeroI(t) = 0
+  proof:
+    3. all t in TreeI(A, n): ZeroI(t) = 0 by data_induction(1, 2, P = ZeroI(t) = 0)
+
+# The composition at a declared-sort index: `Nat_succ(Nat_succ(k))`.
+data Tree2(A, n : Nat) =
+  leaf2 at n = Nat_zero |
+  node2(Seq(Tree2(A, Nat_succ(Nat_succ(k)))), A) at n = Nat_succ(Nat_succ(k))
+
+lemma Tree2_node2_inj(c : Seq(Tree2(A, Nat_succ(Nat_succ(k)))), a : A, d : Seq(Tree2(A, Nat_succ(Nat_succ(k)))), b : A):
+  given 1: Tree2_node2(c, a) = Tree2_node2(d, b)
+  prove: c = d && a = b
+  proof:
+    2. c = d && a = b by data_inj(1)
+
+lemma Tree2_apart(c : Seq(Tree2(A, Nat_succ(Nat_succ(k)))), a : A):
+  given 1: Tree2_leaf2 = Tree2_node2(c, a)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def Count2(t : Tree2(A, n)) : Int =
+  match t with
+  | leaf2 => 0
+  | node2(children, a) => 1 + fold(children, 0, x, acc, Count2(x) + acc)
+
+lemma Count2_node2(c : Seq(Tree2(A, Nat_succ(Nat_succ(k)))), a : A):
+  prove: Count2(Tree2_node2(c, a)) = 1 + fold(c, 0, x, acc, Count2(x) + acc)
+  proof:
+    1. Count2(Tree2_node2(c, a)) = 1 + fold(c, 0, x, acc, Count2(x) + acc) by eq_refl
+
+def Zero2(t : Tree2(A, n)) : Int =
+  match t with
+  | leaf2 => 0
+  | node2(children, a) => 0
+
+lemma Tree2_zero2(n : Nat):
+  given 1: Zero2(Tree2_leaf2) = 0
+  given 2: all k in Nat: all c in Seq(Tree2(A, Nat_succ(Nat_succ(k)))): all a in A: (filter(c, x, Zero2(x) = 0) = c) => Zero2(Tree2_node2(c, a)) = 0
+  prove: all t in Tree2(A, n): Zero2(t) = 0
+  proof:
+    3. all t in Tree2(A, n): Zero2(t) = 0 by data_induction(1, 2, P = Zero2(t) = 0)

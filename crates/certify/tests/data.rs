@@ -1506,6 +1506,88 @@ fn the_indexed_container_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A container field at a computed index emits the indexed `Tree` beside its `Seq` helper at the
+/// computed index (`Tree_Seq A (Nat.succ k)`, `TreeI_Seq A (k + 1)` and the composition), its laws,
+/// its fibre principle at the computed index, and the structural and fibre definitions.
+#[test]
+fn a_container_field_at_a_computed_index_emits_its_indexed_container_inductive_and_laws() {
+    let scratch = Scratch::new("container-computed-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/container_computed.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the container computed fixture emits");
+    let module = std::fs::read_to_string(out.join("container_computed.lean"))
+        .expect("the module is written");
+    for line in [
+        "mutual\ninductive Tree (A : Type) : Nat → Type where\n",
+        "  | node : {k : Nat} → Tree_Seq A (Nat.succ k) → A → Tree A (Nat.succ k)\n",
+        "inductive Tree_Seq (A : Type) : Nat → Type where\n",
+        "def Tree_Seq_fold",
+        "noncomputable def Tree_Seq_filter",
+        "theorem Tree_node_injective {A : Type} {k : Nat} (f0 : Tree_Seq A (Nat.succ k)) (f1 : A)",
+        "theorem Tree_leaf_node_apart {A : Type} {k : Nat} (g0 : Tree_Seq A (Nat.succ k))",
+        "theorem Tree_cases",
+        "theorem Tree_principle",
+        "(h_node : ∀ {k : Nat} (x0 : Tree_Seq A (Nat.succ k)) (x1 : A), (Tree_Seq_filter (fun e0 => P (Nat.succ k) e0) x0 = x0) →",
+        "exact Tree.rec",
+        "def Count",
+        "theorem Count_node",
+        "def Zero",
+        "theorem Tree_zero",
+        "inductive TreeI (A : Type) : ℤ → Type where\n",
+        "  | nodeI : {k : ℤ} → TreeI_Seq A (k + 1) → A → TreeI A (k + 1)\n",
+        "theorem TreeI_nodeI_injective",
+        "theorem TreeI_principle",
+        "(h_nodeI : ∀ {k : ℤ} (x0 : TreeI_Seq A (k + 1)) (x1 : A), (TreeI_Seq_filter (fun e0 => P (k + 1) e0) x0 = x0) →",
+        "def CountI",
+        "theorem TreeI_zeroI",
+        "inductive Tree2 (A : Type) : Nat → Type where\n",
+        "  | node2 : {k : Nat} → Tree2_Seq A (Nat.succ (Nat.succ k)) → A → Tree2 A (Nat.succ (Nat.succ k))\n",
+        "theorem Tree2_principle",
+        "(h_node2 : ∀ {k : Nat} (x0 : Tree2_Seq A (Nat.succ (Nat.succ k))) (x1 : A), (Tree2_Seq_filter (fun e0 => P (Nat.succ (Nat.succ k)) e0) x0 = x0) →",
+        "def Count2",
+        "def Zero2",
+        "theorem Tree2_zero2",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The container computed-index fixture builds under the pin: the mutual indexed inductives at the
+/// computed indices, the recursor principles at computed-index container hypotheses, the container
+/// filter and fold, the structural counts and the fibre lemmas.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_container_field_at_a_computed_index_builds_in_lean() {
+    let scratch = Scratch::new("container-computed-lean");
+    let (_, module) = certified_direct(&scratch, "container_computed.ledger", "container_computed");
+    for line in [
+        "inductive Tree (A : Type) : Nat → Type where",
+        "| node : {k : Nat} → Tree_Seq A (Nat.succ k) → A → Tree A (Nat.succ k)",
+        "inductive Tree_Seq (A : Type) : Nat → Type where",
+        "theorem Tree_principle",
+        "def Count",
+        "def Zero",
+        "theorem Tree_zero",
+        "inductive TreeI (A : Type) : ℤ → Type where",
+        "| nodeI : {k : ℤ} → TreeI_Seq A (k + 1) → A → TreeI A (k + 1)",
+        "theorem TreeI_principle",
+        "def CountI",
+        "theorem TreeI_zeroI",
+        "inductive Tree2 (A : Type) : Nat → Type where",
+        "| node2 : {k : Nat} → Tree2_Seq A (Nat.succ (Nat.succ k)) → A → Tree2 A (Nat.succ (Nat.succ k))",
+        "theorem Tree2_principle",
+        "def Count2",
+        "def Zero2",
+        "theorem Tree2_zero2",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A relation with an indexed column emits a `Prop`-valued inductive whose codomain binds the
 /// index column dependently, its constructor telescopes, and its clause facts.
 #[test]
