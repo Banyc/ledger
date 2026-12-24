@@ -733,6 +733,32 @@ fn an_indexed_nat_vec_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A constructor whose result index introduces a fresh index variable: `fzero` at any successor
+/// index, `fsucc` with the recursive field binding the index, its laws, a structural definition,
+/// fibre induction with the fresh variable bound over the index sort, and an impossible arm.
+#[test]
+fn a_fin_fresh_index_checks_with_its_laws_and_structural_definition() {
+    let file = tree("data/fin.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Fin",
+        "ok   lemma Fin_fzero_self",
+        "ok   lemma Fin_fsucc_inj",
+        "ok   lemma Fin_apart",
+        "ok   fun    Fin_to_nat",
+        "ok   lemma Fin_to_nat_fsucc",
+        "ok   lemma Fin_to_nat_fzero",
+        "ok   lemma Fin_fibre",
+        "ok   fun    Fin_empty",
+        "ok   lemma Fin_one",
+        "12 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A telescope: `Tele(A, n)` has a dependent field `x : Vec(A, k)` at the recursive index variable
 /// `k` and its recursive field `Tele(A, k)`, with its laws, a structural definition, fibre induction
 /// and a concrete construction at the constrained tail.

@@ -1,0 +1,4 @@
+# A fresh index variable has one sort: `k` is used at the index sort `Bag A` and at the payload
+# sort `A` in one constructor constraint, a malformed fresh-variable constraint.
+data Bag(A) = bempty | badd(Bag(A), A)
+data Bad(A, n : Bag A) = c at n = Bag_badd(k, k)

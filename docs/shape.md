@@ -654,12 +654,48 @@ the constraint uses; the constraint must still mention every recursive field's i
 `tests/refusals/data_index_undetermined.ledger`, `data_index_field_outside.ledger`,
 `data_index_sort.ledger` and `data_index_malformed.ledger` pin the four Int messages;
 `data_index_sort_parameters.ledger` (`Bag B`) and `data_index_sort_sequence.ledger` (`Seq A`) pin the
-applied-sort refusals; `data_index_constraint_undetermined.ledger` and
-`data_index_constraint_constructor.ledger` pin an undetermined declared-sort constraint and a
-constructor of another sort, and `data_index_constraint_constructor_applied.ledger` the same at an
-applied index sort; `tests/refusals/data_indexed_family.ledger` stays refused because the surface
-indexes an `Int` term on fixed sort parameters and does not reinterpret parameter reordering as an
-index.
+applied-sort refusals; `data_index_constraint_constructor.ledger` pins a constructor of another sort
+and `data_index_constraint_constructor_applied.ledger` the same at an applied index sort;
+`tests/refusals/data_index_fresh_sort.ledger` pins a fresh constructor-introduced index variable
+placed at the wrong index sort (`Bad's constraint `n = Bag_badd(Bag_bempty, k)` introduces k at
+sort A, and the index sort is Bag(A): a constructor-introduced index variable is typed at the index
+sort`), and `data_index_fresh_inconsistent.ledger` pins a fresh variable used at two sorts in one
+constraint (`Bad's constraint `n = Bag_badd(k, k)` uses k at both Bag(A) and A: a
+constructor-introduced index variable has one sort`); `tests/refusals/data_indexed_family.ledger`
+stays refused because the surface indexes an `Int` term on fixed sort parameters and does not
+reinterpret parameter reordering as an index.
+
+#### A constructor's result index introduces a fresh index variable (the `Fin` form)
+
+A variable in a declared-sort index constraint that **no field binds** is a constructor-introduced
+(implicitly quantified) index variable: `data Nat = zero | succ(Nat)`, `data Fin(A, n : Nat) =
+fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)`. `fzero`'s constraint names the
+fresh `k` at the index sort, so `Fin_fzero` has sort `Fin(A, Nat_succ(k))` for any `k`; `fsucc`'s
+recursive field `Fin(A, k)` binds `k` as before and its constraint determines `Nat_succ(k)`. The
+freshness is structural (`ast::constructor_fresh_vars` is the variables of the constraint no field's
+index binds, typed at the index sort) and the constraint's constructors type each fresh variable at
+its position: `Bag_badd(Bag_bempty, k)` refuses `k` at the payload sort `A` rather than the index
+sort `Bag A`, `Bag_badd(k, k)` refuses one variable at two sorts, and an `Int` constraint variable
+no field binds stays the existing `data_index_undetermined` refusal. A constructor application
+allocates a fresh term metavariable for each constructor-introduced variable and unifies it with the
+expected result index, so `Fin_fzero` applies at any `Nat_succ(k)`; `Fin_fsucc(xs)` infers
+`Nat_succ(k)` from `xs : Fin(A, k)`. A `match` over `Fin` refines the index, and an `absurd` arm
+closes an impossible one (`Fin_empty(v : Fin(A, Nat_zero))` emits `nomatch v`). Fibre
+`data_induction` binds the fresh variable in the constructor's step hypothesis (`all k in Nat: …` for
+`fzero`, the recursive field's index for `fsucc`). `tests/data/fin.ledger` checks `12 checked, 0
+refused`, pinned by `crates/cli/tests/data.rs::a_fin_fresh_index_checks_with_its_laws_and_structural_definition`
+and emitted/built by
+`crates/certify/tests/data.rs::a_fin_fresh_index_emits_its_indexed_inductive_and_laws` and
+`the_fin_fresh_index_builds_in_lean`.
+
+Lean emission writes `inductive Fin (A : Type) : Nat → Type where | fzero : {k : Nat} → Fin A
+(Nat.succ k) | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)`, with `Fin_fzero_injective`
+(trivial at the empty field conjunction), `Fin_fsucc_injective`, `Fin_fzero_fsucc_apart`,
+`Fin_cases` (`∃ (k : Nat), «idx0» = Nat.succ k ∧ HEq u (Fin.fzero : Fin A (Nat.succ k))` beside the
+`fsucc` disjunct), and `Fin_principle` at the fibre motive with
+`(h_fzero : ∀ {k : Nat}, P (Nat.succ k) (Fin.fzero : Fin A (Nat.succ k)))` and the recursor minor
+`(fun {k} => h_fzero)`. A structural definition `Fin_to_nat` and the impossible-arm `Fin_empty`
+build under the pin.
 
 A constructor application infers its result index from its recursive fields: `vcons(x, xs)` has
 sort `Vec(A, k + 1)` when `xs : Vec(A, k)`, and a term whose index does not match a constructor's
@@ -886,9 +922,10 @@ sorted like a dependent field's computed index (`Nat_succ(k)` at a declared-sort
 constructor's local index variables from its constraints, named fields and value parameters, and the
 container field binds every variable its index expression mentions. A container field at an index
 the constraint does not bind refuses with the existing index messages:
-`tests/refusals/data_container_index_undetermined.ledger` pins `node's constraint `n = Nat_succ(j)`
-mentions j, which no field's index binds, so it does not determine the constructor's result index`,
-and `tests/refusals/data_container_index_outside.ledger` pins `node's recursive field is at index k,
+`tests/refusals/data_container_index_undetermined.ledger` (whose constraint introduces the fresh
+`j` instead of the field's `k`) pins `node's recursive field is at index k, and its constraint `n =
+Nat_succ(j)` puts the result index outside that field's index`, and
+`tests/refusals/data_container_index_outside.ledger` pins `node's recursive field is at index k,
 and its constraint `n = Nat_zero` puts the result index outside that field's index`. A container
 field whose element family is at the wrong index sort refuses in the dependent-field check:
 `tests/refusals/data_container_index_sort.ledger` pins `node's field writes Seq Tree(A, m) and its
@@ -1013,7 +1050,10 @@ self recursive field does (`Data::peer_indexed_field` and `Data::mutual_siblings
 `crates/ast/src/decl.rs`), so each constructor's constraint determines its own result index; a peer
 field writes an index the constraint leaves unresolved, or a mutual block mixes an indexed and an
 unindexed family at an index without a constraint, and is refused with the existing index messages
-(`tests/refusals/data_mutual_index_unresolved.ledger`, `data_mutual_index_mixed.ledger`). The laws
+(`tests/refusals/data_mutual_index_unresolved.ledger` pins the first;
+`data_mutual_index_mixed.ledger` pins `osucc's field writes Even(A, k) and k is neither a local index
+variable of the constructor nor a declaration parameter, so Even's term component 0 is out of
+scope`). The laws
 are per sort at the constrained constructors, `data_induction` is the per-sort fibre principle over
 the peer field's index variable, and `def CountEven`/`CountOdd` recurse through the peer field.
 Lean 4.35 accepts the direct mutual indexed block — `mutual inductive Even (A : Type) : Nat → Type`
@@ -2482,7 +2522,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
 | a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
 | an applied index sort that is not a declared data sort applied to the family's own parameters (`data_index_sort_parameters`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to the family's own parameters: a sort index (a family indexed by types) stays out of scope` |
-| an index constraint mentioning a variable no field's index binds (`data_index_undetermined`, `data_index_constraint_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| an index constraint mentioning a variable no field's index binds at an `Int` index (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a constructor-introduced index variable at a sort other than the index sort (`data_index_fresh_sort`) | `<X>'s constraint `<n> = <term>` introduces <v> at sort <S>, and the index sort is <I>: a constructor-introduced index variable is typed at the index sort` |
+| a constructor-introduced index variable used at two sorts in one constraint (`data_index_fresh_inconsistent`) | `<X>'s constraint `<n> = <term>` uses <v> at both <S> and <T>: a constructor-introduced index variable has one sort` |
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
@@ -2495,13 +2537,13 @@ Each of these is a refusal with a message, not a silent pass:
 | a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
-| a container field's occurrence at an index no field binds or the constraint leaves outside the result index (`data_container_index_undetermined`, `data_container_index_outside`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index`; `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
+| a container field's occurrence at an index no field binds or the constraint leaves outside the result index (`data_container_index_undetermined`, `data_container_index_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a container field's element family at the wrong index sort (`data_container_index_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a container field's computed index expression naming an unbound variable (`data_container_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a container field's computed index expression at the wrong index sort (`data_container_computed_sort`) | `<c>'s field writes <sort> and its term <t> has sort <S>, and <F>'s term component <i> is <T>` |
 | a container field's computed index expression that is no term at the index sort (`data_container_computed_not_term`) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |
 | a mutual indexed peer field whose constraint leaves its index out of the result index (`data_mutual_index_unresolved`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
-| a mutual block mixing an indexed and an unindexed family at an index no field binds (`data_mutual_index_mixed`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a mutual block mixing an indexed and an unindexed family at an index no field binds (`data_mutual_index_mixed`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a container-wrapped peer field in a mutual indexed block whose constraint leaves its index out of the result index (`data_mutual_container_unresolved`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a container-wrapped peer field in a mutual indexed block at the wrong index sort (`data_mutual_container_sort`) | `<c>'s field writes Seq <F>(<args>, <v>) and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a fibre induction step not discharging the constructor's index constraint (`data_fibre_step`) | `the given for <c> is `<given>`, and the step says `<stated>`` |

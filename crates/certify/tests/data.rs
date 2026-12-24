@@ -1071,6 +1071,36 @@ fn an_indexed_nat_vec_emits_its_indexed_inductive_and_laws() {
     assert!(!module.contains("\naxiom "), "{module}");
 }
 
+/// A constructor whose result index introduces a fresh index variable emits Lean's indexed
+/// `inductive` with the `{k : Nat}` implicit binder at `fzero`, its laws, the fibre recursor
+/// principle, the structural definition, the impossible-arm `nomatch`, and the fibre lemma.
+#[test]
+fn a_fin_fresh_index_emits_its_indexed_inductive_and_laws() {
+    let scratch = Scratch::new("fin-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/fin.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the fin fixture emits");
+    let module = std::fs::read_to_string(out.join("fin.lean")).expect("the module is written");
+    for line in [
+        "inductive Fin (A : Type) : Nat → Type where\n",
+        "  | fzero : {k : Nat} → Fin A (Nat.succ k)\n",
+        "  | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)\n",
+        "theorem Fin_fzero_injective",
+        "theorem Fin_fsucc_injective",
+        "theorem Fin_fzero_fsucc_apart",
+        "theorem Fin_cases",
+        "theorem Fin_principle",
+        "(h_fzero : ∀ {k : Nat}, P (Nat.succ k) (Fin.fzero : Fin A (Nat.succ k)))",
+        "def Fin_to_nat",
+        "def Fin_empty",
+        "nomatch v",
+        "theorem Fin_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
 /// The positive-index projection omits the unreachable arm, its indexed apartness uses the index
 /// sort's own disjointness and injectivity, and the nested-match forms emit Lean's own `match`.
 #[test]
@@ -1151,6 +1181,33 @@ fn the_indexed_nat_vec_builds_in_lean() {
         "def Length",
         "def Code",
         "theorem Vec_code",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The fresh-index-variable `Fin` family builds under the pin: its indexed inductive with the
+/// implicit `{k : Nat}` constructor binder, its laws, recursor principle, structural definition,
+/// impossible-arm `nomatch` and fibre induction all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_fin_fresh_index_builds_in_lean() {
+    let scratch = Scratch::new("fin-lean");
+    let (_, module) = certified_direct(&scratch, "fin.ledger", "fin");
+    for line in [
+        "inductive Fin (A : Type) : Nat → Type where",
+        "| fzero : {k : Nat} → Fin A (Nat.succ k)",
+        "| fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)",
+        "theorem Fin_fzero_injective",
+        "theorem Fin_fsucc_injective",
+        "theorem Fin_fzero_fsucc_apart",
+        "theorem Fin_cases",
+        "theorem Fin_principle",
+        "def Fin_to_nat",
+        "def Fin_empty",
+        "theorem Fin_fibre",
+        "theorem Fin_one",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

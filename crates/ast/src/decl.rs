@@ -693,26 +693,48 @@ impl Data {
                     let mut value_vars = BTreeSet::new();
                     let declared_index = self.index_data(index, containers);
                     if let Some(sort) = declared_index {
-                        check_index_term(
+                        let mut locals: BTreeMap<Name, SortName> = BTreeMap::new();
+                        for field in &constructor.fields {
+                            if let Some(name) = &field.name {
+                                locals.insert(name.clone(), field.sort.clone());
+                            }
+                            if let Some(name) = &field.index_var {
+                                locals.insert(name.clone(), field.sort.clone());
+                            }
+                        }
+                        for variable in &bound {
+                            locals
+                                .entry(variable.clone())
+                                .or_insert_with(|| index.sort.clone());
+                        }
+                        for parameter in &self.value_params {
+                            locals.insert(parameter.name.clone(), parameter.sort.clone());
+                        }
+                        let mut fresh = BTreeMap::new();
+                        check_declared_index_term(
                             self.name.as_str(),
-                            constructor,
                             sort,
+                            index,
                             containers,
                             &constraint.name,
                             &constraint.value,
                             &constraint.value,
+                            &index.sort,
+                            &locals,
+                            &mut fresh,
                             &mut value_vars,
                         )?;
                     } else {
                         index_vars(&constraint.value, &mut value_vars);
-                    }
-                    for variable in &value_vars {
-                        if !bound.contains(variable) && !named.contains(variable) {
-                            return Err(format!(
-                                "{}'s constraint `{} = {}` mentions {variable}, which no field's index \
-                                 binds, so it does not determine the constructor's result index",
-                                constructor.name, constraint.name, constraint.value
-                            ));
+                        for variable in &value_vars {
+                            if !bound.contains(variable) && !named.contains(variable) {
+                                return Err(format!(
+                                    "{}'s constraint `{} = {}` mentions {variable}, which no field's \
+                                     index binds, so it does not determine the constructor's result \
+                                     index",
+                                    constructor.name, constraint.name, constraint.value
+                                ));
+                            }
                         }
                     }
                     for variable in &bound {
@@ -900,7 +922,7 @@ impl Data {
                 for (name, _, terms) in &sorts {
                     let target = if *name == &self.name {
                         self
-                    } else if siblings.contains(*name) {
+                    } else if self.indexed() && siblings.contains(*name) {
                         let Some(peer) = containers.get(*name) else {
                             continue;
                         };
@@ -2879,6 +2901,205 @@ fn check_index_term(
     }
 }
 
+/// The sort a constructor field of the index sort carries at an instance of that index sort:
+/// the declared sort itself when the field recurses, the supplied argument for one of the index
+/// sort's parameters, and the field's own sort otherwise.
+fn index_field_sort(
+    index_sort: &SortName,
+    index_data: &Data,
+    field: &Field,
+    containers: &BTreeMap<Name, Data>,
+) -> SortName {
+    let substitute = |sort: &SortName| match sort {
+        SortName::Opaque(name) => {
+            if let SortName::Applied(_, arguments) = index_sort
+                && let Some(position) = index_data.params.iter().position(|param| param == name)
+            {
+                return arguments
+                    .get(position)
+                    .cloned()
+                    .unwrap_or_else(|| sort.clone());
+            }
+            if name == &index_data.name && field.arguments.is_empty() {
+                return index_sort.clone();
+            }
+            sort.clone()
+        }
+        other => other.clone(),
+    };
+    let mut resolved = field.sort.clone();
+    if let SortName::Opaque(name) = &field.sort
+        && name == &index_data.name
+    {
+        return index_sort.clone();
+    }
+    match &mut resolved {
+        SortName::Opaque(name) => {
+            if let SortName::Applied(_, arguments) = index_sort
+                && let Some(position) = index_data.params.iter().position(|param| param == name)
+            {
+                return arguments
+                    .get(position)
+                    .cloned()
+                    .unwrap_or_else(|| resolved.clone());
+            }
+        }
+        SortName::Applied(_, arguments) => {
+            for argument in arguments.iter_mut() {
+                *argument = substitute(argument);
+            }
+        }
+        SortName::Seq(inner) | SortName::Set(inner) => {
+            **inner = substitute(inner);
+        }
+        _ => {}
+    }
+    let _ = containers;
+    resolved
+}
+
+/// Read a declared-sort index constraint as a term typed at the index sort over the constructor's
+/// fields and constructor-introduced index variables, collecting every variable it mentions and
+/// every fresh variable with its sort.
+#[allow(clippy::too_many_arguments)]
+fn check_declared_index_term(
+    family: &str,
+    sort: &Data,
+    index: &IndexParam,
+    containers: &BTreeMap<Name, Data>,
+    constraint_name: &str,
+    constraint_value: &Term,
+    term: &Term,
+    expected: &SortName,
+    locals: &BTreeMap<Name, SortName>,
+    fresh: &mut BTreeMap<Name, SortName>,
+    vars: &mut BTreeSet<Name>,
+) -> Result<(), String> {
+    let variable = |name: &str,
+                    expected: &SortName,
+                    locals: &BTreeMap<Name, SortName>,
+                    fresh: &mut BTreeMap<Name, SortName>,
+                    vars: &mut BTreeSet<Name>|
+     -> Result<(), String> {
+        vars.insert(name.to_owned());
+        if let Some(held) = locals.get(name) {
+            if !same_index_sort(held, expected) {
+                return Err(format!(
+                    "{family}'s constraint `{constraint_name} = {constraint_value}` uses {name} at \
+                     sort {expected}, and {name} is {held}: a declared-sort index constraint uses \
+                     its fields at their sorts"
+                ));
+            }
+            return Ok(());
+        }
+        if let Some(held) = fresh.get(name) {
+            if !same_index_sort(held, expected) {
+                return Err(format!(
+                    "{family}'s constraint `{constraint_name} = {constraint_value}` uses {name} at \
+                     both {held} and {expected}: a constructor-introduced index variable has one \
+                     sort"
+                ));
+            }
+            return Ok(());
+        }
+        if !same_index_sort(expected, &index.sort) {
+            return Err(format!(
+                "{family}'s constraint `{constraint_name} = {constraint_value}` introduces {name} \
+                 at sort {expected}, and the index sort is {}: a constructor-introduced index \
+                 variable is typed at the index sort",
+                index.sort
+            ));
+        }
+        fresh.insert(name.to_owned(), expected.clone());
+        Ok(())
+    };
+    match term {
+        Term::Var(name) => match index_constructor(containers, name) {
+            Some((owner, declared)) if owner.name == sort.name => {
+                if declared.fields.is_empty() {
+                    if !same_index_sort(expected, &index.sort) {
+                        return Err(format!(
+                            "{family}'s constraint `{constraint_name} = {constraint_value}` writes \
+                             {name} at sort {}, and {expected} is expected: a declared-sort index \
+                             constraint uses its fields at their sorts",
+                            index.sort
+                        ));
+                    }
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{family}'s constraint `{constraint_name} = {constraint_value}` names {name} \
+                         with no arguments, and {name} carries {} field(s)",
+                        declared.fields.len()
+                    ))
+                }
+            }
+            Some((owner, _)) => Err(format!(
+                "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, which \
+                 constructs {}, and the index sort {} is not {}: a declared-sort index compares \
+                 constructors of its own sort",
+                owner.name, sort.name, owner.name
+            )),
+            None => variable(name, expected, locals, fresh, vars),
+        },
+        Term::Call(name, args) => match index_constructor(containers, name) {
+            Some((owner, declared)) if owner.name == sort.name => {
+                if args.len() != declared.fields.len() {
+                    return Err(format!(
+                        "{family}'s constraint `{constraint_name} = {constraint_value}` applies \
+                         {name} to {} argument(s), and {name} carries {} field(s)",
+                        args.len(),
+                        declared.fields.len()
+                    ));
+                }
+                if !same_index_sort(expected, &index.sort) {
+                    return Err(format!(
+                        "{family}'s constraint `{constraint_name} = {constraint_value}` writes \
+                         {term} at sort {}, and {expected} is expected: a declared-sort index \
+                         constraint uses its fields at their sorts",
+                        index.sort
+                    ));
+                }
+                for (argument, field) in args.iter().zip(&declared.fields) {
+                    let field_sort = index_field_sort(&index.sort, sort, field, containers);
+                    check_declared_index_term(
+                        family,
+                        sort,
+                        index,
+                        containers,
+                        constraint_name,
+                        constraint_value,
+                        argument,
+                        &field_sort,
+                        locals,
+                        fresh,
+                        vars,
+                    )?;
+                }
+                Ok(())
+            }
+            Some((owner, _)) => Err(format!(
+                "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, which \
+                 constructs {}, and the index sort {} is not {}: a declared-sort index compares \
+                 constructors of its own sort",
+                owner.name, sort.name, owner.name
+            )),
+            None => Err(format!(
+                "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, which \
+                 is no constructor of the index sort {}: a declared-sort index compares constructors \
+                 of its own sort",
+                sort.name
+            )),
+        },
+        other => Err(format!(
+            "{family}'s constraint `{constraint_name} = {constraint_value}` writes {other}, which \
+             is no constructor application at the index sort {}: a declared-sort index compares \
+             constructors of its own sort",
+            sort.name
+        )),
+    }
+}
+
 /// The resolved index constraints of one constructor: one value term per declared index component,
 /// and the free local index variables that become implicit index fields (`refl`'s `x` in `Id`).
 #[derive(Clone, Debug)]
@@ -2986,6 +3207,78 @@ fn index_term_variables(
         }
         _ => {}
     }
+}
+
+/// Every variable a constructor's fields bind when its constraint is read: a named field, a
+/// synthesized index field, and every variable in a field's index terms.
+pub fn constructor_field_vars(
+    data: &Data,
+    constructor: &Constructor,
+    containers: &BTreeMap<Name, Data>,
+) -> BTreeSet<Name> {
+    let mut bound = BTreeSet::new();
+    for field in &constructor.fields {
+        if let Some(name) = &field.name {
+            bound.insert(name.clone());
+        }
+        if let Some(name) = &field.index_var {
+            bound.insert(name.clone());
+        }
+        let mut sorts = Vec::new();
+        indexed_sorts(&field.sort, &mut sorts);
+        for (family, _, terms) in sorts {
+            let target = if family == &data.name {
+                Some(data)
+            } else {
+                containers.get(family)
+            };
+            let leading = target.map(|target| target.value_params.len()).unwrap_or(0);
+            for term in terms.iter().skip(leading) {
+                term_vars(term, &mut bound);
+            }
+        }
+    }
+    bound
+}
+
+/// The index variables a constructor introduces: the variables of its single declared-sort index
+/// constraint that no field binds, each typed at the index sort.
+pub fn constructor_fresh_vars(
+    data: &Data,
+    constructor: &Constructor,
+    containers: &BTreeMap<Name, Data>,
+) -> Vec<(Name, SortName)> {
+    if data.indices.len() != 1 {
+        return Vec::new();
+    }
+    let Some(index) = data.index() else {
+        return Vec::new();
+    };
+    if data.index_data(index, containers).is_none() {
+        return Vec::new();
+    }
+    let bound = constructor_field_vars(data, constructor, containers);
+    let mut fresh = Vec::new();
+    for constraint in &constructor.constraints {
+        let mut variables = BTreeSet::new();
+        index_term_variables(
+            &constraint.value,
+            containers,
+            &data.value_params,
+            &mut variables,
+        );
+        for variable in variables {
+            if bound.contains(&variable)
+                || data.params.contains(&variable)
+                || fresh.iter().any(|(held, _)| held == &variable)
+            {
+                continue;
+            }
+            fresh.push((variable, index.sort.clone()));
+        }
+    }
+    fresh.sort_by(|left, right| left.0.cmp(&right.0));
+    fresh
 }
 
 /// Resolve a multi-index constructor's equations into one value per component; an equated class

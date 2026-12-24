@@ -392,9 +392,14 @@ fn each_refusal_names_its_reason() {
              variable",
         ),
         (
-            "data_index_constraint_undetermined",
-            "c's constraint `n = Flag_off(k)` mentions k, which no field's index binds, so it does \
-             not determine the constructor's result index",
+            "data_index_fresh_sort",
+            "Bad's constraint `n = Bag_badd(Bag_bempty, k)` introduces k at sort A, and the index \
+             sort is Bag(A): a constructor-introduced index variable is typed at the index sort",
+        ),
+        (
+            "data_index_fresh_inconsistent",
+            "Bad's constraint `n = Bag_badd(k, k)` uses k at both Bag(A) and A: a \
+             constructor-introduced index variable has one sort",
         ),
         (
             "data_index_constraint_constructor",
@@ -453,8 +458,8 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_container_index_undetermined",
-            "node's constraint `n = Nat_succ(j)` mentions j, which no field's index binds, so it \
-             does not determine the constructor's result index",
+            "node's recursive field is at index k, and its constraint `n = Nat_succ(j)` puts the \
+             result index outside that field's index",
         ),
         (
             "data_container_index_outside",
@@ -489,8 +494,8 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_mutual_index_mixed",
-            "esucc's constraint `n = Nat_succ(k)` mentions k, which no field's index binds, so it \
-             does not determine the constructor's result index",
+            "osucc's field writes Even(A, k) and k is neither a local index variable of the \
+             constructor nor a declaration parameter, so Even's term component 0 is out of scope",
         ),
         (
             "data_mutual_container_unresolved",
@@ -826,7 +831,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_sort_parameters", "Bad"),
         ("data_index_sort_sequence", "Bad"),
         ("data_index_malformed", "Bad"),
-        ("data_index_constraint_undetermined", "Bad"),
+        ("data_index_fresh_sort", "Bad"),
+        ("data_index_fresh_inconsistent", "Bad"),
         ("data_index_constraint_constructor", "Bad"),
         ("data_index_constraint_constructor_applied", "Bad"),
         ("data_multi_index_undetermined", "Bad"),
@@ -845,7 +851,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_container_computed_sort", "TreeI"),
         ("data_container_computed_not_term", "Tree"),
         ("data_mutual_index_unresolved", "Even"),
-        ("data_mutual_index_mixed", "Even"),
+        ("data_mutual_index_mixed", "Odd"),
         ("data_mutual_container_unresolved", "Even"),
         ("data_mutual_container_sort", "Even"),
         ("data_field_unsorted", "A"),

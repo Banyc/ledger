@@ -1,0 +1,70 @@
+# A constructor whose result index introduces a fresh index variable: `fzero`'s constraint
+# `n = Nat_succ(k)` names the fresh `k`, so `fzero` has sort `Fin(A, Nat_succ(k))` for any `k`, and
+# `fsucc`'s recursive field `Fin(A, k)` binds `k` as before. `docs/shape.md` §2.4 states the fresh
+# index variable form, its laws and its emission.
+data Nat = zero | succ(Nat)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+# A `fzero` at a successor index: the given fixes its index from the parameter's.
+lemma Fin_fzero_self(v : Fin(A, Nat_succ(k))):
+  given 1: v = Fin_fzero
+  prove: v = Fin_fzero
+  proof:
+    2. v = Fin_fzero by hypothesis(1)
+
+# The recursive constructor is injective at its index.
+lemma Fin_fsucc_inj(xs : Fin(A, k), ys : Fin(A, k)):
+  given 1: Fin_fsucc(xs) = Fin_fsucc(ys)
+  prove: xs = ys
+  proof:
+    2. xs = ys by data_inj(1)
+
+# `fzero` and `fsucc` are apart by the index sort's constructor disjointness.
+lemma Fin_apart(xs : Fin(A, k)):
+  given 1: Fin_fzero = Fin_fsucc(xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# A structural definition over `Fin`: the count of successor fields.
+def Fin_to_nat(v : Fin(A, n)) : Nat =
+  match v with
+  | fzero => Nat_zero
+  | fsucc(xs) => Nat_succ(Fin_to_nat(xs))
+
+lemma Fin_to_nat_fsucc(xs : Fin(A, k)):
+  prove: Fin_to_nat(Fin_fsucc(xs)) = Nat_succ(Fin_to_nat(xs))
+  proof:
+    1. Fin_to_nat(Fin_fsucc(xs)) = Nat_succ(Fin_to_nat(xs)) by eq_refl
+
+lemma Fin_to_nat_fzero:
+  prove: Fin_to_nat(Fin_fzero) = Nat_zero
+  proof:
+    1. Fin_to_nat(Fin_fzero) = Nat_zero by eq_refl
+
+# Fibre induction: the `fzero` step binds the fresh index variable over the index sort, and the
+# `fsucc` step sits at the recursive field's index.
+lemma Fin_fibre(n : Nat):
+  given 1: all k in Nat: Fin_to_nat(Fin_fzero) = Fin_to_nat(Fin_fzero) && Nat_succ(k) = Nat_succ(k)
+  given 2: all k in Nat: all xs in Fin(A, k): (Fin_to_nat(xs) = Fin_to_nat(xs) && k = k) => (Fin_to_nat(Fin_fsucc(xs)) = Fin_to_nat(Fin_fsucc(xs)) && Nat_succ(k) = Nat_succ(k))
+  prove: all v in Fin(A, n): Fin_to_nat(v) = Fin_to_nat(v) && n = n
+  proof:
+    3. all v in Fin(A, n): Fin_to_nat(v) = Fin_to_nat(v) && n = n by data_induction(1, 2, P = Fin_to_nat(v) = Fin_to_nat(v) && n = n)
+
+# An impossible arm: `Fin(A, Nat_zero)` admits neither constructor, and `absurd` closes both.
+def Fin_empty(v : Fin(A, Nat_zero)) : Nat =
+  match v with
+  | fzero => absurd
+  | fsucc(xs) => absurd
+
+# A concrete value: `Fin_fsucc(Fin_fzero)` is a `Fin` at a successor of a successor index.
+lemma Fin_one:
+  prove: Fin_to_nat(Fin_fsucc(Fin_fzero)) = Nat_succ(Nat_zero)
+  proof:
+    1. Fin_to_nat(Fin_fsucc(Fin_fzero)) = Nat_succ(Nat_zero) by eq_refl
+
+lemma Fin_at_zero_succ(xs : Fin(A, Nat_zero)):
+  prove: Fin_fsucc(xs) = Fin_fsucc(xs)
+  proof:
+    1. Fin_fsucc(xs) = Fin_fsucc(xs) by eq_refl

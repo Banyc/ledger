@@ -56,6 +56,55 @@ as before. Requirements:
   no sort/occurs malformed, and an index constraint that introduces a variable of the wrong index
   sort.
 
+## U1 measured
+
+**Landed, complete for the single-index declared-sort form.** A variable in a constructor's
+declared-sort index constraint that no field's index binds is a constructor-introduced index
+variable, typed at the index sort by the constraint's constructor positions
+(`ast::constructor_fresh_vars`, `ast::constructor_field_vars`). `fzero`'s constraint
+`n = Nat_succ(k)` introduces `k : Nat`, so `Fin_fzero` has sort `Fin(A, Nat_succ(k))` for any `k`;
+constructor application allocates a fresh term metavariable for each introduced variable and unifies
+it with the expected index (`kernel::env`), and `data_inj`/`data_disjoint`, `match` refinement,
+`absurd`, composite structural definitions and fibre `data_induction` (which binds the fresh variable
+in the constructor's step) read the declaration as before. The `Int` index keeps the existing
+`data_index_undetermined` refusal (a free `Int` arithmetic variable no field binds is not introduced),
+and `data_multi_index_undetermined` is unchanged. **Surface as written:** `data Nat = zero |
+succ(Nat)`, `data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n =
+Nat_succ(k)`. **Emission:** `inductive Fin (A : Type) : Nat → Type where | fzero : {k : Nat} → Fin
+A (Nat.succ k) | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)`, with `Fin_fzero_injective`
+(`... : True := by exact True.intro`, the empty field conjunction), `Fin_fsucc_injective`,
+`Fin_fzero_fsucc_apart`, `Fin_cases`, `Fin_principle` (`(h_fzero : ∀ {k : Nat}, P (Nat.succ k)
+(Fin.fzero : Fin A (Nat.succ k)))`; recursor minor `(fun {k} => h_fzero)`), `Fin_to_nat`, and
+`Fin_empty` emitting `nomatch v` for an all-`absurd` match. An impossible single arm in a
+non-indexed match keeps the existing omitted-arm shape; an all-unreachable match emits `nomatch`.
+
+**Fixture and refusals.** `tests/data/fin.ledger` states `Nat`, `Fin`, `Fin_fzero_self`,
+`Fin_fsucc_inj`, `Fin_apart`, `Fin_to_nat` with its equations, fibre `Fin_fibre` (with the `all k in
+Nat` `fzero` step and the recursive `fsucc` step), `Fin_empty` (impossible arms), and concrete
+`Fin_one`; it checks **12 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_fin_fresh_index_checks_with_its_laws_and_structural_definition` and
+emitted/built by
+`crates/certify/tests/data.rs::a_fin_fresh_index_emits_its_indexed_inductive_and_laws` and
+`the_fin_fresh_index_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`:
+`data_index_fresh_sort` (`Bad's constraint `n = Bag_badd(Bag_bempty, k)` introduces k at sort A,
+and the index sort is Bag(A): a constructor-introduced index variable is typed at the index sort`)
+and `data_index_fresh_inconsistent` (`Bad's constraint `n = Bag_badd(k, k)` uses k at both Bag(A)
+and A: a constructor-introduced index variable has one sort`). The old
+`data_index_constraint_undetermined.ledger` became a checking form and was removed from the
+refusals; `data_container_index_undetermined.ledger` now refuses because the fresh `j` leaves the
+recursive field's `k` out of the result index (`node's recursive field is at index k, and its
+constraint `n = Nat_succ(j)` puts the result index outside that field's index`), and
+`data_mutual_index_mixed.ledger` now refuses on `Odd`'s unbound peer-field index (`osucc's field
+writes Even(A, k) and k is neither a local index variable of the constructor nor a declaration
+parameter, so Even's term component 0 is out of scope`). The injectivity law for the zero-field
+`fzero` is trivial (`Fin_fzero_injective` states `True`); `Fin_apart` uses `data_disjoint` on the
+two constructors and `Fin_fzero_self` shows `Fin_fzero` at a fixed successor index. **Reduced:** the introduced variable form landed for one declared-sort index
+component (the `Fin` form) and constructor applications with no explicit field for it; a
+constructor-introduced variable in a multi-index component or in an `Int` arithmetic constraint is
+not introduced (the `Int` refusal is pinned unchanged). No `std/` declaration changed:
+`ledger check std/main.ledger` 1348 declarations / 0 refused, `report` 1136 proved / 0 attributed,
+`rules` 38, `primitives` 5, audit 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`.
+
 ## 2. A local abbreviation: `let`
 
 Add a first-order **local abbreviation** in terms and formulas: `let y = t in u`, where `y` binds

@@ -1771,13 +1771,17 @@ fn sort_of_unrecorded(
                         terms.push(sorts.fresh_term());
                     }
                     if data.indexed() {
-                        let result = crate::datatype::constructor_result_index(
-                            data,
-                            index,
-                            &BTreeMap::new(),
-                        )?
-                        .expect("an indexed constructor has a result index");
-                        terms.extend(result);
+                        let constructor = &data.constructors[index];
+                        let mut bindings = BTreeMap::new();
+                        for (variable, _) in
+                            ast::constructor_fresh_vars(data, constructor, env.datatypes().all())
+                        {
+                            bindings.insert(variable, sorts.fresh_term());
+                        }
+                        let result =
+                            crate::datatype::constructor_result_index(data, index, &bindings)?
+                                .expect("an indexed constructor has a result index");
+                        terms.extend(result.into_iter().map(|term| sorts.resolve_term(&term)));
                     }
                     Sort::Indexed(data.name.clone(), terms)
                 } else {
@@ -2132,9 +2136,16 @@ fn sort_of_unrecorded(
                     terms.push(sorts.resolve_term(&raw));
                 }
                 if data.indexed() {
-                    let result = crate::datatype::constructor_result_index(data, index, &indices)?
+                    let constructor = &data.constructors[index];
+                    let mut bindings = indices.clone();
+                    for (variable, _) in
+                        ast::constructor_fresh_vars(data, constructor, env.datatypes().all())
+                    {
+                        bindings.insert(variable, sorts.fresh_term());
+                    }
+                    let result = crate::datatype::constructor_result_index(data, index, &bindings)?
                         .expect("an indexed constructor has a result index");
-                    terms.extend(result);
+                    terms.extend(result.into_iter().map(|term| sorts.resolve_term(&term)));
                 }
                 Sort::Indexed(data.name.clone(), terms)
             } else {
@@ -3241,11 +3252,20 @@ fn well_sorted_atom(
                         .datatype(&left)
                         .map(|data| data.value_params.len())
                         .unwrap_or(0);
-                    let index_same = ia.len() == ib.len()
-                        && ia[leading.min(ia.len())..]
+                    let left_indices = &ia[leading.min(ia.len())..];
+                    let right_indices = &ib[leading.min(ib.len())..];
+                    let mut index_same = ia.len() == ib.len()
+                        && left_indices
                             .iter()
-                            .zip(&ib[leading.min(ib.len())..])
+                            .zip(right_indices)
                             .all(|(left, right)| crate::sort::index_equal(left, right));
+                    if !index_same && ia.len() == ib.len() {
+                        let mut trial = sorts.clone();
+                        if trial.unify_terms(left_indices, right_indices).is_ok() {
+                            *sorts = trial;
+                            index_same = true;
+                        }
+                    }
                     if index_same {
                         let left_values = &ia[..leading.min(ia.len())];
                         let right_values = &ib[..leading.min(ib.len())];

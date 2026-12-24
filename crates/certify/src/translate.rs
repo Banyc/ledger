@@ -1119,6 +1119,12 @@ impl<'a> Ctx<'a> {
                         .fields
                         .iter()
                         .any(|field| field.index_var.is_some())
+                        || !ast::constructor_fresh_vars(
+                            data,
+                            constructor,
+                            self.env.datatypes().all(),
+                        )
+                        .is_empty()
                     {
                         expected_terms
                             .as_ref()

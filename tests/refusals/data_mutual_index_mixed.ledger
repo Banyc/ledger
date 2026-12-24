@@ -1,3 +1,5 @@
+# A mutual block mixing an indexed family with an unindexed one: `Odd`'s peer field writes
+# `Even(A, k)` at an index variable the constructor does not bind.
 data Nat = zero | succ(Nat)
 
 data Even(A, n : Nat) = ezero at n = Nat_zero | esucc(Odd(A)) at n = Nat_succ(k)

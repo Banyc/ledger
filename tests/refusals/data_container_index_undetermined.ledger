@@ -1,4 +1,5 @@
-# A container field's index variable that the constructor's constraint does not bind.
+# A recursive container field binds `k`, but the constructor's constraint introduces the fresh `j`
+# instead, putting the result index outside the field's index.
 data Nat = zero | succ(Nat)
 data Tree(A, n : Nat) =
   leaf at n = Nat_zero |

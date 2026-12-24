@@ -1,4 +1,0 @@
-# A declared-sort index constraint mentions a local index variable no field's index binds: the
-# constraint does not determine the constructor's result index.
-data Flag = on | off(Flag)
-data Bad(A, n : Flag) = c at n = Flag_off(k)

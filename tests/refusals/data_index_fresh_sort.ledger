@@ -1,0 +1,4 @@
+# A constructor-introduced index variable is typed at the index sort: `k` sits in the payload
+# position of `Bag`'s constructor, whose sort is `A` rather than the index sort `Bag A`.
+data Bag(A) = bempty | badd(Bag(A), A)
+data Bad(A, n : Bag A) = c at n = Bag_badd(Bag_bempty, k)

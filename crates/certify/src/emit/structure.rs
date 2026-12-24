@@ -577,7 +577,7 @@ struct Walk<'a> {
 /// The two sides of a constructor equality: the sort both construct, and each side's clause and
 /// fields, which the injectivity and the apartness law are applied to.
 /// The sort, whether built-in, clause, fields and optional index of one constructor application.
-type ApplicationText = (Name, bool, Name, Vec<String>, Option<Vec<Term>>);
+type ApplicationText = (Name, bool, Name, Vec<String>, Option<Vec<Term>>, Sort);
 
 struct Pairing {
     sort: Name,
@@ -1664,7 +1664,7 @@ impl Walk<'_> {
             Sort::Indexed(_, index) => Some(index),
             _ => None,
         };
-        Ok((sort, builtin, clause, written, index))
+        Ok((sort, builtin, clause, written, index, result_sort))
     }
 
     /// The two sides of a constructor equality: the statement's premise, and the two applications.
@@ -1676,9 +1676,25 @@ impl Walk<'_> {
                  `{premise}`"
             ));
         };
-        let (sort, builtin, before, before_fields, before_index) =
+        let (sort, builtin, before, before_fields, mut before_index, before_sort) =
             self.application(number, left)?;
-        let (other, _, after, after_fields, after_index) = self.application(number, right)?;
+        let (other, _, after, after_fields, mut after_index, after_sort) =
+            self.application(number, right)?;
+        if let (Sort::Indexed(left_family, _), Sort::Indexed(right_family, _)) =
+            (self.sorts.find(&before_sort), self.sorts.find(&after_sort))
+            && left_family == right_family
+        {
+            let mut trial = self.sorts.clone();
+            if trial.unify(&before_sort, &after_sort).is_ok() {
+                if let Sort::Indexed(_, terms) = trial.find(&before_sort) {
+                    before_index = Some(terms);
+                }
+                if let Sort::Indexed(_, terms) = trial.find(&after_sort) {
+                    after_index = Some(terms);
+                }
+                *self.sorts = trial;
+            }
+        }
         if sort != other {
             return Err(format!(
                 "{before} constructs {sort} and {after} constructs {other}, and two declared sorts \
@@ -1837,11 +1853,26 @@ impl Walk<'_> {
         arguments.extend(second_fields);
         if indexed {
             let components = data.indices.len().max(1);
-            for _ in 0..components {
-                arguments.push("(by omega)".to_owned());
+            for component in 0..components {
+                let equal = match (&before_index, &after_index) {
+                    (Some(left), Some(right)) => left
+                        .get(component)
+                        .zip(right.get(component))
+                        .is_some_and(|(left, right)| kernel::sort::index_equal(left, right)),
+                    _ => false,
+                };
+                arguments.push(if equal {
+                    "rfl".to_owned()
+                } else {
+                    "(by omega)".to_owned()
+                });
             }
         }
-        arguments.push(held);
+        if indexed {
+            arguments.push(format!("(heq_of_eq {held})"));
+        } else {
+            arguments.push(held);
+        }
         Ok(lines_at(
             depth,
             &[format!("exact {law} {}", arguments.join(" "))],

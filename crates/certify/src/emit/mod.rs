@@ -4167,7 +4167,9 @@ fn indexed_laws_without_principle(
     let params = indexed_type_params(data, containers, named);
     let mut text = String::new();
     for constructor in &data.constructors {
-        if constructor.fields.is_empty() {
+        if constructor.fields.is_empty()
+            && constructor_index_vars(data, constructor, containers).is_empty()
+        {
             continue;
         }
         let index_binders = indexed_binders(data, &[constructor], containers, named);
@@ -4279,17 +4281,38 @@ fn indexed_laws_without_principle(
         let conclusion = conjunction(&equalities);
         let mut head = vec![first.binders.join(" "), second.binders.join(" ")];
         head.retain(|part| !part.is_empty());
+        let proof = if constructor.fields.is_empty() {
+            "exact True.intro".to_owned()
+        } else {
+            format!(
+                "exact ({name}.{}.injEq {} {}).mp h",
+                constructor.name,
+                first.names.join(" "),
+                second.names.join(" "),
+            )
+        };
+        let applied =
+            indexed_applied_text_with_prefix(data, name, constructor, "f", containers, named);
+        let applied_g =
+            indexed_applied_text_with_prefix(data, name, constructor, "g", containers, named);
+        let left = if constructor.fields.is_empty() {
+            format!("({} : {applied})", first.call)
+        } else {
+            first.call.clone()
+        };
+        let right = if constructor.fields.is_empty() {
+            format!("({} : {applied_g})", second.call)
+        } else {
+            second.call.clone()
+        };
         text.push_str(&format!(
             "theorem {}_{}_injective {params}{index_binders}{} (h : {} = {}) : {conclusion} := by\n  \
-             exact ({name}.{}.injEq {} {}).mp h\n\n",
+             {proof}\n\n",
             data.name,
             constructor.name,
             head.join(" "),
-            first.call,
-            second.call,
-            constructor.name,
-            first.names.join(" "),
-            second.names.join(" "),
+            left,
+            right,
         ));
     }
     for (position, first) in data.constructors.iter().enumerate() {
@@ -5505,13 +5528,20 @@ fn function_body(
         )?);
         return Ok(text);
     }
-    text.push_str(&format!(
-        " : {codomain} :=\n  match {} with\n",
-        function.matched
-    ));
-    for arm in arms {
-        text.push_str(&arm);
-        text.push('\n');
+    if arms.is_empty() {
+        text.push_str(&format!(
+            " : {codomain} :=\n  nomatch {}\n",
+            function.matched
+        ));
+    } else {
+        text.push_str(&format!(
+            " : {codomain} :=\n  match {} with\n",
+            function.matched
+        ));
+        for arm in arms {
+            text.push_str(&arm);
+            text.push('\n');
+        }
     }
     if let Some((_, termination)) = &relation {
         text.push_str(termination);

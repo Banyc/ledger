@@ -16,7 +16,8 @@ pub use decl::{
     Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
     Quotient, QuotientCanon, QuotientObligation, Recursion, Ref, Relation, RelationClause,
     RelationDecrease, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value,
-    materialize_data, normalize_indexed, render, resolve_multi_constraints, supplied,
+    constructor_field_vars, constructor_fresh_vars, materialize_data, normalize_indexed, render,
+    resolve_multi_constraints, supplied,
 };
 pub use decl::{NONPOSITIVE, SUCCESSOR};
 pub use decl::{POWER, SEQUENCE};
