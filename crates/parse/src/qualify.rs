@@ -23,6 +23,9 @@ pub fn resolve(files: &mut [(Module, &mut Vec<Decl>)], layout: &Layout) -> Resul
                 Decl::Quotient(quotient) => {
                     sorts.insert((module.to_string(), quotient.name.clone()));
                 }
+                Decl::Alias(alias) => {
+                    sorts.insert((module.to_string(), alias.name.clone()));
+                }
                 _ => {}
             }
         }
@@ -138,6 +141,9 @@ fn names(
                 formula(&mut quotient.refl.statement, replace)?;
                 formula(&mut quotient.symm.statement, replace)?;
                 formula(&mut quotient.trans.statement, replace)?;
+            }
+            Decl::Alias(alias) => {
+                sort_name(&mut alias.target, replace)?;
             }
             Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
         }

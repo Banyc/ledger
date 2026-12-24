@@ -2,7 +2,8 @@ use ast::{
     Argument, Arm, Atom, Body, Carrier, Constructor, Data, Decl, Decreasing, Def, Field, Formula,
     Function, Given, IndexConstraint, IndexParam, Justification, Lemma, LemmaBody, Measure, Opaque,
     Param, Path, Predicate, PrimitiveId, Proof, Quotient, QuotientCanon, QuotientObligation, Ref,
-    Relation, RelationClause, RelationDecrease, Rule, SortName, Source, Start, Step, Symbol, Value,
+    Relation, RelationClause, RelationDecrease, Rule, SortAlias, SortName, Source, Start, Step,
+    Symbol, Value,
 };
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
@@ -75,6 +76,9 @@ fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalRes
     }
     if keyword(input, "carrier").is_ok() {
         return Ok(Decl::Carrier(carrier_declaration(input)?));
+    }
+    if keyword(input, "sort").is_ok() {
+        return Ok(Decl::Alias(sort_alias_declaration(input)?));
     }
     if keyword(input, "data").is_ok() {
         return Ok(Decl::Data(data_declaration(input, origin)?));
@@ -160,6 +164,24 @@ fn opaque_declaration(input: &mut &str, origin: &str) -> ModalResult<Opaque> {
 fn carrier_declaration(input: &mut &str) -> ModalResult<Carrier> {
     Ok(Carrier {
         name: ident(input)?,
+    })
+}
+
+/// `sort V0(A) = Vec(A, Nat_zero)`: the name, the sort parameters it binds, and the sort it
+/// abbreviates. An alias with no parameters drops the parentheses: `sort Vec3 = Vec(A, 3)`.
+fn sort_alias_declaration(input: &mut &str) -> ModalResult<SortAlias> {
+    let name = ident(input)?;
+    let mut params = Vec::new();
+    if symbol(input, "(").is_ok() {
+        params = comma_list(ident)(input)?;
+        symbol(input, ")")?;
+    }
+    symbol(input, "=")?;
+    let target = sort_name(input)?;
+    Ok(SortAlias {
+        name,
+        params,
+        target,
     })
 }
 

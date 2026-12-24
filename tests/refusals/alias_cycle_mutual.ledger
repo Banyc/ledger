@@ -1,0 +1,3 @@
+# Two sort aliases that expand to each other are cyclic.
+sort A = B
+sort B = A

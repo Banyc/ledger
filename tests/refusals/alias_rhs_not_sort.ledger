@@ -1,0 +1,3 @@
+# A sort alias's right-hand side names a constructor's term, not a sort.
+data Box = box
+sort Bad = Box_box

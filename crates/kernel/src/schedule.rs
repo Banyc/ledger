@@ -20,6 +20,7 @@ pub enum Kind {
     Symbol,
     Opaque,
     Carrier,
+    Alias,
     Data,
     /// A definition by structural recursion: its equations.
     Function,
@@ -49,11 +50,15 @@ pub fn build(file: &[Decl]) -> Order {
 
 /// `build`, with the sorts the file's `use` lines reach: a field's sort may name one of theirs.
 pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
-    let mut declarations: Vec<Decl> = Vec::new();
-    let mut refused: Vec<Option<String>> = Vec::new();
-    let mut datatypes: Vec<Data> = Vec::new();
-    let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
-    let declared_data: BTreeMap<Name, Data> = file
+    let mut declarations: Vec<Decl> = file
+        .iter()
+        .filter(|declaration| !matches!(declaration, Decl::Module(_) | Decl::Use(_)))
+        .cloned()
+        .collect();
+    let mut alias_errors = ast::alias::expand(&mut declarations, external);
+    ast::normalize_indexed(&mut declarations);
+    ast::alias::validate_targets(&mut declarations, external, &mut alias_errors);
+    let declared_data: BTreeMap<Name, Data> = declarations
         .iter()
         .chain(external.iter().copied())
         .filter_map(|declaration| match declaration {
@@ -61,35 +66,34 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => None,
         })
         .collect();
-    let data_groups = mutual_data_groups(file);
-    for declaration in file {
-        if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
-            continue;
-        }
-        let mut declaration = declaration.clone();
+    let data_groups = mutual_data_groups(&declarations);
+    let mut refused: Vec<Option<String>> = Vec::new();
+    let mut datatypes: Vec<Data> = Vec::new();
+    let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
+    for (position, declaration) in declarations.iter_mut().enumerate() {
+        let alias_error = alias_errors[position].take();
         let numeral =
-            ast::numeral::normalize_numeral_declaration(&mut declaration, &declared_data).err();
-        if let Decl::Data(data) = &declaration {
-            let position = declarations.len();
+            ast::numeral::normalize_numeral_declaration(declaration, &declared_data).err();
+        if let Decl::Data(data) = declaration {
             for name in names_of(data) {
                 introduced.insert(name, position);
             }
-            refused.push(numeral.or_else(|| data.refusal_with(&declared_data).err()));
+            refused.push(
+                alias_error
+                    .or(numeral)
+                    .or_else(|| data.refusal_with(&declared_data).err()),
+            );
             datatypes.push(data.clone());
-            declarations.push(declaration);
             continue;
         }
-        if let Decl::Quotient(quotient) = &declaration {
-            let position = declarations.len();
+        if let Decl::Quotient(quotient) = declaration {
             for name in quotient_names(quotient) {
                 introduced.insert(name, position);
             }
-            refused.push(numeral);
-            declarations.push(declaration);
+            refused.push(alias_error.or(numeral));
             continue;
         }
-        refused.push(numeral);
-        declarations.push(declaration);
+        refused.push(alias_error.or(numeral));
     }
     let mut defined: BTreeMap<Name, usize> = BTreeMap::new();
     for (position, declaration) in declarations.iter().enumerate() {
@@ -197,6 +201,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Symbol(_) | Decl::Predicate(_) => Kind::Symbol,
             Decl::Opaque(_) => Kind::Opaque,
             Decl::Carrier(_) => Kind::Carrier,
+            Decl::Alias(_) => Kind::Alias,
             Decl::Data(_) => Kind::Data,
             Decl::Function(_) => Kind::Function,
             Decl::Relation(_) => Kind::Relation,
@@ -602,7 +607,12 @@ fn schedule(
                 Kind::Lemma => format!("{} cites itself", names[index]),
                 // A signature and a carrier hold no term, so neither depends on anything and cannot
                 // be held back here.
-                Kind::Symbol | Kind::Opaque | Kind::Carrier | Kind::Data | Kind::Quotient => {
+                Kind::Symbol
+                | Kind::Opaque
+                | Kind::Carrier
+                | Kind::Alias
+                | Kind::Data
+                | Kind::Quotient => {
                     unreachable!("a declaration with no body is never pending")
                 }
             }
@@ -662,6 +672,7 @@ fn declaration_name(declaration: &Decl) -> String {
         Decl::Predicate(predicate) => predicate.name.clone(),
         Decl::Opaque(opaque) => opaque.name.clone(),
         Decl::Carrier(carrier) => carrier.name.clone(),
+        Decl::Alias(alias) => alias.name.clone(),
         Decl::Data(data) => data.name.clone(),
         Decl::Function(function) => function.name.clone(),
         Decl::Relation(relation) => relation.name.clone(),
@@ -695,6 +706,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
         | Decl::Predicate(_)
         | Decl::Opaque(_)
         | Decl::Carrier(_)
+        | Decl::Alias(_)
         | Decl::Module(_)
         | Decl::Use(_) => {}
         // The declaration names its constructors and itself; a field is the declared sort or a

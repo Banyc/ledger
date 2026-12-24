@@ -14,6 +14,7 @@ pub enum Decl {
     Predicate(Predicate),
     Opaque(Opaque),
     Carrier(Carrier),
+    Alias(SortAlias),
     Data(Data),
     Function(Function),
     Relation(Relation),
@@ -33,6 +34,7 @@ impl Decl {
             Decl::Predicate(predicate) => Some(predicate.name.as_str()),
             Decl::Opaque(opaque) => Some(opaque.name.as_str()),
             Decl::Carrier(carrier) => Some(carrier.name.as_str()),
+            Decl::Alias(alias) => Some(alias.name.as_str()),
             Decl::Data(data) => Some(data.name.as_str()),
             Decl::Function(function) => Some(function.name.as_str()),
             Decl::Relation(relation) => Some(relation.name.as_str()),
@@ -1916,6 +1918,32 @@ impl Display for Carrier {
     }
 }
 
+/// A sort alias: `sort V0(A) = Vec(A, Nat_zero)` names a sort for reuse. The alias is transparent:
+/// the kernel expands it at its arguments before sorting or checking, and the emission writes the
+/// expansion in every position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SortAlias {
+    pub name: Name,
+    pub params: Vec<Name>,
+    pub target: SortName,
+}
+
+impl Display for SortAlias {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        if self.params.is_empty() {
+            write!(f, "sort {} = {}", self.name, self.target)
+        } else {
+            write!(
+                f,
+                "sort {}({}) = {}",
+                self.name,
+                self.params.join(", "),
+                self.target
+            )
+        }
+    }
+}
+
 /// A function symbol: a name and the number sorts it takes and returns. It is trusted to denote a
 /// function of exactly this signature, so it is part of the trusted base and is never unfolded.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2548,6 +2576,7 @@ impl Display for Decl {
             Decl::Predicate(predicate) => write!(f, "{predicate}"),
             Decl::Opaque(opaque) => write!(f, "{opaque}"),
             Decl::Carrier(carrier) => write!(f, "{carrier}"),
+            Decl::Alias(alias) => write!(f, "{alias}"),
             Decl::Data(data) => write!(f, "{data}"),
             Decl::Function(function) => write!(f, "{function}"),
             Decl::Relation(relation) => write!(f, "{relation}"),
@@ -3917,6 +3946,7 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
                 }
             }
         }
+        Decl::Alias(alias) => normalize_sort(&mut alias.target, shape),
         Decl::Quotient(quotient) => {
             normalize_formula(&mut quotient.refl.statement, shape);
             normalize_formula(&mut quotient.symm.statement, shape);
@@ -4157,6 +4187,7 @@ pub fn render(declarations: &[Decl]) -> String {
                 | Decl::Predicate(_)
                 | Decl::Opaque(_)
                 | Decl::Carrier(_)
+                | Decl::Alias(_)
                 | Decl::Data(_)
                 | Decl::Function(_)
                 | Decl::Relation(_)

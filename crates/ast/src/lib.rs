@@ -2,6 +2,7 @@
 //! is a `String`; a step's number is the number the file wrote. The kernel is the only reader that
 //! validates, so a node here may describe an ill-sorted statement.
 
+pub mod alias;
 pub mod decl;
 pub mod formula;
 pub mod numeral;
@@ -16,7 +17,7 @@ pub use decl::{
     Equation, Field, FoldShape, Function, Given, IndexConstraint, IndexParam, IndexResolution,
     Justification, Lemma, LemmaBody, Measure, Opaque, Param, Path, Predicate, PrimitiveId, Proof,
     Quotient, QuotientCanon, QuotientObligation, Recursion, Ref, Relation, RelationClause,
-    RelationDecrease, Rule, SortName, Source, Start, Step, Supplied, Symbol, Value,
+    RelationDecrease, Rule, SortAlias, SortName, Source, Start, Step, Supplied, Symbol, Value,
     constructor_field_vars, constructor_fresh_vars, materialize_data, normalize_indexed, render,
     resolve_multi_constraints, supplied,
 };

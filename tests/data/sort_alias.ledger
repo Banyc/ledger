@@ -1,0 +1,52 @@
+# A sort alias names a sort for reuse: `V0(A)` expands to `Vec(A, Nat_zero)` and `Pair3(A)` to
+# `Vec(A, 3)` in every sort position — a field, a lemma statement, a definition signature, a
+# relation column and a parameterless alias over a carrier. `docs/shape.md` states the form, the
+# expansion and the emission.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+sort V0(A) = Vec(A, Nat_zero)
+sort Pair3(A) = Vec(A, 3)
+sort Vec3 = Vec(A, 3)
+
+# A data field at the alias: the emitted inductive shows the expansion.
+data Bump(A) = bump(v : V0(A))
+
+# A lemma statement at the alias, and a statement relating the alias to its expansion.
+lemma V0_self(v : V0(A)):
+  prove: v = v
+  proof:
+    1. v = v by eq_refl
+
+lemma V0_is_expansion(v : V0(A), w : Vec(A, Nat_zero)):
+  given 1: v = w
+  prove: v = w
+  proof:
+    2. v = w by hypothesis(1)
+
+# A definition signature and result at the alias.
+def Keep(v : V0(A)) : V0(A) = v
+
+def Keep_expansion(v : V0(A)) : Vec(A, Nat_zero) = v
+
+# A statement at the numeral alias, and at the parameterless alias.
+lemma Pair3_self(v : Pair3(A)):
+  prove: v = v
+  proof:
+    1. v = v by eq_refl
+
+lemma Vec3_self(v : Vec3):
+  prove: v = v
+  proof:
+    1. v = v by eq_refl
+
+# A relation column at the alias.
+relation Holds(v : V0(A)) =
+  | holds: Holds(Vec_vnil)
+
+# A constructor application at an alias parameter sort.
+lemma Bump_field(v : V0(A)):
+  prove: Bump_bump(v) = Bump_bump(v)
+  proof:
+    1. Bump_bump(v) = Bump_bump(v) by eq_refl

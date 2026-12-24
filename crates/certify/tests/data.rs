@@ -1238,6 +1238,58 @@ fn the_index_numeral_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A sort alias emits its expansion in every position it is used: the field of `Bump` at
+/// `Vec A Nat.zero`, the statement at the numeral alias with its constructor chain, the relation
+/// column at the expansion, and no separate definition for the alias itself.
+#[test]
+fn a_sort_alias_emits_its_expansion() {
+    let scratch = Scratch::new("sort-alias-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/sort_alias.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the sort alias fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("sort_alias.lean")).expect("the module is written");
+    for line in [
+        "inductive Bump (A : Type) where\n",
+        "  | bump : Vec A Nat.zero → Bump A\n",
+        "theorem V0_self {α0 : Type} (v : Datatype.Vec α0 (Datatype.Nat.zero)) : v = v",
+        "theorem V0_is_expansion {α1 : Type} (v : Datatype.Vec α1 (Datatype.Nat.zero))",
+        "theorem Pair3_self",
+        "Datatype.Vec α3 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero)))",
+        "theorem Vec3_self",
+        "inductive Holds",
+        "Datatype.Vec α4 (Datatype.Nat.zero) → Prop where",
+        "theorem Bump_field",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("abbrev V0"), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The sort alias fixture with Lean behind it: the inlined expansion in the field sort, first
+/// theorem, definition signature, numeral-alias theorem and relation column builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_sort_alias_builds_in_lean() {
+    let scratch = Scratch::new("sort-alias-lean");
+    let (_, module) = certified_direct(&scratch, "sort_alias.ledger", "sort_alias");
+    for line in [
+        "inductive Bump (A : Type) where",
+        "  | bump : Vec A Nat.zero → Bump A",
+        "theorem V0_self",
+        "theorem V0_is_expansion",
+        "theorem Pair3_self",
+        "theorem Vec3_self",
+        "inductive Holds",
+        "theorem Bump_field",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The fresh-index-variable `Fin` family builds under the pin: its indexed inductive with the
 /// implicit `{k : Nat}` constructor binder, its laws, recursor principle, structural definition,
 /// impossible-arm `nomatch` and fibre induction all typecheck.

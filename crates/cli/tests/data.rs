@@ -784,6 +784,33 @@ fn an_index_numeral_checks_with_its_declared_sort_chain() {
     }
 }
 
+/// A sort alias is transparent in every sort position: `V0(A)` expands to `Vec(A, Nat_zero)` and
+/// `Pair3(A)` to `Vec(A, 3)` in a field, a lemma statement, a definition signature, a relation
+/// column and a parameterless alias over a carrier.
+#[test]
+fn a_sort_alias_checks_as_its_expansion() {
+    let file = tree("data/sort_alias.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   sort   V0",
+        "ok   sort   Pair3",
+        "ok   sort   Vec3",
+        "ok   data   Bump",
+        "ok   lemma V0_self",
+        "ok   lemma V0_is_expansion",
+        "ok   def   Keep",
+        "ok   def   Keep_expansion",
+        "ok   lemma Pair3_self",
+        "ok   lemma Vec3_self",
+        "ok   rel    Holds",
+        "ok   lemma Bump_field",
+        "14 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A telescope: `Tele(A, n)` has a dependent field `x : Vec(A, k)` at the recursive index variable
 /// `k` and its recursive field `Tele(A, k)`, with its laws, a structural definition, fibre induction
 /// and a concrete construction at the constrained tail.

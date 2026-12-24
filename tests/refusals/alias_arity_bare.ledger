@@ -1,0 +1,8 @@
+# A one-parameter sort alias used with no argument is refused.
+data Box(A) = box
+sort One(X) = Box(X)
+
+lemma Bad(x : One):
+  prove: x = x
+  proof:
+    1. x = x by eq_refl

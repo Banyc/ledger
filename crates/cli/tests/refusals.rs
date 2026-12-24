@@ -419,6 +419,20 @@ fn each_refusal_names_its_reason() {
             "index_numeral_negative",
             "-3 is a negative numeral at the index sort Nat, and a numeral at Nat is nonnegative",
         ),
+        ("alias_cycle_self", "sort S is cyclic: S -> S"),
+        ("alias_cycle_mutual", "sort A is cyclic: A -> B -> A"),
+        (
+            "alias_arity",
+            "One takes 1 parameter(s), and this use supplies 2",
+        ),
+        (
+            "alias_arity_bare",
+            "One takes 1 parameter(s), and this use supplies 0",
+        ),
+        (
+            "alias_rhs_not_sort",
+            "sort Bad's right-hand side is Box_box, and Box_box is a constructor's term, not a sort",
+        ),
         (
             "data_multi_index_undetermined",
             "c writes no constraint for component m, so its result index component m is \
@@ -825,6 +839,30 @@ fn the_first_order_boundary_has_no_surface_form() {
             "{name}: {text}"
         );
     }
+}
+
+/// A sort alias's right-hand side that writes no sort expression is refused by the parser before
+/// the kernel reads anything, and a mutually cyclic alias names each of its two declarations.
+#[test]
+fn a_sort_alias_whose_right_hand_side_is_not_a_sort_is_refused() {
+    let scratch = harness::Scratch::new("alias-not-sort");
+    let file = scratch.write("bad.ledger", "sort Bad = Int + 1\n");
+    let (code, text) = run(&["check", &file.display().to_string()]);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("a declaration was expected"), "{text}");
+    let (code, text) = run(&[
+        "check",
+        &harness::tree("refusals/alias_cycle_mutual.ledger"),
+    ]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("FAIL sort   A: sort A is cyclic: A -> B -> A"),
+        "{text}"
+    );
+    assert!(
+        text.contains("FAIL sort   B: sort B is cyclic: B -> A -> B"),
+        "{text}"
+    );
 }
 
 /// A datatype's refusal names the declaration it refuses on the line `check` prints, and the reason

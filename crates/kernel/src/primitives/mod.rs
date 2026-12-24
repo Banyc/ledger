@@ -205,6 +205,7 @@ pub fn declared(declarations: &[Decl]) -> Vec<Declared> {
             },
             Decl::Def(_)
             | Decl::Carrier(_)
+            | Decl::Alias(_)
             | Decl::Data(_)
             | Decl::Function(_)
             | Decl::Relation(_)

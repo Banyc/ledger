@@ -1,0 +1,8 @@
+# A sort alias is applied at the parameter count it declares.
+data Box(A) = box
+sort One(X) = Box(X)
+
+lemma Bad(x : One(Int, Int)):
+  prove: x = x
+  proof:
+    1. x = x by eq_refl

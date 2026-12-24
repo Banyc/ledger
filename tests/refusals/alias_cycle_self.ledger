@@ -1,0 +1,2 @@
+# A sort alias that expands to itself is cyclic.
+sort S = S

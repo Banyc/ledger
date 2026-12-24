@@ -107,6 +107,7 @@ pub fn normalize_numeral_declaration(
             convert_formula(&mut quotient.symm.statement, containers)?;
             convert_formula(&mut quotient.trans.statement, containers)
         }
+        Decl::Alias(alias) => convert_sort(&mut alias.target, containers),
         Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
     }
 }

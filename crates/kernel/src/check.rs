@@ -241,6 +241,7 @@ pub fn gate(declarations: &[Decl], env: &mut Env) -> Vec<Option<String>> {
             Decl::Lemma(_)
             | Decl::Def(_)
             | Decl::Data(_)
+            | Decl::Alias(_)
             | Decl::Function(_)
             | Decl::Relation(_)
             | Decl::Quotient(_)
@@ -786,7 +787,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             Decl::Opaque(opaque) => env.declare_opaque(opaque)?,
             Decl::Carrier(carrier) => env.declare_carrier(carrier)?,
             Decl::Data(_) => {}
-            Decl::Module(_) | Decl::Use(_) => {}
+            Decl::Alias(_) | Decl::Module(_) | Decl::Use(_) => {}
         }
     }
     loop {
@@ -941,7 +942,7 @@ impl Checker {
             Decl::Quotient(quotient) => self.quotient(quotient, site),
             Decl::Lemma(lemma) => self.lemma(position, lemma),
             Decl::Symbol(_) | Decl::Predicate(_) | Decl::Opaque(_) | Decl::Carrier(_) => Ok(()),
-            Decl::Data(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
+            Decl::Data(_) | Decl::Alias(_) | Decl::Module(_) | Decl::Use(_) => Ok(()),
         }
     }
 
