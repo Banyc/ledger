@@ -1187,6 +1187,57 @@ fn the_indexed_nat_vec_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A numeral at a declared-sort index emits the index sort's constructor chain in the field sort,
+/// constraint, statement, definition signature and indexed-family term application.
+#[test]
+fn an_index_numeral_emits_its_declared_sort_chain() {
+    let scratch = Scratch::new("index-numeral-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/index_numeral.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the index numeral fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("index_numeral.lean")).expect("the module is written");
+    for line in [
+        "inductive Three (A : Type) : Nat → Type where\n",
+        "  | three : Three A (Nat.succ (Nat.succ (Nat.succ Nat.zero)))\n",
+        "inductive Box (A : Type) where\n",
+        "  | box : Vec A (Nat.succ (Nat.succ (Nat.succ Nat.zero))) → Box A\n",
+        "theorem Vec_three_self",
+        "Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero))",
+        "theorem Box_box_self",
+        "def Unbox",
+        "theorem Three_self",
+        "theorem Vec_three_some",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The numeral-at-index fixture builds under the pin: the constructor chain is accepted at the
+/// declared sort in the inductive field, the statement binder and the definition signature.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_index_numeral_builds_in_lean() {
+    let scratch = Scratch::new("index-numeral-lean");
+    let (_, module) = certified_direct(&scratch, "index_numeral.ledger", "index_numeral");
+    for line in [
+        "inductive Three (A : Type) : Nat → Type where",
+        "| three : Three A (Nat.succ (Nat.succ (Nat.succ Nat.zero)))",
+        "inductive Box (A : Type) where",
+        "| box : Vec A (Nat.succ (Nat.succ (Nat.succ Nat.zero))) → Box A",
+        "theorem Vec_three_self",
+        "theorem Box_box_self",
+        "def Unbox",
+        "theorem Three_self",
+        "theorem Vec_three_some",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The fresh-index-variable `Fin` family builds under the pin: its indexed inductive with the
 /// implicit `{k : Nat}` constructor binder, its laws, recursor principle, structural definition,
 /// impossible-arm `nomatch` and fibre induction all typecheck.

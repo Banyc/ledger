@@ -35,6 +35,46 @@ statement and a constructor application at the same numeral), pinned in the CLI 
 with a Lean build. Refusals pinned: a numeral at a declared sort with no numeral form, and a
 numeral whose value cannot be read at the index sort.
 
+## V1 measured
+
+**Landed, complete.** A numeral in an index position at a declared data sort reads that sort's
+constructor chain in every position — `data` field sorts, constructor constraints, lemma statements,
+definition signatures, proof steps and indexed-family term applications. The reading is structural
+(`Data::numeral_reading`): a declared sort has a numeral form exactly when it has two constructors,
+one nullary and one unary recursive at the declaration's parameters; a nonnegative `n` becomes the
+nullary constructor wrapped in the unary recursive constructor `n` times (`3` is
+`Nat_succ(Nat_succ(Nat_succ(Nat_zero)))`), recognised by constructor shape and never by the name
+`Nat`. `Int` indices keep their literal, so `VecI(A, 3)` is unchanged.
+`ast::numeral::normalize_numeral_declaration` runs over the scheduled declarations with all declared
+sorts in scope before the kernel replay and before emission, so every position carries one chain and
+the kernel and Lean see the same sort. A literal at a declared sort with no numeral form and a
+negative literal at a declared sort are refused; `Set`/`Seq` and other non-term index sorts keep
+the existing index-sort refusals.
+
+**Surface as written.** `data Nat = zero | succ(Nat)`, `data Vec(A, n : Nat) = vnil at n =
+Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)`, `data Three(A, n : Nat) = three at n = 3`,
+`data Box(A) = box(v : Vec(A, 3))`, `lemma Vec_three_self(v : Vec(A, 3))`, `Box_box(v)` at the same
+numeral, `def Unbox(v : Box(A)) : Vec(A, 3) = match v with | box(x) => x`, and
+`some u in Vec(A, 3): u = u`. The emitted Lean writes the chain in the field sort, constraint,
+statement, definition signature and constructor application:
+`inductive Three (A : Type) : Nat → Type where | three : Three A (Nat.succ (Nat.succ (Nat.succ
+Nat.zero)))`, `inductive Box (A : Type) where | box : Vec A (Nat.succ (Nat.succ (Nat.succ Nat.zero)))
+→ Box A`, `def Unbox ... : Datatype.Vec α3 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ
+Datatype.Nat.zero)))`, and `theorem Vec_three_self ... (v : Datatype.Vec α0 (Datatype.Nat.succ
+(Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero))))`; it builds under the pin.
+
+**Fixture and refusals.** `tests/data/index_numeral.ledger` checks `10 checked, 0 refused`, pinned
+by `crates/cli/tests/data.rs::an_index_numeral_checks_with_its_declared_sort_chain` and emitted/built
+by `crates/certify/tests/data.rs::an_index_numeral_emits_its_declared_sort_chain` and
+`the_index_numeral_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`:
+`index_numeral_no_form` (`3 is a numeral at the index sort Token, and Token has no numeral form: a
+numeral at a declared sort reads its nullary and unary recursive constructors`) and
+`index_numeral_negative` (`-3 is a negative numeral at the index sort Nat, and a numeral at Nat is
+nonnegative`). **Counts unchanged** (no `std/` declaration moved): `ledger check std/main.ledger`
+1348 declarations / 0 refused, `ledger report` 1136 proved / 0 attributed, `ledger rules` 38,
+`ledger primitives` 5, audit 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. **Reduced:**
+none.
+
 ## 2. A sort alias
 
 Add `sort Name(params) = Sort`, a declaration that names a sort for reuse: `sort V0(A) = Vec(A,

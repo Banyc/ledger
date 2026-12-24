@@ -1,0 +1,49 @@
+# A numeral in an index position reads the declared index sort's constructor chain everywhere: in a
+# `data` field sort (`Box(A) = box(v : Vec(A, 3))`), a constructor constraint (`at n = 3`), a lemma
+# statement, a definition signature and an indexed-family term application. The reading is structural
+# — a declared sort with one nullary and one unary recursive constructor — and `docs/shape.md` §2.4
+# states the form, its emission and its refusals.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+# A constructor whose result index is a numeral: `Three_three` is at the chain for 3.
+data Three(A, n : Nat) = three at n = 3
+
+# A field at a numeral index of a declared sort.
+data Box(A) = box(v : Vec(A, 3))
+
+# The statement at the same numeral: the sort reads `3` as the `Nat` chain.
+lemma Vec_three_self(v : Vec(A, 3)):
+  prove: v = v
+  proof:
+    1. v = v by eq_refl
+
+# The constructor application at the same numeral: `box` carries `Vec(A, 3)`.
+lemma Box_box_self(v : Vec(A, 3)):
+  prove: Box_box(v) = Box_box(v)
+  proof:
+    1. Box_box(v) = Box_box(v) by eq_refl
+
+# A definition over `Box` whose signature names the numeral index.
+def Unbox(v : Box(A)) : Vec(A, 3) =
+  match v with
+  | box(x) => x
+
+lemma Unbox_box(v : Vec(A, 3)):
+  prove: Unbox(Box_box(v)) = v
+  proof:
+    1. Unbox(Box_box(v)) = v by eq_refl
+
+# The constructor at the numeral result index: `Three_three` is its own value at `3`.
+lemma Three_self:
+  prove: Three_three = Three_three
+  proof:
+    1. Three_three = Three_three by eq_refl
+
+# The indexed family written as a term at its numeral index, in a quantifier's set.
+lemma Vec_three_some:
+  given 1: some u in Vec(A, 3): u = u
+  prove: some u in Vec(A, 3): u = u
+  proof:
+    2. some u in Vec(A, 3): u = u by hypothesis(1)

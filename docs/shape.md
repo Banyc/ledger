@@ -669,6 +669,27 @@ constructor-introduced index variable has one sort`); `tests/refusals/data_index
 stays refused because the surface indexes an `Int` term on fixed sort parameters and does not
 reinterpret parameter reordering as an index.
 
+A numeral in an index position at a declared data sort reads that sort's constructor chain in every
+position, not only in a statement: `Vec(A, 3)` in a `data` field sort, a constructor constraint
+(`at n = 3`), a lemma statement, a definition signature, a proof step and an indexed-family term
+application all become the same index term. The reading is structural (`Data::numeral_reading`): a
+declared sort has a numeral form exactly when its two constructors are one nullary and one unary
+recursive at the declaration's parameters, and `n ≥ 0` becomes the nullary constructor wrapped in
+the unary recursive one `n` times (`Nat_succ(Nat_succ(Nat_succ(Nat_zero)))` for `3`); the check is
+on constructor shape, never on the name `Nat`. `Int` indices keep their literal, so `VecI(A, 3)` is
+unchanged. `ast::numeral::normalize_numeral_declaration` applies the reading over the scheduled
+declarations with every declared sort in scope, before the kernel replay and before emission. A
+literal at a declared sort with no numeral form, or a negative literal at a declared sort, is
+refused; `Set`/`Seq` and other non-term index sorts keep the index-sort refusals above. Emission
+writes the chain in the field sort (`| box : Vec A (Nat.succ (Nat.succ (Nat.succ Nat.zero))) → Box
+A`), the constructor constraint, the statement binder and the definition signature, and it builds
+under the pin. `tests/data/index_numeral.ledger` (`Three`, `Box`, `Vec_three_self`, `Box_box_self`,
+`Unbox`, `Vec_three_some`) checks `10 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::an_index_numeral_checks_with_its_declared_sort_chain` and emitted/built by
+`crates/certify/tests/data.rs::an_index_numeral_emits_its_declared_sort_chain` and
+`the_index_numeral_builds_in_lean`; `index_numeral_no_form` and `index_numeral_negative` pin the two
+refusals.
+
 #### A constructor's result index introduces a fresh index variable (the `Fin` form)
 
 A variable in a declared-sort index constraint that **no field binds** is a constructor-introduced
@@ -2550,6 +2571,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a constructor-introduced index variable at a sort other than the index sort (`data_index_fresh_sort`) | `<X>'s constraint `<n> = <term>` introduces <v> at sort <S>, and the index sort is <I>: a constructor-introduced index variable is typed at the index sort` |
 | a constructor-introduced index variable used at two sorts in one constraint (`data_index_fresh_inconsistent`) | `<X>'s constraint `<n> = <term>` uses <v> at both <S> and <T>: a constructor-introduced index variable has one sort` |
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
+| a numeral at a declared index sort with no numeral form (`index_numeral_no_form`) | `<n> is a numeral at the index sort <S>, and <S> has no numeral form: a numeral at a declared sort reads its nullary and unary recursive constructors` |
+| a negative numeral at a declared index sort (`index_numeral_negative`) | `<n> is a negative numeral at the index sort <S>, and a numeral at <S> is nonnegative` |
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a multi-index constructor omitting an index component constraint (`data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |

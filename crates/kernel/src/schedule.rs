@@ -66,27 +66,30 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         if matches!(declaration, Decl::Module(_) | Decl::Use(_)) {
             continue;
         }
-        if let Decl::Data(data) = declaration {
+        let mut declaration = declaration.clone();
+        let numeral =
+            ast::numeral::normalize_numeral_declaration(&mut declaration, &declared_data).err();
+        if let Decl::Data(data) = &declaration {
             let position = declarations.len();
             for name in names_of(data) {
                 introduced.insert(name, position);
             }
-            refused.push(data.refusal_with(&declared_data).err());
+            refused.push(numeral.or_else(|| data.refusal_with(&declared_data).err()));
             datatypes.push(data.clone());
-            declarations.push(declaration.clone());
+            declarations.push(declaration);
             continue;
         }
-        if let Decl::Quotient(quotient) = declaration {
+        if let Decl::Quotient(quotient) = &declaration {
             let position = declarations.len();
             for name in quotient_names(quotient) {
                 introduced.insert(name, position);
             }
-            refused.push(None);
-            declarations.push(declaration.clone());
+            refused.push(numeral);
+            declarations.push(declaration);
             continue;
         }
-        refused.push(None);
-        declarations.push(declaration.clone());
+        refused.push(numeral);
+        declarations.push(declaration);
     }
     let mut defined: BTreeMap<Name, usize> = BTreeMap::new();
     for (position, declaration) in declarations.iter().enumerate() {

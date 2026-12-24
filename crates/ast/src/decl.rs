@@ -320,6 +320,29 @@ impl Data {
         format!("{}_{}", self.name, constructor.name)
     }
 
+    /// The sort's numeral reading: its nullary and unary recursive constructors when those are the
+    /// whole list, a structural shape and never a name; a payload field, two bases or no base has
+    /// none.
+    pub fn numeral_reading(&self) -> Option<(usize, usize)> {
+        if self.builtin()
+            || self.indexed()
+            || !self.value_params.is_empty()
+            || self.constructors.len() != 2
+        {
+            return None;
+        }
+        let zero = self
+            .constructors
+            .iter()
+            .position(|constructor| constructor.fields.is_empty())?;
+        let successor = self.constructors.iter().position(|constructor| {
+            constructor.fields.len() == 1
+                && constructor.fields[0].recurs(self)
+                && constructor.fields[0].recursion_arguments(self) == self.params
+        })?;
+        (zero != successor).then_some((zero, successor))
+    }
+
     /// The term the clause at `index` is, applied to the fields given: a constructor of no field takes
     /// no argument, so it is the name alone. The one spelling of a constructor term's application.
     pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
@@ -1088,7 +1111,7 @@ fn field_term_sort(
 
 /// Whether two index-sort names are the same, treating a declared family applied to its arguments
 /// as its own name when one side writes it bare.
-fn same_index_sort(left: &SortName, right: &SortName) -> bool {
+pub(crate) fn same_index_sort(left: &SortName, right: &SortName) -> bool {
     if left == right {
         return true;
     }
@@ -2807,7 +2830,7 @@ fn formula_mentions(formula: &Formula, name: &str) -> bool {
 }
 
 /// The constructor a declared sort's term name writes, and the declaration it belongs to.
-fn index_constructor<'a>(
+pub(crate) fn index_constructor<'a>(
     containers: &'a BTreeMap<Name, Data>,
     name: &str,
 ) -> Option<(&'a Data, &'a Constructor)> {
@@ -2908,7 +2931,7 @@ fn check_index_term(
 /// The sort a constructor field of the index sort carries at an instance of that index sort:
 /// the declared sort itself when the field recurses, the supplied argument for one of the index
 /// sort's parameters, and the field's own sort otherwise.
-fn index_field_sort(
+pub(crate) fn index_field_sort(
     index_sort: &SortName,
     index_data: &Data,
     field: &Field,

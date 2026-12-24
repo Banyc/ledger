@@ -759,6 +759,31 @@ fn a_fin_fresh_index_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A numeral at a declared-sort index reads the index sort's constructor chain in every position:
+/// a `data` field sort, a constructor constraint, a lemma statement, a definition signature and an
+/// indexed-family term application.
+#[test]
+fn an_index_numeral_checks_with_its_declared_sort_chain() {
+    let file = tree("data/index_numeral.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   data   Three",
+        "ok   data   Box",
+        "ok   lemma Vec_three_self",
+        "ok   lemma Box_box_self",
+        "ok   fun    Unbox",
+        "ok   lemma Unbox_box",
+        "ok   lemma Three_self",
+        "ok   lemma Vec_three_some",
+        "10 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A telescope: `Tele(A, n)` has a dependent field `x : Vec(A, k)` at the recursive index variable
 /// `k` and its recursive field `Tele(A, k)`, with its laws, a structural definition, fibre induction
 /// and a concrete construction at the constrained tail.

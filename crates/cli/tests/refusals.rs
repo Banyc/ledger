@@ -411,6 +411,15 @@ fn each_refusal_names_its_reason() {
              sort",
         ),
         (
+            "index_numeral_no_form",
+            "3 is a numeral at the index sort Token, and Token has no numeral form: a numeral at a \
+             declared sort reads its nullary and unary recursive constructors",
+        ),
+        (
+            "index_numeral_negative",
+            "-3 is a negative numeral at the index sort Nat, and a numeral at Nat is nonnegative",
+        ),
+        (
             "data_multi_index_undetermined",
             "c writes no constraint for component m, so its result index component m is \
              undetermined",
@@ -838,6 +847,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_fresh_inconsistent", "Bad"),
         ("data_index_constraint_constructor", "Bad"),
         ("data_index_constraint_constructor_applied", "Bad"),
+        ("index_numeral_no_form", "Box"),
+        ("index_numeral_negative", "Box"),
         ("data_multi_index_undetermined", "Bad"),
         ("data_value_parameter_index_undetermined", "Bad"),
         ("data_multi_index_tuple", "Bad"),

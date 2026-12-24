@@ -1,0 +1,5 @@
+# A numeral that cannot be read at the index sort: a `Nat` value is nonnegative, so `-3` has no
+# constructor chain at `Nat`.
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+data Box(A) = box(v : Vec(A, -3))

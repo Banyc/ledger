@@ -1,0 +1,5 @@
+# A numeral at a declared index sort with no numeral form: `Token` has one non-nullary
+# constructor, so it has no nullary and unary recursive pair to read `3` at.
+data Token = token(Int)
+data Vec(A, n : Token) = vnil at n = k
+data Box(A) = box(v : Vec(A, 3))

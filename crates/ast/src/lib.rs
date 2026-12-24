@@ -4,6 +4,7 @@
 
 pub mod decl;
 pub mod formula;
+pub mod numeral;
 pub mod sort;
 pub mod term;
 
