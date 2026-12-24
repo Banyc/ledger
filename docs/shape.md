@@ -2612,7 +2612,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a cyclic sort alias (`alias_cycle_self`, `alias_cycle_mutual`) | `sort <S> is cyclic: <S> -> <S>` or `sort <A> is cyclic: <A> -> <B> -> <A>` |
 | a sort alias applied at the wrong parameter count (`alias_arity`, `alias_arity_bare`) | `<name> takes <n> parameter(s), and this use supplies <m>` |
 | a sort alias whose right-hand side names a constructor's term (`alias_rhs_not_sort`) | `sort <name>'s right-hand side is <sort>, and <c> is a constructor's term, not a sort` |
-| a sort alias whose right-hand side names no sort or is no sort expression | `no sort is declared by <name>: an alias names a sort`, or the parser's `a declaration was expected` |
+| a sort alias whose right-hand side names no sort or is no sort expression | `sort <name>'s right-hand side is <sort>, and no sort is declared by <name>: an alias names a sort`, or the parser's `a declaration was expected` |
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a multi-index constructor omitting an index component constraint (`data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |

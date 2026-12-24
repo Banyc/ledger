@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after the container index
 
+> Historical tally: the counts in this file are those at the end of next13 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next14.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan added a container field at a computed index
 (`Seq(Tree(A, Nat_succ(k)))`) and a peer field under a container in a mutual indexed block

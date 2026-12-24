@@ -70,8 +70,8 @@ by `crates/certify/tests/data.rs::an_index_numeral_emits_its_declared_sort_chain
 `index_numeral_no_form` (`3 is a numeral at the index sort Token, and Token has no numeral form: a
 numeral at a declared sort reads its nullary and unary recursive constructors`) and
 `index_numeral_negative` (`-3 is a negative numeral at the index sort Nat, and a numeral at Nat is
-nonnegative`). **Counts unchanged** (no `std/` declaration moved): `ledger check std/main.ledger`
-1348 declarations / 0 refused, `ledger report` 1136 proved / 0 attributed, `ledger rules` 38,
+nonnegative`). **Counts unchanged** (no `std/` declaration moved; measured at `838333ff`): `ledger
+check std/main.ledger` 1348 declarations / 0 refused, `ledger report` 1136 proved / 0 attributed, `ledger rules` 38,
 `ledger primitives` 5, audit 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`. **Reduced:**
 none.
 
@@ -127,7 +127,8 @@ supplies 2`), `alias_arity_bare` (`One takes 1 parameter(s), and this use suppli
 `alias_rhs_not_sort` (`sort Bad's right-hand side is Box_box, and Box_box is a constructor's term,
 not a sort`), and the parser refusal of `sort Bad = Int + 1` (exit 2, `a declaration was expected`,
 pinned by `a_sort_alias_whose_right_hand_side_is_not_a_sort_is_refused`). **Counts unchanged** (no
-`std/` declaration moved): `ledger check std/main.ledger` 1348 declarations / 0 refused, `ledger
+`std/` declaration moved; measured at `634cd9ca`): `ledger check std/main.ledger` 1348 declarations
+/ 0 refused, `ledger
 report` 1136 proved / 0 attributed, `ledger rules` 38, `ledger primitives` 5, audit 0 unbacked; no
 `axiom`, no `source: lean:`/`from: lean:`. **Reduced:** none.
 
@@ -137,6 +138,25 @@ A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-contai
 propositional index equality between sorts, coinduction, a decision beyond the five primitives, and
 the first-order boundary unchanged: a term-family parameter (`f/1`), lambdas, `funext`, a function
 sort, quantification over a function or a relation. Their fixtures stay and none becomes writable.
+
+**Measured at `634cd9ca` (unchanged at this record's tip).** Verified with the tip binary, each
+exiting 1 on its pinned fixture and message: `boundary_term_family` (`f is not a set`),
+`boundary_quantified_relation` (`R is a Int, not a statement`), `boundary_quantified_function` (`f
+is a Int, not a statement`), `boundary_funext` (`funext is not a lemma`), `data_field_set` (`bad's
+field writes Set Bad(A) and Set Bad(A) is no container the elimination descends into: a nested
+field is the declared sort under `Seq` steps or a declared one-parameter data container`),
+`data_field_non_container` (`bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the
+declared sort, and Pair is no declared container the elimination descends into: a nested field is
+the declared sort under `Seq` steps or a declared one-parameter data container`), `data_index_sort`
+(`Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a
+family indexed by types) stays out of scope`), `data_indexed_family` (`step's field writes Pair(B,
+A) and the declared sort is Pair(A, B), so a parameter varies between the declaration and its
+recursive field`), and `data_mutual_index_unresolved` (`esucc's recursive field is at index k, and
+its constraint `n = Nat_zero` puts the result index outside that field's index`). The inline
+lambda/function-sort test
+`crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` is present (parser exit
+2, `a declaration was expected`); coinduction and a propositional index equality between sorts have
+no surface form; no decision beyond the five primitives was added.
 
 ## 4. The record
 
@@ -156,3 +176,107 @@ builds under the pin (the release gate runs), no statement weakened, no per-name
 structurally), and the effect measured. If an item resists, land the smaller sound form (the numeral
 in a field sort before constraints; the alias without parameters before one with parameters) and
 record the exact statement, the obstruction and the measurement in this file.
+
+## Final tally
+
+**Measured with the tip binary at `634cd9ca` plus this record.** `ledger rules` prints **38** rules,
+`ledger primitives` prints **5** primitives, `ledger check std/main.ledger` checks **1348
+declarations, 0 refused** across its 59 files, `ledger report std/main.ledger` ends `tree: 1136
+proved, 0 attributed`, and `ledger check --audit std/main.ledger` exits 0 with **0 `unbacked`**
+lines. Stage measurements: V1 at `838333ff` and V2 at `634cd9ca` each measured 1348 declarations / 0
+refused, 1136 proved / 0 attributed, 0 unbacked, 38 rules, 5 primitives; V3 and V4 at this tree
+measure the same. Arithmetic: **1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, 0
+attributed and 0 unbacked; no `std/` file changed at V1–V4, so neither total moves. Rules stay **38**
+and none is retired or added: V1 reads a numeral structurally through the existing declared-sort
+index check and constructor chain, V2 expands sort aliases before the existing replay and emission,
+V3 keeps the boundary, and V4 is documentation. Primitives stay **5**; no `axiom` is added and
+there is no `source: lean:` or `from: lean:` clause.
+
+### V1 — the numeral at a declared-sort index: landed, complete
+
+Surface as written: `data Nat = zero | succ(Nat)`, `data Vec(A, n : Nat) = vnil at n = Nat_zero |
+vcons(A, Vec(A, k)) at n = Nat_succ(k)`, `data Three(A, n : Nat) = three at n = 3`, `data Box(A) =
+box(v : Vec(A, 3))`, `lemma Vec_three_self(v : Vec(A, 3))`, `Box_box(v)` at the same numeral, `def
+Unbox(v : Box(A)) : Vec(A, 3) = match v with | box(x) => x`, and `some u in Vec(A, 3): u = u`.
+`ast::numeral::normalize_numeral_declaration` reads the numeral structurally (`Data::numeral_reading`)
+as the nullary constructor wrapped in the unary recursive constructor `n` times
+(`Nat_succ(Nat_succ(Nat_succ(Nat_zero)))` for `3`), in every position, before replay and emission;
+`Int` indices keep their literal. The relevant emitted lines from `ledger certify --emit-lean`
+(field sort, constructor, statement binder and definition signature) are exactly:
+
+```lean
+inductive Three (A : Type) : Nat → Type where
+  | three : Three A (Nat.succ (Nat.succ (Nat.succ Nat.zero)))
+inductive Box (A : Type) where
+  | box : Vec A (Nat.succ (Nat.succ (Nat.succ Nat.zero))) → Box A
+theorem Vec_three_self {α0 : Type} (v : Datatype.Vec α0 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero)))) : v = v
+def Unbox {α3 : Type} (v : Datatype.Box α3) : Datatype.Vec α3 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero))) :=
+```
+
+Fixture `tests/data/index_numeral.ledger` checks `10 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::an_index_numeral_checks_with_its_declared_sort_chain` and emitted/built by
+`crates/certify/tests/data.rs::an_index_numeral_emits_its_declared_sort_chain` and
+`the_index_numeral_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`: `index_numeral_no_form` —
+`3 is a numeral at the index sort Token, and Token has no numeral form: a numeral at a declared sort
+reads its nullary and unary recursive constructors`; `index_numeral_negative` — `-3 is a negative
+numeral at the index sort Nat, and a numeral at Nat is nonnegative`. **Measured effect:** no `std/`
+declaration added or deleted; fixture added, two refusals pinned. **Reduced:** none.
+
+### V2 — the sort alias: landed, complete
+
+Surface as written: `sort V0(A) = Vec(A, Nat_zero)`, `sort Pair3(A) = Vec(A, 3)`, the parameterless
+`sort Vec3 = Vec(A, 3)`, `data Bump(A) = bump(v : V0(A))`, `V0_self`, `V0_is_expansion`, `Keep`,
+`Keep_expansion`, `Pair3_self`, `Vec3_self`, `relation Holds(v : V0(A)) = | holds:
+Holds(Vec_vnil)` and `Bump_field`. `ast::alias::expand` expands every use in every sort position
+before `normalize_indexed`, numeral normalization, replay and emission; the alias line stays in
+`check` output and emits no Lean of its own. The objective allowed a Lean `abbrev` or an inlined
+expansion; the tree emits the inlined expansion (no `abbrev` is emitted); the relevant emitted lines from
+`ledger certify --emit-lean` are exactly:
+
+```lean
+inductive Bump (A : Type) where
+  | bump : Vec A Nat.zero → Bump A
+theorem V0_self {α0 : Type} (v : Datatype.Vec α0 (Datatype.Nat.zero)) : v = v
+theorem V0_is_expansion {α1 : Type} (v : Datatype.Vec α1 (Datatype.Nat.zero)) (w : Datatype.Vec α1 (Datatype.Nat.zero)) (h1 : v = w) : v = w
+theorem Pair3_self {α2 : Type} (v : Datatype.Vec α2 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero)))) : v = v
+theorem Vec3_self {α3 : Type} (v : Datatype.Vec α3 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero)))) : v = v
+set_option inductive.autoPromoteIndices false in
+inductive Holds {α4 : Type} : Datatype.Vec α4 (Datatype.Nat.zero) → Prop where
+  | holds : Datatype.Holds (Datatype.Vec.vnil : Datatype.Vec α4 (Datatype.Nat.zero))
+```
+
+Fixture `tests/data/sort_alias.ledger` checks `14 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_sort_alias_checks_as_its_expansion` and emitted/built by
+`crates/certify/tests/data.rs::a_sort_alias_emits_its_expansion` and
+`the_sort_alias_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`: `alias_cycle_self`
+— `sort S is cyclic: S -> S`; `alias_cycle_mutual` — `sort A is cyclic: A -> B -> A` and `sort B is
+cyclic: B -> A -> B`; `alias_arity` — `One takes 1 parameter(s), and this use supplies 2`;
+`alias_arity_bare` — `One takes 1 parameter(s), and this use supplies 0`; `alias_rhs_not_sort` —
+`sort Bad's right-hand side is Box_box, and Box_box is a constructor's term, not a sort`; and the
+parser refusal of `sort Bad = Int + 1` (exit 2, `a declaration was expected`, pinned by
+`a_sort_alias_whose_right_hand_side_is_not_a_sort_is_refused`). **Measured effect:** no `std/`
+declaration added or deleted; fixture added, the five refusal fixtures plus the parser pin recorded.
+**Reduced:** none.
+
+### V3 — the boundary: kept refused, unchanged
+
+Every fixture in §3 refuses at `634cd9ca` with its pinned message (boundary_term_family,
+boundary_quantified_relation, boundary_quantified_function, boundary_funext, data_field_set,
+data_field_non_container, data_index_sort, data_indexed_family, data_mutual_index_unresolved); the
+inline lambda/function-sort test is present, and coinduction and a propositional index equality
+between sorts stay without a surface form. No fixture becomes writable and no decision beyond the
+five primitives is added. **Measured effect:** nothing added or deleted in `std/`.
+
+### V4 — the final record: landed
+
+This docs-only change at `634cd9ca` plus this record re-measured the tip counts, labelled each stage
+with its commit (`838333ff` V1, `634cd9ca` V2; both 1348/1136), verified `docs/shape.md` on the
+index-numeral, sort-alias and refusal-row passages (the no-sort right-hand-side row now quotes the
+full `sort <name>'s right-hand side is <sort>, and no sort is declared by <name>: an alias names a
+sort` message), checked every per-file `N checked` claim in `README.md` and
+`crates/cli/tests/tree.rs` against the 59 per-file totals from `ledger check std/main.ledger` (all
+equal), and bannered `docs/plan/expressiveness-next13.md` historical pointing here. No `std/`
+declaration, rule, primitive, emission path or test changed; counts stay **38 / 5 / 1348 / 1136 /
+0 unbacked** with no arithmetic change. **Certify: skipped** — no emission path or certify test
+moved and the tip code is the V2 code whose targeted Lean tests and `certify std/main.ledger` pass;
+the coordinator runs the full certify profile after landing.
