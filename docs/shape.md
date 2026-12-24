@@ -98,6 +98,14 @@ is a set, so `all u in Tree(A)` and `all x in A` are statements, `Tree(A)` and `
 and four laws over it, which is the second checker of the one trusted item: *a declared inductive sort
 is its initial algebra*.
 
+`sort Name(params) = Sort` names a sort for reuse: the names in `params` are the sort parameters
+the alias binds, omitted when the alias takes none (`sort V0(A) = Vec(A, Nat_zero)`, `sort Vec3 =
+Vec(A, 3)`). The alias is transparent (`ast::alias::expand`): every sort position expands it at its
+arguments before `normalize_indexed`, numeral normalization, the kernel replay and emission, so an
+alias and its expansion are one sort in both backends and the emitted Lean writes the inlined
+expansion. A cyclic alias, an alias use at the wrong parameter count, and an alias whose
+right-hand side names no sort are refused (§2.4, §8).
+
 There is no sort of sorts, and nothing quantifies over the stack. `Set (Set Int)` is a sort; there is
 no `Set^n` family. A parameter declares its sort — `lemma Cancel(a : Int, b : Int, c : Int)` writes
 what the elaboration resolves — and one that declares none keeps a `?n` the first use pins
@@ -689,6 +697,34 @@ under the pin. `tests/data/index_numeral.ledger` (`Three`, `Box`, `Vec_three_sel
 `crates/certify/tests/data.rs::an_index_numeral_emits_its_declared_sort_chain` and
 `the_index_numeral_builds_in_lean`; `index_numeral_no_form` and `index_numeral_negative` pin the two
 refusals.
+
+#### A sort alias
+
+`sort Name(params) = Sort` is a declaration that names a sort for reuse: `sort V0(A) = Vec(A,
+Nat_zero)`, `sort Pair3(A) = Vec(A, 3)` beside the numeral reading above, and a parameterless alias
+`sort Vec3 = Vec(A, 3)` over a carrier the file's declared sorts already bind. The parameters the
+parentheses list are the sort parameters the alias binds; `V0(Int)` substitutes `Int` for `A` in
+the target. `ast::alias::expand` runs on the scheduled declarations before `normalize_indexed`,
+numeral normalization, the kernel replay and emission, expanding every use in every sort position —
+a `data` field sort, a lemma statement, a definition signature and result, a `data` parameter or
+index sort, a `relation` column, an indexed family's sort argument, a constructor or field index
+term and nested `Seq`/`Set`/product sorts. The alias declaration stays as a `sort` line in `check`
+output and emits no Lean of its own; the emitted Lean inlines the expansion in each use, so no
+`abbrev` is needed to reduce it. `tests/data/sort_alias.ledger` (`V0`, `Pair3`, `Vec3`, `Bump`'s
+field at `V0`, `V0_self`, `V0_is_expansion`, `Keep`, `Keep_expansion`, `Pair3_self`, `Vec3_self`,
+`Holds`'s column and `Bump_field`) checks `14 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_sort_alias_checks_as_its_expansion` and emitted/built by
+`crates/certify/tests/data.rs::a_sort_alias_emits_its_expansion` and
+`the_sort_alias_builds_in_lean`. The emitted field is `| bump : Vec A Nat.zero → Bump A`, the
+statement at the numeral alias is `theorem Pair3_self ... (v : Datatype.Vec α2 (Datatype.Nat.succ
+(Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero))))`, and the relation column is `inductive
+Holds {α4 : Type} : Datatype.Vec α4 (Datatype.Nat.zero) → Prop where`. A cyclic alias names its
+cycle (`sort S = S` is `sort S is cyclic: S -> S`; mutual `A`/`B` names `A -> B -> A` and `B -> A
+-> B`), a use at the wrong parameter count names both counts (`One takes 1 parameter(s), and this
+use supplies 2`, or `0` for a bare one-parameter alias), a constructor term on the right-hand side
+is refused (`sort Bad's right-hand side is Box_box, and Box_box is a constructor's term, not a
+sort`) and a right-hand side that is no sort expression is a parser refusal (`a declaration was
+expected`).
 
 #### A constructor's result index introduces a fresh index variable (the `Fin` form)
 
@@ -2573,6 +2609,10 @@ Each of these is a refusal with a message, not a silent pass:
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
 | a numeral at a declared index sort with no numeral form (`index_numeral_no_form`) | `<n> is a numeral at the index sort <S>, and <S> has no numeral form: a numeral at a declared sort reads its nullary and unary recursive constructors` |
 | a negative numeral at a declared index sort (`index_numeral_negative`) | `<n> is a negative numeral at the index sort <S>, and a numeral at <S> is nonnegative` |
+| a cyclic sort alias (`alias_cycle_self`, `alias_cycle_mutual`) | `sort <S> is cyclic: <S> -> <S>` or `sort <A> is cyclic: <A> -> <B> -> <A>` |
+| a sort alias applied at the wrong parameter count (`alias_arity`, `alias_arity_bare`) | `<name> takes <n> parameter(s), and this use supplies <m>` |
+| a sort alias whose right-hand side names a constructor's term (`alias_rhs_not_sort`) | `sort <name>'s right-hand side is <sort>, and <c> is a constructor's term, not a sort` |
+| a sort alias whose right-hand side names no sort or is no sort expression | `no sort is declared by <name>: an alias names a sort`, or the parser's `a declaration was expected` |
 | a recursive field whose index the constraint leaves out of the result index (`data_index_field_outside`) | `<c>'s recursive field is at index <v>, and its constraint `<n> = <term>` puts the result index outside that field's index` |
 | a recursive field written at a compound index (`data_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable` |
 | a multi-index constructor omitting an index component constraint (`data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |

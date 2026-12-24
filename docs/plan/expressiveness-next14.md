@@ -91,6 +91,46 @@ a definition at the alias), pinned in the CLI and certify tests with a Lean buil
 a cyclic alias, an alias applied at the wrong parameter count, and an alias whose right-hand side is
 not a sort.
 
+## V2 measured
+
+**Landed, complete.** `sort Name(params) = Sort` is a declaration; the names in `params` are the
+sort parameters the alias binds, and the parentheses are omitted for a parameterless alias
+(`sort Vec3 = Vec(A, 3)`, where `A` is the carrier the declared sort `Vec` binds). The alias is
+transparent: `ast::alias::expand` runs over the scheduled declarations before `normalize_indexed`,
+numeral normalization, the kernel replay and emission, replacing every use of `V0(args)` by its
+right-hand sort with each parameter substituted by the argument. It covers every sort position — a
+`data` field sort (`data Bump(A) = bump(v : V0(A))`), a lemma statement, a definition signature and
+result, a relation column, a `data` index/parameter sort, an indexed family's sort argument and a
+constructor/field index term (`Term::Seq`), and nested sort formers. The alias declaration stays in
+the file as a `sort` line and emits no Lean of its own; every use emits the inlined expansion, so
+`V0(A)` and `Vec(A, Nat_zero)` are one sort in both backends.
+
+**Surface as written.** `data Nat = zero | succ(Nat)`, `data Vec(A, n : Nat) = vnil at n =
+Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)`, `sort V0(A) = Vec(A, Nat_zero)`, `sort
+Pair3(A) = Vec(A, 3)`, `sort Vec3 = Vec(A, 3)`, `data Bump(A) = bump(v : V0(A))`, `lemma V0_self(v
+: V0(A))`, `lemma V0_is_expansion(v : V0(A), w : Vec(A, Nat_zero))`, `def Keep(v : V0(A)) : V0(A) =
+v`, `def Keep_expansion(v : V0(A)) : Vec(A, Nat_zero) = v`, `lemma Pair3_self(v : Pair3(A))`,
+`lemma Vec3_self(v : Vec3)`, `relation Holds(v : V0(A)) = | holds: Holds(Vec_vnil)` and
+`lemma Bump_field(v : V0(A))`. The emitted Lean writes the expansion: `inductive Bump (A : Type)
+where | bump : Vec A Nat.zero → Bump A`, `theorem V0_self {α0 : Type} (v : Datatype.Vec α0
+(Datatype.Nat.zero))`, `theorem Pair3_self ... (v : Datatype.Vec α2 (Datatype.Nat.succ
+(Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero))))`, and `inductive Holds {α4 : Type} :
+Datatype.Vec α4 (Datatype.Nat.zero) → Prop where`. It builds under the pin.
+
+**Fixture and refusals.** `tests/data/sort_alias.ledger` checks `14 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_sort_alias_checks_as_its_expansion` and emitted/built by
+`crates/certify/tests/data.rs::a_sort_alias_emits_its_expansion` and
+`the_sort_alias_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`:
+`alias_cycle_self` (`sort S is cyclic: S -> S`), `alias_cycle_mutual` (`sort A is cyclic: A -> B -> A`
+and `sort B is cyclic: B -> A -> B`), `alias_arity` (`One takes 1 parameter(s), and this use
+supplies 2`), `alias_arity_bare` (`One takes 1 parameter(s), and this use supplies 0`),
+`alias_rhs_not_sort` (`sort Bad's right-hand side is Box_box, and Box_box is a constructor's term,
+not a sort`), and the parser refusal of `sort Bad = Int + 1` (exit 2, `a declaration was expected`,
+pinned by `a_sort_alias_whose_right_hand_side_is_not_a_sort_is_refused`). **Counts unchanged** (no
+`std/` declaration moved): `ledger check std/main.ledger` 1348 declarations / 0 refused, `ledger
+report` 1136 proved / 0 attributed, `ledger rules` 38, `ledger primitives` 5, audit 0 unbacked; no
+`axiom`, no `source: lean:`/`from: lean:`. **Reduced:** none.
+
 ## 3. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field, a
