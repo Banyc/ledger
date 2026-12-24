@@ -2,7 +2,10 @@
 //! citation that leaves one undetermined is refused, never defaulted.
 use std::collections::BTreeMap;
 
-use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Name, SortName, TBind, Term};
+use ast::{
+    Atom, Bind, FBind, FoldBind, Formula, FormulaLet, MatchArm, Name, SortName, TBind, Term,
+    TermLet,
+};
 
 use crate::env::sort_name_of;
 use crate::sort::Sort;
@@ -207,6 +210,11 @@ pub fn read_term(term: &Term, parameters: &[Name], bound: &BTreeMap<Name, Sort>)
                 })
                 .collect(),
         ),
+        Term::Let(bind) => Term::Let(Box::new(TermLet {
+            var: bind.var.clone(),
+            value: read_term(&bind.value, parameters, bound).boxed(),
+            body: read_term(&bind.body, parameters, bound).boxed(),
+        })),
     }
 }
 
@@ -261,6 +269,11 @@ pub fn read_formula(
                 _ => Formula::Some(bound_up),
             }
         }
+        Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+            var: bind.var.clone(),
+            value: read_term(&bind.value, parameters, bound).boxed(),
+            body: read_formula(&bind.body, parameters, bound).boxed(),
+        })),
     }
 }
 

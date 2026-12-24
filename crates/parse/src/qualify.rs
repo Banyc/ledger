@@ -296,6 +296,10 @@ fn formula(
             formula(right, replace)
         }
         Formula::All(bind) | Formula::Some(bind) => bind_of(bind, replace),
+        Formula::Let(bind) => {
+            term(&mut bind.value, replace)?;
+            formula(&mut bind.body, replace)
+        }
     }
 }
 
@@ -378,6 +382,10 @@ fn term(
                 term(&mut arm.term, replace)?;
             }
             Ok(())
+        }
+        Term::Let(bind) => {
+            term(&mut bind.value, replace)?;
+            term(&mut bind.body, replace)
         }
         Term::Comprehend(bind) => bind_of(bind, replace),
         Term::Int(_)

@@ -1,0 +1,2 @@
+# The bound term is checked in the enclosing scope even when the body never reads the binder.
+def Let_bound_ill_sorted : Int = let y = z in 0

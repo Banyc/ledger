@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, Function, Lemma,
-    MatchArm, Name, Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term, Value,
+    Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, FormulaLet, Function,
+    Lemma, MatchArm, Name, Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term,
+    TermLet, Value,
 };
 
 use crate::datatype::Datatypes;
@@ -1171,6 +1172,32 @@ impl Env {
             )),
             Formula::All(bind) => Ok(Formula::All(self.normalize_bind(bind, reduce, premises)?)),
             Formula::Some(bind) => Ok(Formula::Some(self.normalize_bind(bind, reduce, premises)?)),
+            Formula::Let(bind) => {
+                if reduce {
+                    let value = self.normalize_term_at(&bind.value, reduce, premises)?;
+                    let substituted = crate::subst::substitute(
+                        &bind.body,
+                        &bind.var,
+                        &value,
+                        &mut Fresh::default(),
+                    );
+                    self.normalize_unreduced(&substituted, reduce, premises)
+                } else {
+                    Ok(Formula::Let(Box::new(FormulaLet {
+                        var: bind.var.clone(),
+                        value: self
+                            .normalize_term_at(&bind.value, reduce, premises)?
+                            .boxed(),
+                        body: self
+                            .normalize_unreduced(
+                                &bind.body,
+                                reduce,
+                                &crate::function::scoped(premises, &bind.var),
+                            )?
+                            .boxed(),
+                    })))
+                }
+            }
         }
     }
 
@@ -1488,6 +1515,17 @@ impl Env {
                 }
                 Term::Match(self.unfold_term(scrutinee)?.boxed(), rebuilt)
             }
+            Term::Let(bind) => Term::Let(Box::new(TermLet {
+                var: bind.var.clone(),
+                value: self.unfold_term(&bind.value)?.boxed(),
+                body: self
+                    .normalize_term_at(
+                        &bind.body,
+                        false,
+                        &crate::function::scoped(&self.premises, &bind.var),
+                    )?
+                    .boxed(),
+            })),
             Term::Absurd => Term::Absurd,
         })
     }
@@ -2426,6 +2464,24 @@ fn sort_of_unrecorded(
             })?;
             sorts.find(&result)
         }
+        Term::Let(bind) => {
+            if let Some(reason) = crate::block::claimed(env, &bind.var) {
+                return Err(reason);
+            }
+            if scope.sort(&bind.var).is_some() {
+                return Err(format!(
+                    "{} is in scope, and cannot also be bound",
+                    bind.var
+                ));
+            }
+            let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
+            let value = sorts.find(&value);
+            let mut inner = scope.clone();
+            inner.bind(bind.var.clone(), value);
+            let deeper = beneath(shadow, &bind.var);
+            let body = sort_of_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
+            sorts.find(&body)
+        }
         Term::Absurd => {
             return Err(
                 "absurd is the body of an unreachable match arm, and it stands nowhere else"
@@ -2732,6 +2788,11 @@ pub fn default_formula(
         ),
         Formula::All(bind) => Formula::All(default_bind(bind, sorts, recorded)?),
         Formula::Some(bind) => Formula::Some(default_bind(bind, sorts, recorded)?),
+        Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+            var: bind.var.clone(),
+            value: default_term(&bind.value, sorts, recorded)?.boxed(),
+            body: default_formula(&bind.body, sorts, recorded)?.boxed(),
+        })),
     })
 }
 
@@ -2920,6 +2981,11 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
+        Term::Let(bind) => Term::Let(Box::new(TermLet {
+            var: bind.var.clone(),
+            value: default_term(&bind.value, sorts, recorded)?.boxed(),
+            body: default_term(&bind.body, sorts, recorded)?.boxed(),
+        })),
         terms => terms.clone(),
     })
 }
@@ -3131,6 +3197,11 @@ fn canonical_witness(term: &Term) -> Term {
                 })
                 .collect(),
         ),
+        Term::Let(bind) => Term::Let(Box::new(TermLet {
+            var: bind.var.clone(),
+            value: canonical_witness(&bind.value).boxed(),
+            body: canonical_witness(&bind.body).boxed(),
+        })),
         Term::Absurd => Term::Absurd,
     }
 }
@@ -3174,6 +3245,11 @@ fn canonical_witness_formula(formula: &Formula) -> Formula {
             set: canonical_witness(&bind.set),
             body: canonical_witness_formula(&bind.body).boxed(),
         }),
+        Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+            var: bind.var.clone(),
+            value: canonical_witness(&bind.value).boxed(),
+            body: canonical_witness_formula(&bind.body).boxed(),
+        })),
     }
 }
 
@@ -3211,6 +3287,23 @@ fn well_sorted_shadowed(
             let element = sorts.as_set(&set)?;
             let mut inner = scope.clone();
             inner.bind(bind.var.clone(), element);
+            let deeper = beneath(shadow, &bind.var);
+            well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
+        }
+        Formula::Let(bind) => {
+            if let Some(reason) = crate::block::claimed(env, &bind.var) {
+                return Err(reason);
+            }
+            if scope.sort(&bind.var).is_some() {
+                return Err(format!(
+                    "{} is in scope, and cannot also be bound",
+                    bind.var
+                ));
+            }
+            let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
+            let value = sorts.find(&value);
+            let mut inner = scope.clone();
+            inner.bind(bind.var.clone(), value);
             let deeper = beneath(shadow, &bind.var);
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
         }

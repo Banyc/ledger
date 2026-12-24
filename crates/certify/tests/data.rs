@@ -1833,6 +1833,63 @@ fn a_match_term_emits_lean_match() {
     assert!(!module.contains("\\naxiom "), "{module}");
 }
 
+/// A `let` term emits its substituted form: no Lean `let` or `fun`, and every arm and statement
+/// carries the bound term written in place of the binder.
+#[test]
+fn a_let_term_emits_the_substituted_form() {
+    let scratch = Scratch::new("let-term-emit");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/let_term.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the let fixture emits");
+    let module = std::fs::read_to_string(out.join("let_term.lean")).expect("the module is written");
+    for line in [
+        "def Bump (n : Datatype.Nat) : Datatype.Nat :=",
+        "| Datatype.Nat.succ m => Datatype.Nat.succ (Datatype.Nat.succ m)",
+        "theorem Let_statement: ((1 : ℤ) + (1 : ℤ)) = (2 : ℤ)",
+        "theorem Let_step: (2 : ℤ) = (2 : ℤ)",
+        "theorem Let_nested: ((1 : ℤ) + (1 : ℤ)) = (2 : ℤ)",
+        "theorem Let_formula_body: (2 : ℤ) = (2 : ℤ)",
+        "theorem Twice_two: (((2 : ℤ) + (2 : ℤ)) + ((2 : ℤ) + (2 : ℤ))) = (8 : ℤ)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("let y"), "{module}");
+    assert!(!module.contains("let z"), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The let fixture with Lean behind it: the boundary arm, the nested definition, the statements
+/// and the proof steps all build under the pin after the abbreviation is substituted away.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_let_term_builds_in_lean() {
+    let scratch = Scratch::new("let-term-lean");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/let_term.ledger");
+    let report = run(&Request {
+        roots: &[main],
+        out: Some(&scratch.join("lean")),
+        lean_root: Some(&certify::lean::mathlib_package()),
+        audit: false,
+        core: false,
+        run: true,
+    })
+    .unwrap_or_else(|failure| panic!("{}", failure.message()));
+    let _ = report;
+    let module = std::fs::read_to_string(scratch.join("lean").join("let_term.lean"))
+        .expect("the module is written");
+    for line in [
+        "def Bump",
+        "theorem Let_statement",
+        "theorem Let_step",
+        "theorem Let_nested",
+        "theorem Let_formula_body",
+        "theorem Twice_two",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The same with Lean behind it: the emitted `match` terms, the nested match in `Flip` and the
 /// structural recursion through a match in `Height` build under the pin.
 #[test]

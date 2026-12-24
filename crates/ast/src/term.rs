@@ -136,7 +136,24 @@ pub enum Term {
     Cond(Box<Formula>, Box<Term>, Box<Term>),
     Fold(Box<Term>, Box<Term>, Box<FoldBind>),
     Match(Box<Term>, Vec<MatchArm>),
+    Let(Box<TermLet>),
     Absurd,
+}
+
+/// A term's local abbreviation: `y` stands for `value` in `body`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TermLet {
+    pub var: Name,
+    pub value: Box<Term>,
+    pub body: Box<Term>,
+}
+
+/// A formula's local abbreviation: `y` stands for `value` in `body`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FormulaLet {
+    pub var: Name,
+    pub value: Box<Term>,
+    pub body: Box<Formula>,
 }
 
 /// One arm of a `match` term: the constructor it is written for, one binder per field of that
@@ -395,6 +412,15 @@ impl Term {
                 scrutinee.rename(name, to).boxed(),
                 arms.iter().map(|arm| arm.rename(name, to)).collect(),
             ),
+            Term::Let(bind) => Term::Let(Box::new(TermLet {
+                var: bind.var.clone(),
+                value: bind.value.rename(name, to).boxed(),
+                body: if bind.var == name || bind.var == *to {
+                    bind.body.clone()
+                } else {
+                    bind.body.rename(name, to).boxed()
+                },
+            })),
             Term::Absurd => Term::Absurd,
         }
     }
@@ -488,6 +514,12 @@ impl Term {
                 bind.body.text()
             ),
             Term::Absurd => "absurd".to_owned(),
+            Term::Let(bind) => format!(
+                "let {} = {} in {}",
+                bind.var,
+                bind.value.text(),
+                bind.body.text()
+            ),
             Term::Match(scrutinee, arms) => {
                 let mut text = format!("match {} with", scrutinee.text());
                 for arm in arms {
@@ -570,7 +602,8 @@ fn binary(term: &Term) -> String {
         | Term::Union(..)
         | Term::Inter(..)
         | Term::Comprehend(_)
-        | Term::Match(..) => format!("({})", term.text()),
+        | Term::Match(..)
+        | Term::Let(_) => format!("({})", term.text()),
     }
 }
 
@@ -612,7 +645,12 @@ fn atom(term: &Term) -> String {
         | Term::Call(..)
         | Term::Apply(..)
         | Term::Absurd => term.text(),
-        Term::Add(..) | Term::Sub(..) | Term::Mul(..) | Term::Union(..) | Term::Inter(..) => {
+        Term::Add(..)
+        | Term::Sub(..)
+        | Term::Mul(..)
+        | Term::Union(..)
+        | Term::Inter(..)
+        | Term::Let(_) => {
             format!("({})", term.text())
         }
     }

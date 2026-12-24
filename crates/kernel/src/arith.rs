@@ -55,6 +55,7 @@ impl Scalar for i64 {
             | Term::Cond(..)
             | Term::Fold(..)
             | Term::Match(..)
+            | Term::Let(..)
             | Term::Absurd => None,
         }
     }

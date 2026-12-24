@@ -1,4 +1,6 @@
-use ast::{Atom, Bind, FBind, FoldBind, Formula, MatchArm, Ratio, TBind, Term};
+use ast::{
+    Atom, Bind, FBind, FoldBind, Formula, FormulaLet, MatchArm, Ratio, TBind, Term, TermLet,
+};
 use winnow::combinator::{alt, delimited, opt};
 use winnow::{ModalResult, Parser};
 
@@ -53,6 +55,18 @@ fn unary(input: &mut &str, union: bool) -> ModalResult<Formula> {
     }
     if keyword(input, "some").is_ok() {
         return Ok(Formula::Some(bind(input, union)?));
+    }
+    if keyword(input, "let").is_ok() {
+        let var = ident(input)?;
+        symbol(input, "=")?;
+        let value = term_at(input, union)?;
+        keyword(input, "in")?;
+        let body = formula_at(input, union)?;
+        return Ok(Formula::Let(Box::new(FormulaLet {
+            var,
+            value: value.boxed(),
+            body: body.boxed(),
+        })));
     }
     relation(input, union)
 }
@@ -128,7 +142,7 @@ fn term_at(input: &mut &str, union: bool) -> ModalResult<Term> {
 }
 
 fn sum(input: &mut &str, union: bool) -> ModalResult<Term> {
-    let mut lhs = product(input)?;
+    let mut lhs = product(input, union)?;
     loop {
         let before = *input;
         let step: ModalResult<Term> = alt((
@@ -137,19 +151,19 @@ fn sum(input: &mut &str, union: bool) -> ModalResult<Term> {
                     return crate::lexeme::refuse();
                 }
                 symbol(i, "|")?;
-                Ok(Term::Union(lhs.clone().boxed(), product(i)?.boxed()))
+                Ok(Term::Union(lhs.clone().boxed(), product(i, union)?.boxed()))
             },
             |i: &mut &str| {
                 symbol(i, "&")?;
-                Ok(Term::Inter(lhs.clone().boxed(), product(i)?.boxed()))
+                Ok(Term::Inter(lhs.clone().boxed(), product(i, union)?.boxed()))
             },
             |i: &mut &str| {
                 symbol(i, "+")?;
-                Ok(Term::Add(lhs.clone().boxed(), product(i)?.boxed()))
+                Ok(Term::Add(lhs.clone().boxed(), product(i, union)?.boxed()))
             },
             |i: &mut &str| {
                 symbol(i, "-")?;
-                Ok(Term::Sub(lhs.clone().boxed(), product(i)?.boxed()))
+                Ok(Term::Sub(lhs.clone().boxed(), product(i, union)?.boxed()))
             },
         ))
         .parse_next(input);
@@ -164,15 +178,27 @@ fn sum(input: &mut &str, union: bool) -> ModalResult<Term> {
     Ok(lhs)
 }
 
-fn product(input: &mut &str) -> ModalResult<Term> {
-    let mut lhs = atom(input)?;
+fn product(input: &mut &str, union: bool) -> ModalResult<Term> {
+    let mut lhs = atom(input, union)?;
     while symbol(input, "*").is_ok() {
-        lhs = Term::Mul(lhs.boxed(), atom(input)?.boxed());
+        lhs = Term::Mul(lhs.boxed(), atom(input, union)?.boxed());
     }
     Ok(lhs)
 }
 
-fn atom(input: &mut &str) -> ModalResult<Term> {
+fn atom(input: &mut &str, union: bool) -> ModalResult<Term> {
+    if keyword(input, "let").is_ok() {
+        let var = ident(input)?;
+        symbol(input, "=")?;
+        let value = term_at(input, union)?;
+        keyword(input, "in")?;
+        let body = term_at(input, union)?;
+        return Ok(Term::Let(Box::new(TermLet {
+            var,
+            value: value.boxed(),
+            body: body.boxed(),
+        })));
+    }
     if keyword(input, "absurd").is_ok() {
         return Ok(Term::Absurd);
     }

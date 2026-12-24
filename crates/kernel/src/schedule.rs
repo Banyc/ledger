@@ -847,6 +847,10 @@ fn collect_formula(formula: &Formula, named: &mut BTreeSet<Name>) {
             collect_term(&bind.set, named);
             collect_formula(&bind.body, named);
         }
+        Formula::Let(bind) => {
+            collect_term(&bind.value, named);
+            collect_formula(&bind.body, named);
+        }
     }
 }
 
@@ -935,6 +939,10 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             for arm in arms {
                 collect_term(&arm.term, named);
             }
+        }
+        Term::Let(bind) => {
+            collect_term(&bind.value, named);
+            collect_term(&bind.body, named);
         }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, named),
         Term::Int(_)

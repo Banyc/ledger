@@ -119,7 +119,8 @@ fn real_part(term: &Term) -> Option<Term> {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
-        | Term::Match(..) => None,
+        | Term::Match(..)
+        | Term::Let(..) => None,
         Term::Absurd => None,
     }
 }
@@ -171,7 +172,8 @@ fn imaginary_part(term: &Term) -> Option<Term> {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
-        | Term::Match(..) => None,
+        | Term::Match(..)
+        | Term::Let(..) => None,
         Term::Absurd => None,
     }
 }
@@ -263,7 +265,8 @@ fn literal_coordinates(term: &Term) -> Option<(Ratio, Ratio)> {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
-        | Term::Match(..) => None,
+        | Term::Match(..)
+        | Term::Let(..) => None,
         Term::Absurd => None,
     }
 }
@@ -282,6 +285,7 @@ fn writes_imaginary(formula: &Formula) -> bool {
         Formula::All(bind) | Formula::Some(bind) => {
             has_unit(&bind.set) || writes_imaginary(&bind.body)
         }
+        Formula::Let(bind) => has_unit(&bind.value) || writes_imaginary(&bind.body),
     }
 }
 
@@ -325,7 +329,8 @@ fn has_unit(term: &Term) -> bool {
         | Term::The(..)
         | Term::Cond(..)
         | Term::Fold(..)
-        | Term::Match(..) => false,
+        | Term::Match(..)
+        | Term::Let(..) => false,
         Term::Absurd => false,
     }
 }

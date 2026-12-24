@@ -147,6 +147,7 @@ fn linear<S: Scalar>(term: &Term) -> Option<Linear<S>> {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..)
+        | Term::Let(..)
         | Term::Absurd => None,
     }
 }
@@ -301,7 +302,11 @@ pub(crate) fn formula_shape<T: Form>(formula: &Formula) -> Option<(Shape, T)> {
                 None
             }
         }
-        Formula::And(..) | Formula::Imply(..) | Formula::All(_) | Formula::Some(_) => None,
+        Formula::And(..)
+        | Formula::Imply(..)
+        | Formula::All(_)
+        | Formula::Some(_)
+        | Formula::Let(_) => None,
     }
 }
 

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ast::{
-    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, FoldBind, Formula, Function, MatchArm, Name,
-    Param, SortName, TBind, Term,
+    Arm, Atom, Bind, Body, Clauses, Decreasing, FBind, FoldBind, Formula, FormulaLet, Function,
+    MatchArm, Name, Param, SortName, TBind, Term, TermLet,
 };
 
 use crate::datatype::Datatypes;
@@ -566,6 +566,13 @@ impl Functions {
                     .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
                     .boxed(),
             }),
+            Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+                var: bind.var.clone(),
+                value: self.rewrite(&bind.value, premises)?.boxed(),
+                body: self
+                    .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
+                    .boxed(),
+            })),
         })
     }
 
@@ -1537,6 +1544,10 @@ impl Measure<'_> {
                 self.term(&bind.set, facts)?;
                 self.formula(&bind.body, facts)?;
             }
+            Formula::Let(bind) => {
+                self.term(&bind.value, facts)?;
+                self.formula(&bind.body, facts)?;
+            }
         }
         Ok(())
     }
@@ -2179,6 +2190,7 @@ fn children(term: &Term) -> Vec<Term> {
         Term::Match(scrutinee, arms) => std::iter::once((**scrutinee).clone())
             .chain(arms.iter().map(|arm| (*arm.term).clone()))
             .collect(),
+        Term::Let(bind) => vec![(*bind.value).clone(), (*bind.body).clone()],
         Term::The(_) | Term::Cond(..) => Vec::new(),
         Term::Var(_)
         | Term::Int(_)
@@ -2509,6 +2521,10 @@ fn walk_formula(
             rebuild(&bind.set, transform)?;
             walk_formula(&bind.body, transform)?;
         }
+        Formula::Let(bind) => {
+            rebuild(&bind.value, transform)?;
+            walk_formula(&bind.body, transform)?;
+        }
     }
     Ok(())
 }
@@ -2650,6 +2666,11 @@ fn rebuild(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
+        Term::Let(bind) => Term::Let(Box::new(TermLet {
+            var: bind.var.clone(),
+            value: rebuild(&bind.value, transform)?.boxed(),
+            body: rebuild(&bind.body, transform)?.boxed(),
+        })),
         Term::Product(inner) => Term::Product(rebuild(inner, transform)?.boxed()),
         Term::Length(inner) => Term::Length(rebuild(inner, transform)?.boxed()),
         Term::Var(_)
@@ -2774,6 +2795,11 @@ fn rebuilt_formula(
         ),
         Formula::All(bind) => Formula::All(rebuilt_bind(bind, transform)?),
         Formula::Some(bind) => Formula::Some(rebuilt_bind(bind, transform)?),
+        Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+            var: bind.var.clone(),
+            value: rebuild(&bind.value, transform)?.boxed(),
+            body: rebuilt_formula(&bind.body, transform)?.boxed(),
+        })),
     })
 }
 

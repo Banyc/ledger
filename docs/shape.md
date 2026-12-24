@@ -229,6 +229,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
 | `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort or at `Seq T`, every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; a recursive call on a nested match's recursive-field binder is structural, and a match over any other sort is refused |
+| `let y = t in u` | a term `t` well sorted in the enclosing scope, and a term `u` well sorted under `y : t`'s sort; `y` is a fresh binder (a shadowed parameter or binder is refused with the binder-shadow message) | `u`'s sort: the abbreviation reduces to `u[t/y]` by capture-avoiding substitution, and `y` is out of scope outside `u`; `t` is checked once in the enclosing scope even when `u` never reads `y` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -264,6 +265,7 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `nth(of_fn(n, x, t), i)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
 | `filter(nil, y, F)` | `nil` |
 | `length(filter(nil, y, F))` | `0` |
+| `let y = t in u` | `u` with `t` written for `y` (capture-avoiding); the formula form reduces the same way |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
@@ -388,7 +390,9 @@ and rename reaches its arguments the way it reaches a call's.
 
 ### 2.3 Formulas
 
-`false`, `!F`, `F && G`, `F || G`, `F => G`, `all x in a: F`, `some x in a: F`, and the three
+`false`, `!F`, `F && G`, `F || G`, `F => G`, `all x in a: F`, `some x in a: F`,
+`let y = t in F` (a local abbreviation of the term `t` over the formula `F`, definitionally
+`F[t/y]` and out of scope outside `F`), and the three
 atoms `a = b`, `a < b`, `a in b`. A call `P(t, ...)` is a statement on its own: the name is a
 `schema` parameter of the enclosing lemma, a `def` already unfolded, or a `predicate`. It is also
 how a symbol's application is written, so one shape is read and the name settles the reading: with a
@@ -1116,6 +1120,21 @@ container and steps on its tail — `def Count(xs : Seq Rose) : Int` — which i
 field hands a definition. A definition over the sort that folds the container writes the M2 fold term
 (`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next5.md`
 §`M2 measured` states the measurement.
+
+A `let` term `let y = t in u` is a local abbreviation in any term or formula position: a
+definition body, an arm's body, a lemma statement's formula, a proof step, nested inside a `let`
+body, or a formula's body. The bound term `t` is checked once in the enclosing scope, `y : t`'s sort
+holds over `u` alone, and a `y` shadowing a parameter or an enclosing binder is refused with the
+binder-shadow message (`x is in scope, and cannot also be bound`); `y` read outside `u` is `y is not
+in scope`, and an ill-sorted `t` is refused at its own name even when `u` never reads `y`.
+Normalization substitutes `t` for `y` capture-avoidingly, so a statement with `let` and the same
+statement with `t` substituted are one formula; the emitted Lean is the substituted form, with no
+Lean `let` or `fun` introduced. `tests/data/let_term.ledger` checks `10 checked, 0 refused` (a
+definition arm, a nested definition body, a lemma statement, a proof step, a formula body and a
+statement with the substituted form), pinned in `crates/cli/tests/data.rs` and in
+`crates/certify/tests/data.rs` with its Lean build; `let_escape` (`y is not in scope`), `let_shadow`
+(`x is in scope, and cannot also be bound`) and `let_bound_ill_sorted` (`z is not in scope`) are
+pinned in `crates/cli/tests/refusals.rs`.
 
 A `match` term eliminates a declared sort (or `Seq T`) in any term position: a definition's arm
 body, a lemma statement, a comprehension's body or a `fold`'s body. `tests/data/match_term.ledger`
@@ -2274,7 +2293,8 @@ formula       := disjunction ("=>" formula)?
 disjunction   := conjunction ("||" conjunction)*
 conjunction   := unary ("&&" unary)*
 unary         := "!" unary | "all" name "in" term ":" formula
-               | "some" name "in" term ":" formula | relation
+               | "some" name "in" term ":" formula
+               | "let" name "=" term "in" formula | relation
 relation      := "false" | "(" formula ")" | call
                | term ("=" | "<" | "in") term
 call          := name "(" (term ("," term)*)? ")"
@@ -2287,6 +2307,7 @@ atom          := "{}" | "{" name "in" term ":" formula "}"
                | "append(" term "," term ")" | "[" (term ("," term)*)? "]"
                | "fold(" term "," term "," name "," name "," term ")"
                | "match" term "with" ("|" name ("(" name ("," name)* ")")? "=>" term)+
+               | "let" name "=" term "in" term
                | ratio | "i" | ratio "i" | integer | name
                | call                 -- a `def` or a `symbol` applied, in term position
 ```
@@ -2445,6 +2466,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a match term with a duplicate constructor | `on is written twice, and one constructor of Flag is one arm` |
 | a match term whose arms have different sorts | `match arms have one sort, and the arms are Int and Flag` |
 | a match term over a sort that is no declared sort | `match reads Int, and Int is no declared sort` |
+| a `let` variable read outside its body | `y is not in scope` |
+| a `let` binding that shadows a parameter or enclosing binder | `x is in scope, and cannot also be bound`, `y is bound by `let y = 1`, and cannot also be bound` |
+| a `let` whose bound term is ill sorted in the enclosing scope | `z is not in scope` |
 | a predicate argument naming a number of holes its parameter does not take | `the argument for P names 2 holes, and the parameter takes 4` |
 | a hole written twice in one argument | `the argument for P names `x` twice, and one hole is one variable` |
 | a hole the argument does not leave free | `the argument for P names `x` as a hole, and it is not free in the statement` |

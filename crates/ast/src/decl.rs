@@ -2758,6 +2758,7 @@ fn term_mentions(term: &Term, name: &str) -> bool {
         Term::Match(scrutinee, arms) => {
             term_mentions(scrutinee, name) || arms.iter().any(|arm| term_mentions(&arm.term, name))
         }
+        Term::Let(bind) => term_mentions(&bind.value, name) || term_mentions(&bind.body, name),
         Term::Absurd => false,
         Term::Comprehend(bind) => {
             term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
@@ -2798,6 +2799,9 @@ fn formula_mentions(formula: &Formula, name: &str) -> bool {
         }
         Formula::All(bind) | Formula::Some(bind) => {
             term_mentions(&bind.set, name) || formula_mentions(&bind.body, name)
+        }
+        Formula::Let(bind) => {
+            term_mentions(&bind.value, name) || formula_mentions(&bind.body, name)
         }
     }
 }
@@ -3981,6 +3985,10 @@ fn normalize_formula(formula: &mut Formula, shape: &BTreeMap<Name, (usize, usize
             normalize_term(&mut bind.set, shape);
             normalize_formula(&mut bind.body, shape);
         }
+        Formula::Let(bind) => {
+            normalize_term(&mut bind.value, shape);
+            normalize_formula(&mut bind.body, shape);
+        }
     }
 }
 
@@ -4048,6 +4056,10 @@ fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, (usize, usize)>) {
             for arm in arms {
                 normalize_term(&mut arm.term, shape);
             }
+        }
+        Term::Let(bind) => {
+            normalize_term(&mut bind.value, shape);
+            normalize_term(&mut bind.body, shape);
         }
         Term::Comprehend(bind) => {
             normalize_term(&mut bind.set, shape);

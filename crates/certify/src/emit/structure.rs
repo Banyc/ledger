@@ -2813,6 +2813,10 @@ fn walk_terms<'a>(formula: &'a Formula, visit: &mut dyn FnMut(&'a ast::Term)) {
             walk_term(&bind.set, visit);
             walk_terms(&bind.body, visit);
         }
+        Formula::Let(bind) => {
+            walk_term(&bind.value, visit);
+            walk_terms(&bind.body, visit);
+        }
     }
 }
 
@@ -2892,6 +2896,10 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
             for arm in arms {
                 walk_term(&arm.term, visit);
             }
+        }
+        ast::Term::Let(bind) => {
+            walk_term(&bind.value, visit);
+            walk_term(&bind.body, visit);
         }
         ast::Term::Var(_)
         | ast::Term::Int(_)

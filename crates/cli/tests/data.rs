@@ -1047,6 +1047,30 @@ fn an_indexed_family_eliminates_at_the_fibre() {
     }
 }
 
+/// A local abbreviation `let y = t in u`: an arm's term, a definition's nested term, a lemma
+/// statement, a proof step, and a formula body, each definitionally the substituted term.
+#[test]
+fn a_let_term_checks_in_an_arm_a_statement_a_step_and_nested() {
+    let file = tree("data/let_term.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   fun    Bump",
+        "ok   def   Twice",
+        "ok   lemma Bump_zero",
+        "ok   lemma Bump_succ",
+        "ok   lemma Let_statement",
+        "ok   lemma Let_step",
+        "ok   lemma Let_nested",
+        "ok   lemma Let_formula_body",
+        "ok   lemma Twice_two",
+        "10 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A `match` term on a declared sort: a nested match in a definition arm, a match in a lemma
 /// statement, and a recursion through a match on a recursive field, all definitional.
 #[test]

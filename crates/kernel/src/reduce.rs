@@ -16,6 +16,16 @@ pub fn formula(given: &Formula) -> Formula {
         }
         Formula::All(bind) => Formula::All(bind_of(bind, &|_, _| None)),
         Formula::Some(bind) => Formula::Some(bind_of(bind, &|_, _| None)),
+        Formula::Let(bind) => {
+            let value = term(&bind.value);
+            let body = formula(&bind.body);
+            crate::subst::substitute(
+                &body,
+                &bind.var,
+                &value,
+                &mut crate::subst::Fresh::default(),
+            )
+        }
     }
 }
 
@@ -119,6 +129,17 @@ pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Te
                 None => Term::Match(scrutinee.boxed(), arms),
             }
         }
+        Term::Let(bind) => {
+            let value = term(&bind.value);
+            let body = term(&bind.body);
+            let substituted = crate::subst::substitute_term(
+                &body,
+                &bind.var,
+                &value,
+                &mut crate::subst::Fresh::default(),
+            );
+            term_with(&substituted, matches)
+        }
     }
 }
 
@@ -155,6 +176,17 @@ fn formula_with(given: &Formula, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<
             set: term(&bind.set),
             body: formula_with(&bind.body, matches).boxed(),
         }),
+        Formula::Let(bind) => {
+            let value = term(&bind.value);
+            let body = formula_with(&bind.body, matches);
+            let substituted = crate::subst::substitute(
+                &body,
+                &bind.var,
+                &value,
+                &mut crate::subst::Fresh::default(),
+            );
+            formula_with(&substituted, matches)
+        }
     }
 }
 
@@ -527,6 +559,16 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
                 })
                 .collect(),
         ),
+        Term::Let(bind) => {
+            let value = repeat_guarded(&bind.value, premises);
+            let body = repeat_guarded(&bind.body, premises);
+            crate::subst::substitute_term(
+                &body,
+                &bind.var,
+                &value,
+                &mut crate::subst::Fresh::default(),
+            )
+        }
         Term::Cond(condition, a, b) => {
             let condition = repeat_guarded_formula(condition, premises);
             let held = |formula: &Formula| {
@@ -608,6 +650,16 @@ fn repeat_guarded_formula(given: &Formula, premises: &[Formula]) -> Formula {
             set: repeat_guarded(&bind.set, premises),
             body: repeat_guarded_formula(&bind.body, premises).boxed(),
         }),
+        Formula::Let(bind) => {
+            let value = repeat_guarded(&bind.value, premises);
+            let body = repeat_guarded_formula(&bind.body, premises);
+            crate::subst::substitute(
+                &body,
+                &bind.var,
+                &value,
+                &mut crate::subst::Fresh::default(),
+            )
+        }
     }
 }
 #[cfg(test)]

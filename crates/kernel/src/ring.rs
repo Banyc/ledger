@@ -180,6 +180,7 @@ fn poly(term: &Term) -> Option<Poly> {
         | Term::Cond(..)
         | Term::Fold(..)
         | Term::Match(..)
+        | Term::Let(..)
         | Term::Absurd => None,
     }
 }

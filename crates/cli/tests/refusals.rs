@@ -266,6 +266,9 @@ fn each_refusal_names_its_reason() {
             "binder_shadows_a_parameter",
             "k is in scope, and cannot also be bound",
         ),
+        ("let_escape", "y is not in scope"),
+        ("let_shadow", "x is in scope, and cannot also be bound"),
+        ("let_bound_ill_sorted", "z is not in scope"),
         (
             "citation_reads_a_rebound_name",
             "step 1 states `k in Z`, and the block that \

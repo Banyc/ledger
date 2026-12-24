@@ -598,6 +598,15 @@ fn definition(input: &mut &str) -> ModalResult<Decl> {
         }));
     }
     *input = body_start;
+    if result.is_some() {
+        symbol(input, "=")?;
+        return Ok(Decl::Def(Def {
+            name,
+            params,
+            result,
+            body: Body::Term(term(input)?),
+        }));
+    }
     Ok(Decl::Def(macro_body(input, name, params, result)?))
 }
 

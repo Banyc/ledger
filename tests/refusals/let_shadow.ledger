@@ -1,0 +1,2 @@
+# A let binder cannot take a declaration parameter's name.
+def Let_shadow(x : Int) : Int = let x = 1 in x

@@ -315,6 +315,15 @@ impl<'a> Ctx<'a> {
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("∃ {}, {} ∈ {} ∧ ({})", bind.var, bind.var, set, body)
             }
+            Formula::Let(bind) => {
+                let body = kernel::subst::substitute(
+                    &bind.body,
+                    &bind.var,
+                    &bind.value,
+                    &mut kernel::subst::Fresh::default(),
+                );
+                self.formula(&body)?
+            }
         })
     }
 
@@ -1062,6 +1071,15 @@ impl<'a> Ctx<'a> {
                         ));
                     }
                 }
+            }
+            Term::Let(bind) => {
+                let body = kernel::subst::substitute_term(
+                    &bind.body,
+                    &bind.var,
+                    &bind.value,
+                    &mut kernel::subst::Fresh::default(),
+                );
+                self.term(&body, &at)?
             }
             Term::Absurd => {
                 return Err(

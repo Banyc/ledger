@@ -123,6 +123,46 @@ checked once in the enclosing scope. Requirements:
   nested `let`), pinned in the CLI and certify tests with a Lean build. Refusals pinned: a `let`
   whose variable escapes its body, and a shadowing `let`.
 
+## U2 measured
+
+**Landed, complete for both term and formula bodies.** `let y = t in u` is a local abbreviation in
+term and formula position: `Term::Let(TermLet)` and `Formula::Let(FormulaLet)` carry `var`, `value`
+and `body`; the parser reads the term former in `atom` and the formula former in `unary` (a
+`let` binder is a keyword, and the value is read in the enclosing scope). `y` is bound in `u` alone,
+has `t`'s sort, and `t` is checked once in the enclosing scope even when `u` never reads `y`. Both
+forms are binders in every walk (rename, canonicalization, free variables, substitution, replacement,
+mentions, notations, defaulting, shadowing, the primitive sort gate, the emitter's walk); normalization
+reduces `let y = t in u` to `u[t/y]` by capture-avoiding substitution, so a lemma statement with `let`
+and the same statement with `t` substituted are one formula, and `let` in a definition body, an arm,
+a lemma statement, a proof step and a nested `let` all check. A `let` whose binder shadows a
+declaration parameter or a binder already in scope is refused with the existing binder-shadow rule:
+`x is in scope, and cannot also be bound` (and an enclosing binder's own range gives `y is bound by
+`let y = 1`, and cannot also be bound`). A variable read outside its body is refused with `y is not in
+scope`, and an ill-sorted bound term is refused with `z is not in scope` (checked even when the body
+never reads the binder).
+
+**Emission:** the substituted form, with no Lean `let` or `fun` introduced: kernel normalization
+writes `t` for `y` before the translator, and the translator's own `let` path also substitutes. The
+fixture's `Bump` emits `| Datatype.Nat.succ m => Datatype.Nat.succ (Datatype.Nat.succ m)`, and
+`Let_statement`, `Let_step`, `Let_nested`, `Let_formula_body` and `Twice_two` emit their substituted
+statements.
+
+**Fixture and refusals.** `tests/data/let_term.ledger` declares `data Nat = zero | succ(Nat)`,
+`Bump` (arm `let`), `Twice` (nested `let` in a definition body), `Bump_zero`, `Bump_succ`,
+`Let_statement` (lemma statement `let`), `Let_step` (proof-step `let`), `Let_nested` (nested formula
+`let`), `Let_formula_body` (a `let` whose body is a formula), and `Twice_two`; it checks **10
+checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_let_term_checks_in_an_arm_a_statement_a_step_and_nested`, and emitted
+and built by `crates/certify/tests/data.rs::a_let_term_emits_the_substituted_form` and
+`the_let_term_builds_in_lean`. Pinned refusals in `crates/cli/tests/refusals.rs`:
+`let_escape` (`y is not in scope`), `let_shadow` (`x is in scope, and cannot also be bound`), and
+`let_bound_ill_sorted` (`z is not in scope`). **Reduced:** none — both term and formula `let` landed;
+the parser reads a `def` body with a declared result sort in term position so a term `let` body is
+not mistaken for a nullary-predicate statement. **Counts unchanged (measured at `1e58a9ce`+U2):**
+`ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger report`: **1136** proved, 0
+attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No `axiom`, no
+`source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
+
 ## 3. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field, a

@@ -1,0 +1,2 @@
+# `y` is bound in the let body alone, and the second `y` reads it outside: not in scope.
+def Let_escape : Int = (let y = 1 in y) + y

@@ -1,7 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
-use crate::term::Term;
+use crate::term::{FormulaLet, Term};
 
 /// A statement. Connectives are a closed list: a rule may only look for one of these shapes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -13,6 +13,8 @@ pub enum Formula {
     Imply(Box<Formula>, Box<Formula>),
     All(Bind),
     Some(Bind),
+    /// `let y = t in F`: `y` stands for `t` in `F`.
+    Let(Box<FormulaLet>),
 }
 
 /// A primitive relation, or a call to a predicate parameter of a lemma.
@@ -60,6 +62,15 @@ impl Formula {
             }
             Formula::All(bind) => Formula::All(bind.rename(name, to)),
             Formula::Some(bind) => Formula::Some(bind.rename(name, to)),
+            Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+                var: bind.var.clone(),
+                value: bind.value.rename(name, to).boxed(),
+                body: if bind.var == name || bind.var == *to {
+                    bind.body.clone()
+                } else {
+                    bind.body.rename(name, to).boxed()
+                },
+            })),
         }
     }
 }
@@ -114,12 +125,19 @@ impl Formula {
             Formula::Imply(lhs, rhs) => format!("{} => {}", lhs.conj_text(), rhs.text()),
             Formula::All(bind) => format!("all {bind}"),
             Formula::Some(bind) => format!("some {bind}"),
+            Formula::Let(bind) => {
+                format!("let {} = {} in {}", bind.var, bind.value, bind.body)
+            }
         }
     }
 
     fn conj_text(&self) -> String {
         match self {
-            Formula::All(_) | Formula::Some(_) | Formula::Imply(..) | Formula::Or(..) => {
+            Formula::All(_)
+            | Formula::Some(_)
+            | Formula::Imply(..)
+            | Formula::Or(..)
+            | Formula::Let(_) => {
                 format!("({})", self.text())
             }
             _ => self.text(),
@@ -128,7 +146,9 @@ impl Formula {
 
     fn disj_text(&self) -> String {
         match self {
-            Formula::All(_) | Formula::Some(_) | Formula::Imply(..) => format!("({})", self.text()),
+            Formula::All(_) | Formula::Some(_) | Formula::Imply(..) | Formula::Let(_) => {
+                format!("({})", self.text())
+            }
             _ => self.text(),
         }
     }

@@ -1,0 +1,46 @@
+# A local abbreviation `let y = t in u`: an arm's term, a definition's nested term, a lemma
+# statement, a proof step, and a formula body; each stands for the term with `t` written for `y`.
+data Nat = zero | succ(Nat)
+
+def Bump(n : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(m) => let y = m in Nat_succ(Nat_succ(y))
+
+def Twice(x : Int) : Int = let y = x + x in let z = y + y in z
+
+lemma Bump_zero:
+  prove: Bump(Nat_zero) = Nat_zero
+  proof:
+    1. Bump(Nat_zero) = Nat_zero by eq_refl
+
+lemma Bump_succ(m : Nat):
+  prove: Bump(Nat_succ(m)) = Nat_succ(Nat_succ(m))
+  proof:
+    1. Bump(Nat_succ(m)) = Nat_succ(Nat_succ(m)) by eq_refl
+
+lemma Let_statement:
+  prove: let y = 1 + 1 in y = 2
+  proof:
+    1. let y = 1 + 1 in y = 2 by arith
+
+lemma Let_step:
+  prove: 2 = 2
+  proof:
+    1. let y = 1 + 1 in y = 2 by arith
+    2. 2 = 2 by eq_refl
+
+lemma Let_nested:
+  prove: let y = 1 in let z = y + 1 in z = 2
+  proof:
+    1. let y = 1 in let z = y + 1 in z = 2 by arith
+
+lemma Let_formula_body:
+  prove: let y = 2 in y = 2
+  proof:
+    1. let y = 2 in y = 2 by eq_refl
+
+lemma Twice_two:
+  prove: Twice(2) = 8
+  proof:
+    1. Twice(2) = 8 by arith
