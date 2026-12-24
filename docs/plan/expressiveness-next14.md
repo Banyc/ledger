@@ -278,5 +278,13 @@ sort` message), checked every per-file `N checked` claim in `README.md` and
 equal), and bannered `docs/plan/expressiveness-next13.md` historical pointing here. No `std/`
 declaration, rule, primitive, emission path or test changed; counts stay **38 / 5 / 1348 / 1136 /
 0 unbacked** with no arithmetic change. **Certify: skipped** — no emission path or certify test
-moved and the tip code is the V2 code whose targeted Lean tests and `certify std/main.ledger` pass;
-the coordinator runs the full certify profile after landing.
+moved and the tip code is the V2 code whose targeted Lean tests and `certify std/main.ledger` pass.
+
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at `6228af94`:
+**75 tests run, 75 passed, 591 skipped** (wall 4037 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`. Alongside it at the tip: `cargo fmt --all` 0,
+`cargo clippy --workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50`
+591 passed (237 s), `ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1348
+checked / 0 refused, `ledger report` 1136 proved / 0 attributed, `ledger check --audit` 0 unbacked,
+`ax comments .` 0, `ax gate` 0.
