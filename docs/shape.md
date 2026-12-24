@@ -1130,8 +1130,8 @@ in scope`, and an ill-sorted `t` is refused at its own name even when `u` never 
 Normalization substitutes `t` for `y` capture-avoidingly, so a statement with `let` and the same
 statement with `t` substituted are one formula; the emitted Lean is the substituted form, with no
 Lean `let` or `fun` introduced. `tests/data/let_term.ledger` checks `10 checked, 0 refused` (a
-definition arm, a nested definition body, a lemma statement, a proof step, a formula body and a
-statement with the substituted form), pinned in `crates/cli/tests/data.rs` and in
+definition arm, a nested definition body, a lemma statement, a proof step, a nested formula `let`,
+a formula body and a statement with the substituted form), pinned in `crates/cli/tests/data.rs` and in
 `crates/certify/tests/data.rs` with its Lean build; `let_escape` (`y is not in scope`), `let_shadow`
 (`x is in scope, and cannot also be bound`) and `let_bound_ill_sorted` (`z is not in scope`) are
 pinned in `crates/cli/tests/refusals.rs`.

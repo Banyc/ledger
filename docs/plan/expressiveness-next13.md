@@ -101,7 +101,7 @@ parameter, so Even's term component 0 is out of scope`). The injectivity law for
 two constructors and `Fin_fzero_self` shows `Fin_fzero` at a fixed successor index. **Reduced:** the introduced variable form landed for one declared-sort index
 component (the `Fin` form) and constructor applications with no explicit field for it; a
 constructor-introduced variable in a multi-index component or in an `Int` arithmetic constraint is
-not introduced (the `Int` refusal is pinned unchanged). No `std/` declaration changed:
+not introduced (the `Int` refusal is pinned unchanged). **Counts unchanged (measured at `1e58a9ce`, U1; `3d8edde8` measures the same):** no `std/` declaration changed:
 `ledger check std/main.ledger` 1348 declarations / 0 refused, `report` 1136 proved / 0 attributed,
 `rules` 38, `primitives` 5, audit 0 unbacked; no `axiom`, no `source: lean:`/`from: lean:`.
 
@@ -158,7 +158,7 @@ and built by `crates/certify/tests/data.rs::a_let_term_emits_the_substituted_for
 `let_escape` (`y is not in scope`), `let_shadow` (`x is in scope, and cannot also be bound`), and
 `let_bound_ill_sorted` (`z is not in scope`). **Reduced:** none — both term and formula `let` landed;
 the parser reads a `def` body with a declared result sort in term position so a term `let` body is
-not mistaken for a nullary-predicate statement. **Counts unchanged (measured at `1e58a9ce`+U2):**
+not mistaken for a nullary-predicate statement. **Counts unchanged (measured at `3d8edde8`, U2; `1e58a9ce` measures the same):**
 `ledger check std/main.ledger`: **1348** declarations, 0 refused. `ledger report`: **1136** proved, 0
 attributed. `rules`: **38**. `primitives`: **5**. Audit: 0 unbacked. No `axiom`, no
 `source: lean:`/`from: lean:`. No `std/` file changed, no rule added, no primitive added.
@@ -187,3 +187,136 @@ builds under the pin (the release gate runs), no statement weakened, no per-name
 effect measured. If an item resists, land the smaller sound form (the fresh variable at one index
 variable in a constructor term before several; `let` in terms before formulas) and record the exact
 statement, the obstruction and the measurement in this file.
+
+## Final tally
+
+**Measured with the tip binary at `3d8edde8` plus this record.** `ledger rules` prints **38** rules,
+`ledger primitives` prints **5** primitives, `ledger check std/main.ledger` checks **1348
+declarations, 0 refused** across its 59 files, `ledger report std/main.ledger` ends `tree: 1136
+proved, 0 attributed`, and `ledger check --audit std/main.ledger` exits 0 with **0 `unbacked`**
+lines. Stage measurements: U1 at `1e58a9ce` and U2 at `3d8edde8` each measured 1348 declarations / 0
+refused, 1136 proved / 0 attributed, 0 unbacked, 38 rules, 5 primitives; U3 and U4 at this tree
+measure the same. Arithmetic: **1348 + 0 = 1348** declarations and **1136 + 0 = 1136** proved, with
+0 attributed and 0 unbacked; no `std/` declaration changed at U1–U4. Rules stay **38** and none is
+retired or added: U1 recognises a fresh variable in the existing declared-sort index check
+(`ast::constructor_fresh_vars`) and reuses `data_inj`/`data_disjoint`/`data_induction` and the
+existing emission, U2 adds `let` as a term and formula former reduced by substitution rather than a
+rule, U3 keeps the boundary, and U4 is documentation. Primitives stay **5**; no `axiom` is added and
+there is no `source: lean:` or `from: lean:` clause.
+
+### U1 — a fresh index variable: landed for the single declared-sort component, two forms kept refused
+
+Surface as written: `data Nat = zero | succ(Nat)` and `data Fin(A, n : Nat) = fzero at n =
+Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)`. `ledger certify --emit-lean` gives exactly:
+
+```lean
+inductive Fin (A : Type) : Nat → Type where
+  | fzero : {k : Nat} → Fin A (Nat.succ k)
+  | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)
+```
+
+with the recursor principle `Fin_principle` exactly:
+
+```lean
+theorem Fin_principle {A : Type} {P : («idx0» : Nat) → Fin A «idx0» → Prop}
+  (h_fzero : ∀ {k : Nat}, P (Nat.succ k) (Fin.fzero : Fin A (Nat.succ k)))
+  (h_fsucc : ∀ {k : Nat} (x0 : Fin A k), P k x0 → P (Nat.succ k) (Fin.fsucc x0 : Fin A (Nat.succ k)))
+  : ∀ («idx0» : Nat) (u : Fin A «idx0»), P «idx0» u := by
+  intro «idx0» u
+  exact Fin.rec (fun {k} => h_fzero) (fun {k} x0 ih0 => h_fsucc x0 ih0) u
+```
+
+beside `Fin_fzero_injective` (the empty field conjunction `True`), `Fin_fsucc_injective`,
+`Fin_fzero_fsucc_apart`, `Fin_cases` (`∃ (k : Nat), «idx0» = Nat.succ k ∧ HEq u (Fin.fzero : Fin A
+(Nat.succ k))` beside the `fsucc` disjunct), the structural `Fin_to_nat`, and `Fin_empty` emitting
+`nomatch v`. Fixture `tests/data/fin.ledger` checks **12 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_fin_fresh_index_checks_with_its_laws_and_structural_definition` and
+emitted/built by `crates/certify/tests/data.rs::a_fin_fresh_index_emits_its_indexed_inductive_and_laws`
+and `the_fin_fresh_index_builds_in_lean`.
+
+Every pinned refusal, with its exact message from `crates/cli/tests/refusals.rs`:
+`data_index_fresh_sort` — `Bad's constraint `n = Bag_badd(Bag_bempty, k)` introduces k at sort A,
+and the index sort is Bag(A): a constructor-introduced index variable is typed at the index sort`;
+`data_index_fresh_inconsistent` — `Bad's constraint `n = Bag_badd(k, k)` uses k at both Bag(A) and
+A: a constructor-introduced index variable has one sort`. The old
+`tests/refusals/data_index_constraint_undetermined.ledger` (message `c's constraint `n =
+Flag_off(k)` mentions k, which no field's index binds, so it does not determine the constructor's
+result index`) became a checking form and was removed from the refusals;
+`tests/refusals/data_container_index_undetermined.ledger` is re-pinned with `node's recursive field
+is at index k, and its constraint `n = Nat_succ(j)` puts the result index outside that field's
+index`, and `tests/refusals/data_mutual_index_mixed.ledger` with `osucc's field writes Even(A, k)
+and k is neither a local index variable of the constructor nor a declaration parameter, so Even's
+term component 0 is out of scope`. The malformed fresh-variable deliverable is pinned as
+`data_index_fresh_inconsistent` (one variable used at two sorts in a constraint); a fresh variable
+with no sort at all has no separate refusal because every position in a declared-sort constraint
+supplies the sort it expects. **Reduced:** the introduced variable landed for one declared-sort
+index component (the `Fin` form) and constructor applications with no explicit field for it; an
+`Int` arithmetic constraint keeps `data_index_undetermined` (`c's constraint `n = k + 1` mentions k,
+which no field's index binds, so it does not determine the constructor's result index`) and a
+multi-index fresh variable keeps `data_multi_index_undetermined` (`c writes no constraint for
+component m, so its result index component m is undetermined`).
+
+### U2 — a local abbreviation: landed for terms and formulas, no reduction
+
+Surface as written: `let y = t in u` in a definition body, an arm, a lemma statement, a proof step,
+a nested `let`, and a formula body. `y` is bound in `u` alone at `t`'s sort, `t` is checked once in
+the enclosing scope, and normalization reduces `let y = t in u` to `u[t/y]` by capture-avoiding
+substitution, so a statement with `let` and the same statement with `t` substituted are one
+formula. The emitted Lean is the substituted form, with no Lean `let` or `fun`
+(`ledger certify --emit-lean` and
+`crates/certify/tests/data.rs::a_let_term_emits_the_substituted_form`):
+
+```lean
+def Bump (n : Datatype.Nat) : Datatype.Nat :=
+  match n with
+  | Datatype.Nat.zero => Datatype.Nat.zero
+  | Datatype.Nat.succ m => Datatype.Nat.succ (Datatype.Nat.succ m)
+theorem Let_statement: ((1 : ℤ) + (1 : ℤ)) = (2 : ℤ)
+theorem Let_step: (2 : ℤ) = (2 : ℤ)
+theorem Let_nested: ((1 : ℤ) + (1 : ℤ)) = (2 : ℤ)
+theorem Let_formula_body: (2 : ℤ) = (2 : ℤ)
+theorem Twice_two: (((2 : ℤ) + (2 : ℤ)) + ((2 : ℤ) + (2 : ℤ))) = (8 : ℤ)
+```
+
+Fixture `tests/data/let_term.ledger` checks **10 checked, 0 refused**, pinned by
+`crates/cli/tests/data.rs::a_let_term_checks_in_an_arm_a_statement_a_step_and_nested` and
+emitted/built by `crates/certify/tests/data.rs::a_let_term_emits_the_substituted_form` and
+`the_let_term_builds_in_lean`. Pinned refusals with exact messages: `let_escape` — `y is not in
+scope`; `let_shadow` — `x is in scope, and cannot also be bound`; `let_bound_ill_sorted` — `z is
+not in scope`. **Reduced:** none — both term and formula `let` landed, and the parser reads a `def`
+body with a declared result sort in term position so a term `let` body is not mistaken for a
+nullary-predicate statement.
+
+### U3 — the boundary: kept refused, unchanged
+
+Verified with the tip binary, each refusing with its pinned fixture and message: `boundary_term_family`
+(`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a statement`),
+`boundary_quantified_function` (`f is a Int, not a statement`), `boundary_funext` (`funext is not a
+lemma`), `data_field_set` (``bad's field writes Set Bad(A) and Set Bad(A) is no container the
+elimination descends into: a nested field is the declared sort under `Seq` steps or a declared
+one-parameter data container``), `data_field_non_container` (``bad's field writes Pair(Bad(A)) and
+Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the
+elimination descends into: a nested field is the declared sort under `Seq` steps or a declared
+one-parameter data container``), `data_index_sort` (`Bad's index n is written at Seq Int, and an
+indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope`),
+`data_indexed_family` (`step's field writes Pair(B, A) and the declared sort is Pair(A, B), so a
+parameter varies between the declaration and its recursive field`), and `data_mutual_index_unresolved`
+(`esucc's recursive field is at index k, and its constraint `n = Nat_zero` puts the result index
+outside that field's index`), beside every U1 and U2 refusal above. The inline lambda/function-sort
+test `crates/cli/tests/refusals.rs::the_first_order_boundary_has_no_surface_form` is present (parser
+exit 2, `a declaration was expected`). Coinduction has no surface form (`a declaration was
+expected`); a propositional index equality between sorts has no surface form and cross-index
+equality emits `False` with apartness only through `data_disjoint` (no fixture); no decision beyond
+the five primitives was added.
+
+### U4 — the final record: landed
+
+This record, a docs-only change at `3d8edde8` plus this commit: the tip counts re-measured and each
+stage labelled with its commit (`1e58a9ce` U1, `3d8edde8` U2, both 1348 declarations / 1136 proved);
+the emitted Lean and every pinned refusal message quoted from the tree; `docs/shape.md` verified on
+the fresh-index-variable, `let`, refusal-row and count passages, with the fixture summary corrected;
+every per-file `N checked` claim in `README.md`, `crates/cli/tests/tree.rs` and the current passages
+of `docs/` checked against the 59 per-file totals (all equal at the tip; older plans keep their
+bannered historical counts); and `docs/plan/expressiveness-next12.md` bannered historical pointing
+here. No `std/` declaration, rule, primitive, emission path or test
+changed; counts stay **38 / 5 / 1348 / 1136 / 0 unbacked** with no arithmetic change.

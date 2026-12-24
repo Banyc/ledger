@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after computed field indices and mutual indexing
 
+> Historical tally: the counts in this file are those at the end of next12 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next13.md` §Final tally (1348
+> declarations, 1136 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan added a field's sort at a computed index expression
 (`Vec(A, Nat_succ(k))`), a recursive container field of an indexed family (`node(Seq(Tree(A, k)))`),
