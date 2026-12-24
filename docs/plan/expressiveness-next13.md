@@ -320,3 +320,12 @@ of `docs/` checked against the 59 per-file totals (all equal at the tip; older p
 bannered historical counts); and `docs/plan/expressiveness-next12.md` bannered historical pointing
 here. No `std/` declaration, rule, primitive, emission path or test
 changed; counts stay **38 / 5 / 1348 / 1136 / 0 unbacked** with no arithmetic change.
+
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at `8ec86ce9`:
+**73 tests run, 73 passed, 586 skipped** (wall 3981 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`. Alongside it at the tip: `cargo fmt --all` 0,
+`cargo clippy --workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50`
+586 passed (232 s), `ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1348
+checked / 0 refused, `ledger report` 1136 proved / 0 attributed, `ledger check --audit` 0 unbacked,
+`ax comments .` 0, `ax gate` 0.
