@@ -204,6 +204,15 @@ against the 61 per-file totals from `ledger check std/main.ledger` (all equal, s
 refused), updated the stale tree counts in `docs/plan/finite.md` and `docs/plan/expressiveness.md`
 (1348 → 1383), and bannered `docs/plan/expressiveness-next14.md` historical pointing here. No
 `std/` declaration, rule, primitive, emission path or test changed; counts stay **38 / 5 / 1383 /
-1155 / 0 unbacked** across 61 files. **Certify: skipped** — this is a docs-only change with no
-`std/`, emitter or certify-test change; the coordinator runs the full certify profile at the tip
-after landing.
+1155 / 0 unbacked** across 61 files. **Certify: skipped** at the record commit (docs-only change with no
+`std/`, emitter or certify-test change).
+
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at the tree of
+`bffc1067`: **75 tests run, 75 passed, 591 skipped** (wall 3328 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`, the new `std/data/vec.ledger` and
+`std/data/id.ledger` modules built in Lean, and the cross-module tree test. Alongside it at the tip:
+`cargo fmt --all` 0, `cargo clippy --workspace --all-targets -- -D warnings` 0,
+`cargo nextest run --test-threads 50` 591 passed (193 s), `ledger rules` 38, `ledger primitives` 5,
+`ledger check std/main.ledger` 1383 checked / 0 refused, `ledger report` 1155 proved / 0 attributed,
+`ledger check --audit` 0 unbacked, `ax comments .` 0, `ax gate` 0.
