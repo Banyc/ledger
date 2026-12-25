@@ -51,6 +51,57 @@ pub fn substitute_sort(sort: &Sort, bound: &BTreeMap<Name, Sort>, parameters: &[
     }
 }
 
+/// Replace each index variable in `sort` by the term its application bound.
+pub fn substitute_sort_terms(sort: &Sort, bound: &BTreeMap<Name, Term>) -> Sort {
+    match sort {
+        Sort::Indexed(name, terms) => Sort::Indexed(
+            name.clone(),
+            terms
+                .iter()
+                .map(|term| substitute_index_terms(term, bound))
+                .collect(),
+        ),
+        Sort::Seq(inner) => Sort::Seq(Box::new(substitute_sort_terms(inner, bound))),
+        Sort::Set(inner) => Sort::Set(Box::new(substitute_sort_terms(inner, bound))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(substitute_sort_terms(left, bound)),
+            Box::new(substitute_sort_terms(right, bound)),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn substitute_index_terms(term: &Term, bound: &BTreeMap<Name, Term>) -> Term {
+    match term {
+        Term::Var(name) => bound.get(name).cloned().unwrap_or_else(|| term.clone()),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|argument| substitute_index_terms(argument, bound))
+                .collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|argument| substitute_index_terms(argument, bound))
+                .collect(),
+        ),
+        Term::Add(a, b) => Term::Add(
+            Box::new(substitute_index_terms(a, bound)),
+            Box::new(substitute_index_terms(b, bound)),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(substitute_index_terms(a, bound)),
+            Box::new(substitute_index_terms(b, bound)),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            Box::new(substitute_index_terms(a, bound)),
+            Box::new(substitute_index_terms(b, bound)),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn contains_unbound(formal: &Sort, parameters: &[Name], bound: &BTreeMap<Name, Sort>) -> bool {
     match formal {
         Sort::Opaque(name) => parameters.contains(name) && !bound.contains_key(name),

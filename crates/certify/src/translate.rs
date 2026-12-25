@@ -262,11 +262,17 @@ impl<'a> Ctx<'a> {
                     }
                     return text;
                 }
-                let rendered: Vec<String> = args
-                    .iter()
-                    .map(|arg| self.index_term_in(index_sort, arg))
-                    .collect();
-                format!("{name}({})", rendered.join(", "))
+                let mut text = self.spell(name);
+                for arg in args {
+                    let rendered = self.index_term_in(index_sort, arg);
+                    text.push(' ');
+                    if rendered.contains(' ') {
+                        text.push_str(&format!("({rendered})"));
+                    } else {
+                        text.push_str(&rendered);
+                    }
+                }
+                text
             }
             other => other.to_string(),
         }
@@ -1098,12 +1104,16 @@ impl<'a> Ctx<'a> {
         fields: &[Term],
         expected: Option<&Sort>,
     ) -> Result<String, String> {
-        let (data_name, head, clause, declared, sort) = {
+        let (data_name, head, clause, declared, sort, fresh_nullary) = {
             let (data, index) = self
                 .env
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
+            let fresh_nullary = data.indexed()
+                && constructor.fields.is_empty()
+                && !ast::constructor_fresh_vars(data, constructor, self.env.datatypes().all())
+                    .is_empty();
             let expected_terms = match expected.map(|sort| self.sorts.find(sort)) {
                 Some(Sort::Indexed(family, terms))
                     if family == data.name && terms.len() == data.term_arity() =>
@@ -1171,6 +1181,7 @@ impl<'a> Ctx<'a> {
                 constructor.name.clone(),
                 constructor.fields.clone(),
                 result,
+                fresh_nullary,
             )
         };
         let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
@@ -1179,6 +1190,7 @@ impl<'a> Ctx<'a> {
             text.push_str(&self.argument(argument, &at)?);
         }
         match sort {
+            _ if fresh_nullary => Ok(text),
             Some(sort) => Ok(format!("({text} : {})", self.sort(&sort)?)),
             None => Ok(text),
         }

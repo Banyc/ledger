@@ -1,0 +1,131 @@
+# The indexed families over `std/data/nat.ledger`'s `Nat`: `Vec(A, n)` and `Fin(A, n)`. The index
+# is a `Nat` constructor term, `Vec` constrains its length at `Nat_zero` and `Nat_succ(k)`, and
+# `Fin`'s `fzero` introduces its index variable `k` at `Nat_succ(k)`.
+use crate::data::nat::Nat;
+use crate::data::nat::Add;
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+# The constructors are injective at their own result index and the two constructor families are
+# disjoint by the index sort's apartness.
+lemma Vec_cons_inj(x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)):
+  given 1: Vec_vcons(x, xs) = Vec_vcons(y, ys)
+  prove: x = y && xs = ys
+  proof:
+    2. x = y && xs = ys by data_inj(1)
+
+lemma Vec_apart(x : A, xs : Vec(A, k)):
+  given 1: Vec_vnil = Vec_vcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Fin_succ_inj(xs : Fin(A, k), ys : Fin(A, k)):
+  given 1: Fin_fsucc(xs) = Fin_fsucc(ys)
+  prove: xs = ys
+  proof:
+    2. xs = ys by data_inj(1)
+
+lemma Fin_apart(xs : Fin(A, k)):
+  given 1: Fin_fzero = Fin_fsucc(xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# The head projection at a successor fibre: `vnil`'s zero constraint contradicts the scrutinee's
+# successor index, so the impossible arm is `absurd`.
+def Head(v : Vec(A, Nat_succ(k))) : A =
+  match v with
+  | vnil => absurd
+  | vcons(x, xs) => x
+
+lemma Head_vcons(x : A, xs : Vec(A, k)):
+  prove: Head(Vec_vcons(x, xs)) = x
+  proof:
+    1. Head(Vec_vcons(x, xs)) = x by eq_refl
+
+# The `Fin` count of successor fields, with its two equations.
+def Fin_to_nat(v : Fin(A, n)) : Nat =
+  match v with
+  | fzero => Nat_zero
+  | fsucc(xs) => Nat_succ(Fin_to_nat(xs))
+
+lemma Fin_to_nat_fzero:
+  prove: Fin_to_nat(Fin_fzero) = Nat_zero
+  proof:
+    1. Fin_to_nat(Fin_fzero) = Nat_zero by eq_refl
+
+lemma Fin_to_nat_fsucc(xs : Fin(A, k)):
+  prove: Fin_to_nat(Fin_fsucc(xs)) = Nat_succ(Fin_to_nat(xs))
+  proof:
+    1. Fin_to_nat(Fin_fsucc(xs)) = Nat_succ(Fin_to_nat(xs)) by eq_refl
+
+# The length at the index: the declaration's own recursion returns `Nat_succ` on a tail at `k`.
+def Vec_length(v : Vec(A, n)) : Nat =
+  match v with
+  | vnil => Nat_zero
+  | vcons(x, xs) => Nat_succ(Vec_length(xs))
+
+# Fibre induction over `Vec`: the motive mentions the index, each constructor discharges its index
+# constraint, and the recursive hypothesis sits at the tail's index.
+lemma Vec_induction(n : Nat):
+  given 1: Vec_length(Vec_vnil) = Nat_zero
+  given 2: all k in Nat: all x in A: all xs in Vec(A, k): Vec_length(xs) = k => Vec_length(Vec_vcons(x, xs)) = Nat_succ(k)
+  prove: all v in Vec(A, n): Vec_length(v) = n
+  proof:
+    3. all v in Vec(A, n): Vec_length(v) = n by data_induction(1, 2, P = Vec_length(v) = n)
+
+# Fibre induction over `Fin`: the `fzero` step binds the constructor's fresh index variable `k` over
+# `Nat`, and the `fsucc` step sits at the recursive field's index.
+lemma Fin_induction(n : Nat):
+  given 1: all k in Nat: Fin_to_nat(Fin_fzero) = Fin_to_nat(Fin_fzero) && Nat_succ(k) = Nat_succ(k)
+  given 2: all k in Nat: all xs in Fin(A, k): (Fin_to_nat(xs) = Fin_to_nat(xs) && k = k) => (Fin_to_nat(Fin_fsucc(xs)) = Fin_to_nat(Fin_fsucc(xs)) && Nat_succ(k) = Nat_succ(k))
+  prove: all v in Fin(A, n): Fin_to_nat(v) = Fin_to_nat(v) && n = n
+  proof:
+    3. all v in Fin(A, n): Fin_to_nat(v) = Fin_to_nat(v) && n = n by data_induction(1, 2, P = Fin_to_nat(v) = Fin_to_nat(v) && n = n)
+
+# Structural append on the left vector, with the result index `Add(m, n)` of the two lengths.
+def Vec_append(v : Vec(A, m), w : Vec(A, n)) : Vec(A, Add(m, n)) =
+  match v with
+  | vnil => w
+  | vcons(x, xs) => Vec_vcons(x, Vec_append(xs, w))
+
+lemma Vec_append_nil(n : Nat, w : Vec(A, n)):
+  prove: Vec_append(Vec_vnil, w) = w
+  proof:
+    1. Vec_append(Vec_vnil, w) = w by eq_refl
+
+lemma Vec_append_vcons(k : Nat, n : Nat, x : A, xs : Vec(A, k), w : Vec(A, n)):
+  prove: Vec_append(Vec_vcons(x, xs), w) = Vec_vcons(x, Vec_append(xs, w))
+  proof:
+    1. Vec_append(Vec_vcons(x, xs), w) = Vec_vcons(x, Vec_append(xs, w)) by eq_refl
+
+# Snoc at the successor index, then reversal at the same index by structural recursion.
+def Vec_snoc(v : Vec(A, n), x : A) : Vec(A, Nat_succ(n)) =
+  match v with
+  | vnil => Vec_vcons(x, Vec_vnil)
+  | vcons(y, ys) => Vec_vcons(y, Vec_snoc(ys, x))
+
+def Vec_reverse(v : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => Vec_vnil
+  | vcons(x, xs) => Vec_snoc(Vec_reverse(xs), x)
+
+lemma Vec_reverse_nil:
+  prove: Vec_reverse(Vec_vnil) = Vec_vnil
+  proof:
+    1. Vec_reverse(Vec_vnil) = Vec_vnil by eq_refl
+
+# The `Fin` successor: at `fzero` the successor index admits `fzero` again, and at `fsucc` the
+# successor of the tail is wrapped in `fsucc`.
+def Fin_succ(v : Fin(A, n)) : Fin(A, Nat_succ(n)) =
+  match v with
+  | fzero => Fin_fzero
+  | fsucc(xs) => Fin_fsucc(Fin_succ(xs))
+
+# Pointwise map as a relation carrying its index and the predicate on elements.
+relation Vec_map(R/2, n : Nat, v : Vec(A, n), w : Vec(A, n)) =
+  | map_nil: Vec_map(R, Nat_zero, Vec_vnil, Vec_vnil)
+  | map_cons(k : Nat, x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)): R(x, y) && Vec_map(R, k, xs, ys) => Vec_map(R, Nat_succ(k), Vec_vcons(x, xs), Vec_vcons(y, ys))

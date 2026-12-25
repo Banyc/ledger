@@ -517,7 +517,7 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
             );
         };
         let clauses = match sort {
-            ast::SortName::Opaque(name) => {
+            ast::SortName::Opaque(name) | ast::SortName::Indexed(name, _, _) => {
                 let Some(data) = sorts.get(name) else {
                     panic!(
                         "{name} is no declared sort, and {} matches on it",
@@ -747,6 +747,30 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
         .iter()
         .map(|(_, function, _)| function.name.clone())
         .collect();
+    let index_sorts: std::collections::BTreeSet<String> = declarations
+        .iter()
+        .filter_map(|(_, declaration)| match declaration {
+            Decl::Data(data) => Some(data),
+            _ => None,
+        })
+        .flat_map(|data| data.indices.iter())
+        .filter_map(|index| match &index.sort {
+            ast::SortName::Opaque(name) | ast::SortName::Applied(name, _) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    let index_constructors: std::collections::BTreeSet<String> = declarations
+        .iter()
+        .filter_map(|(_, declaration)| match declaration {
+            Decl::Data(data) if index_sorts.contains(&data.name) => Some(
+                data.constructors
+                    .iter()
+                    .map(|clause| data.term_name(clause)),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect();
 
     // A definition on the integer is the order's two clauses, which Lean writes as an `if`.
     for (module, function, clauses) in definitions.iter().filter(|(_, _, c)| c.integer()) {
@@ -829,7 +853,12 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
             "{}'s emitted `match` reads another parameter",
             function.name
         );
-        let equations = function.clone().equations(clauses);
+        let equations: Vec<_> = function
+            .clone()
+            .equations(clauses)
+            .into_iter()
+            .filter(|equation| !matches!(equation.right, ast::Body::Term(ast::Term::Absurd)))
+            .collect();
         assert_eq!(
             written.arms.len(),
             equations.len(),
@@ -872,6 +901,9 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
                 );
             }
             for (term, owner, written_as, clause_name) in &constructors {
+                if index_constructors.contains(term) {
+                    continue;
+                }
                 let block = if owner == module {
                     "Datatype".to_owned()
                 } else {

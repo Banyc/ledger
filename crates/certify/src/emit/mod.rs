@@ -3343,11 +3343,14 @@ fn index_term_text_at(
                 }
                 return text;
             }
-            let rendered: Vec<String> = args
-                .iter()
-                .map(|argument| index_term_text_at(data, component, argument, containers, named))
-                .collect();
-            format!("{name}({})", rendered.join(", "))
+            let head = named.get(name).cloned().unwrap_or_else(|| name.clone());
+            let mut text = head;
+            for argument in args {
+                let rendered = index_term_text_at(data, component, argument, containers, named);
+                text.push(' ');
+                text.push_str(&index_argument(&rendered));
+            }
+            text
         }
         ast::Term::Apply(name, args) => {
             let mut text = name.clone();
@@ -3462,11 +3465,14 @@ fn render_term_at(
                 }
                 return text;
             }
-            let rendered: Vec<String> = args
-                .iter()
-                .map(|argument| render_term_at(argument, containers, named, index_data))
-                .collect();
-            format!("{name}({})", rendered.join(", "))
+            let head = named.get(name).cloned().unwrap_or_else(|| name.clone());
+            let mut text = head;
+            for argument in args {
+                let rendered = render_term_at(argument, containers, named, index_data);
+                text.push(' ');
+                text.push_str(&index_argument(&rendered));
+            }
+            text
         }
         ast::Term::Apply(name, args) => {
             let mut text = name.clone();
@@ -5262,6 +5268,9 @@ fn function_body(
         };
         let saved = sorts.refinements().to_vec();
         check::enter_arm_refinement(env, sorts, matched, clause, &arm.binders);
+        let arm_result = result_sort
+            .as_ref()
+            .map(|sort| env.normalize_sort_indices(sorts, sort));
         let (local_mappings, synthetic) = match &clauses {
             ast::Clauses::Declared(data) => {
                 synthetic_binder_map(data, clause, &arm.binders, &index_texts)
@@ -5282,7 +5291,7 @@ fn function_body(
             })
             .collect();
         let body = (|| -> Result<String, String> {
-            match (&body_arm.body, &result_sort) {
+            match (&body_arm.body, &arm_result) {
                 (ast::Body::Term(term), Some(result)) => {
                     let term = env.normalize_term(term)?;
                     let mut recorded = Recorded::default();

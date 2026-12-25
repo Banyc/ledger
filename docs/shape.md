@@ -1368,8 +1368,8 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1348 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1136 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1370 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1148 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 259,
@@ -2161,9 +2161,10 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger`,
-`std/data/nat.ledger`, `std/data/seq.ledger` and `std/data/described.ledger`: a `data` line for each
+`std/data/nat.ledger`, `std/data/vec.ledger`, `std/data/seq.ledger` and `std/data/described.ledger`: a `data` line for each
 declared sort, the laws the library reads off one, and the filter as a described term. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
-file; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
+file; `vec.ledger` reaches `nat.ledger`'s `Nat` and `Add` and declares the indexed `Vec(A, n)` and
+`Fin(A, n)` families with their fibre induction, append, length, reverse and map laws; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
 `Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
 `Nonneg`; `described.ledger` reaches `std/data/seq.ledger`'s `Nth`, `std/int/modular.ledger`'s
 `Range` and `Range_in`, `std/logic/excluded_middle.ledger`'s `Excluded_middle`, and `std/seq`'s

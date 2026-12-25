@@ -80,8 +80,8 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         resolved: BTreeMap::new(),
     };
     let ordered = schedule::build_with(declarations, imported);
-    let gated = match checker.declare_sorts(&ordered) {
-        Ok(()) => match checker.import(imported) {
+    let gated = match checker.import(imported) {
+        Ok(()) => match checker.declare_sorts(&ordered) {
             Ok(()) => gate(&ordered.declarations, &mut checker.env),
             Err(reason) => vec![Some(reason); ordered.declarations.len()],
         },
@@ -294,11 +294,12 @@ pub fn define(
                 let body = env.normalize_term_shallow(body)?;
                 let found = sort_of(&body, &scope, env, sorts, recorded)?;
                 if let Some(result) = &def.result {
-                    let wanted = sort_of_name(result);
-                    let found = sorts.find(&found);
+                    let resolved = sorts.find(&found);
+                    let found = env.normalize_sort_indices(sorts, &resolved);
+                    let wanted = env.normalize_sort_indices(sorts, &sort_of_name(result));
                     sorts.unify(&found, &wanted).map_err(|_| {
                         format!(
-                            "def {} writes result {}, and its body is {found}",
+                            "def {} writes result {}, and its body is {resolved}",
                             def.name, result
                         )
                     })?;
@@ -709,8 +710,10 @@ fn arms_at_the_result(
                 }
                 (Body::Term(body), Some(result)) => {
                     let found = sort_of(body, &scope, env, sorts, recorded)?;
-                    let found = sorts.find(&found);
-                    let wanted = sorts.find(result);
+                    let raw_found = sorts.find(&found);
+                    let raw_wanted = sorts.find(result);
+                    let found = env.normalize_sort_indices(sorts, &raw_found);
+                    let wanted = env.normalize_sort_indices(sorts, &raw_wanted);
                     sorts.unify(&found, &wanted).map_err(|_| {
                         if let Some((family, _)) = &indexed {
                             let constraint = constraint
@@ -724,14 +727,14 @@ fn arms_at_the_result(
                                 })
                                 .unwrap_or_else(|| "0".to_owned());
                             format!(
-                                "the {} arm of match on {family} has sort {found}, and {}'s \
-                                 result is {wanted}: the constructor's index constraint is \
+                                "the {} arm of match on {family} has sort {raw_found}, and {}'s \
+                                 result is {raw_wanted}: the constructor's index constraint is \
                                  {constraint}, so the arm does not refine the fibre index",
                                 arm.constructor, function.name
                             )
                         } else {
                             format!(
-                                "{}'s arm is a {found}, and {}'s result is {wanted}",
+                                "{}'s arm is a {raw_found}, and {}'s result is {raw_wanted}",
                                 arm.constructor, function.name
                             )
                         }

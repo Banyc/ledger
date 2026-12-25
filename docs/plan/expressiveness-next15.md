@@ -42,6 +42,16 @@ Add `std/data/vec.ledger` over `std/data/nat.ledger`'s `Nat`: the indexed family
 If a law needs a language form that is still refused, record the exact statement and obstruction in
 this file (§4) instead of weakening it.
 
+## X1 measured
+
+**Landed.** `std/data/vec.ledger` declares over `std/data/nat.ledger`'s `Nat` and `Add`: `Vec(A, n : Nat)` (`vnil`/`vcons`), `Fin(A, n : Nat)` (`fzero` with fresh `k` at `Nat_succ(k)`, `fsucc`), `Vec_cons_inj`, `Vec_apart`, `Fin_succ_inj`, `Fin_apart`, `Head` at `Nat_succ(k)` with `Head_vcons`, `Fin_to_nat` with `Fin_to_nat_fzero`/`Fin_to_nat_fsucc`, `Vec_length` with fibre `Vec_induction`, fibre `Fin_induction`, `Vec_append(v : Vec(A, m), w : Vec(A, n)) : Vec(A, Add(m, n))` by recursion on `v` with `Vec_append_nil`/`Vec_append_vcons`, `Vec_snoc`, `Vec_reverse` with `Vec_reverse_nil`, `Fin_succ` (`Fin(A, n) -> Fin(A, Nat_succ(n))`), and `Vec_map(R/2, n, v, w)` as an indexed relation (the first-order boundary has no function sort/lambda, so pointwise map is the relation `R/2`). Every proof uses the existing 38 rules (`data_induction`, `data_inj`, `data_disjoint`, `eq_refl`); no `axiom`, no `source: lean:`/`from: lean:`.
+
+**Supporting normalization.** Indexed function signatures and results that carry defined index arithmetic now work without a new rule: the kernel normalizes an index term through the definitions it calls (`Add(Nat_zero, n) = n`, `Add(Nat_succ(k), n) = Nat_succ(Add(k, n))`), and a function application substitutes formal index variables from its argument fibres into the result index. The emitter qualifies and renders a defined call in an index term as a Lean application (`data.nat.Add m n`), and writes the match arm's result at the refined fibre. The earlier `Vec_append` arm failed at the vnil arm because `Add(Nat_zero, n)` was not reduced against the refined `n`; with the index normalization it checks at the fibre.
+
+**Reduced / kept out.** The enumeration as `def Fin_of_nat(n : Nat) : Fin(A, Nat_succ(n)) = match n with | zero => Fin_fzero | succ(k) => Fin_fsucc(Fin_of_nat(k))` is left out: a match on the non-indexed `Nat` does not refine the function's value parameter `n` in the result sort, so the `succ(k)` arm has sort `Fin(A, Nat_succ(Nat_succ(k)))` against result `Fin(A, Nat_succ(n))` and is refused with `succ's arm is a Fin[Nat_succ(Nat_succ(n))], and Fin_of_nat's result is Fin[Nat_succ(n)]`. The objective's alternative, the `Fin`-to-`Fin` successor `Fin_succ`, lands instead and is the enumeration evidence. The unweakened `Vec_append` statement is the one landed above (`Add(m, n)` at the result fibre).
+
+**Counts.** `std/main.ledger` moves from 59 to 60 files, 1348 to 1370 declarations, 0 refused; `ledger report` moves from 1136 to 1148 proved, 0 attributed; `ledger rules` stays 38, `ledger primitives` 5, `check --audit` 0 unbacked. Arithmetic: **1348 + 22 = 1370** declarations and **1136 + 12 = 1148** proved (relations and data add declarations without a proved-lemma count). `std/data/vec.ledger` is 22 checked; pinned in `crates/cli/tests/tree.rs`, `README.md`, `docs/shape.md` and `docs/analysis/lean-minimality.md`.
+
 ## 2. The equality family and the surface forms in `std/`
 
 Add `std/data/id.ledger`: the equality family `Id(A, x : Nat, y : Nat) = refl at x = y` with its

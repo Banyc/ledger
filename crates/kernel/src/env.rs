@@ -1250,6 +1250,37 @@ impl Env {
         })
     }
 
+    /// An index term with the definitions it calls reduced: an index arithmetic function such as
+    /// `Add` is a definition, so `Add(Nat_succ(k), n)` and `Nat_succ(Add(k, n))` are one index.
+    pub fn normalize_index_term(&self, term: &Term) -> Term {
+        if mentions_definition(self, term) {
+            self.normalize_term(term).unwrap_or_else(|_| term.clone())
+        } else {
+            term.clone()
+        }
+    }
+
+    /// The sort with every indexed-family index term refined by the open arm and then normalized by
+    /// `normalize_index_term`.
+    pub fn normalize_sort_indices(&self, sorts: &Sorts, sort: &Sort) -> Sort {
+        match sort {
+            Sort::Indexed(name, terms) => Sort::Indexed(
+                name.clone(),
+                terms
+                    .iter()
+                    .map(|term| self.normalize_index_term(&sorts.refine_index(term)))
+                    .collect(),
+            ),
+            Sort::Set(inner) => Sort::Set(Box::new(self.normalize_sort_indices(sorts, inner))),
+            Sort::Seq(inner) => Sort::Seq(Box::new(self.normalize_sort_indices(sorts, inner))),
+            Sort::Product(left, right) => Sort::Product(
+                Box::new(self.normalize_sort_indices(sorts, left)),
+                Box::new(self.normalize_sort_indices(sorts, right)),
+            ),
+            other => other.clone(),
+        }
+    }
+
     /// Unfold every definition and reduce every sequence operation.
     pub fn normalize_term(&self, term: &Term) -> Result<Term, String> {
         self.normalize_term_with(term, true)
@@ -1718,8 +1749,125 @@ fn sort_of_shadowed(
     shadow: &BTreeSet<Name>,
 ) -> Result<Sort, String> {
     let sort = sort_of_unrecorded(term, scope, env, sorts, recorded, shadow)?;
+    let sort = if sort_has_indexed(&sort) {
+        let resolved = sorts.find(&sort);
+        env.normalize_sort_indices(sorts, &resolved)
+    } else {
+        sort
+    };
     recorded.term(term, &sort);
     Ok(sort)
+}
+
+/// Whether a sort names an indexed family anywhere inside it.
+fn sort_has_indexed(sort: &Sort) -> bool {
+    match sort {
+        Sort::Indexed(..) => true,
+        Sort::Set(inner) | Sort::Seq(inner) => sort_has_indexed(inner),
+        Sort::Product(left, right) => sort_has_indexed(left) || sort_has_indexed(right),
+        _ => false,
+    }
+}
+
+/// Bind the index variables a function's formal sort writes to the index terms the argument
+/// supplies at them, so the result's index refers to the argument's index, not the formal's name.
+fn bind_formal_index_terms(
+    formal: &Sort,
+    found: &Sort,
+    env: &Env,
+    sorts: &mut Sorts,
+    bound: &mut BTreeMap<Name, Term>,
+) -> Result<(), String> {
+    match (formal, found) {
+        (Sort::Set(left), Sort::Set(right)) | (Sort::Seq(left), Sort::Seq(right)) => {
+            bind_formal_index_terms(left, right, env, sorts, bound)
+        }
+        (Sort::Product(left_a, left_b), Sort::Product(right_a, right_b)) => {
+            bind_formal_index_terms(left_a, right_a, env, sorts, bound)?;
+            bind_formal_index_terms(left_b, right_b, env, sorts, bound)
+        }
+        (Sort::Indexed(left_name, formal_terms), Sort::Indexed(right_name, actual_terms))
+            if left_name == right_name && formal_terms.len() == actual_terms.len() =>
+        {
+            for (formal_term, actual_term) in formal_terms.iter().zip(actual_terms) {
+                bind_index_term(formal_term, actual_term, env, sorts, bound)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn bind_index_term(
+    formal: &Term,
+    actual: &Term,
+    env: &Env,
+    sorts: &mut Sorts,
+    bound: &mut BTreeMap<Name, Term>,
+) -> Result<(), String> {
+    match formal {
+        Term::Var(name) if !sorts.is_meta(name) && env.constructor(name).is_none() => {
+            let actual = sorts.resolve_term(actual);
+            match bound.get(name) {
+                Some(held) => sorts.unify_term(&sorts.resolve_term(held), &actual),
+                None => {
+                    bound.insert(name.clone(), actual);
+                    Ok(())
+                }
+            }
+        }
+        Term::Call(left, left_args) => {
+            if let Term::Call(right, right_args) = actual
+                && left == right
+                && left_args.len() == right_args.len()
+            {
+                for (a, b) in left_args.iter().zip(right_args) {
+                    bind_index_term(a, b, env, sorts, bound)?;
+                }
+            }
+            Ok(())
+        }
+        Term::Apply(left, left_args) => {
+            if let Term::Apply(right, right_args) = actual
+                && left == right
+                && left_args.len() == right_args.len()
+            {
+                for (a, b) in left_args.iter().zip(right_args) {
+                    bind_index_term(a, b, env, sorts, bound)?;
+                }
+            }
+            Ok(())
+        }
+        Term::Add(..) | Term::Sub(..) | Term::Mul(..) => match (formal, actual) {
+            (Term::Add(x, y), Term::Add(z, w))
+            | (Term::Sub(x, y), Term::Sub(z, w))
+            | (Term::Mul(x, y), Term::Mul(z, w)) => {
+                bind_index_term(x, z, env, sorts, bound)?;
+                bind_index_term(y, w, env, sorts, bound)
+            }
+            _ => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+/// Whether an index term names a definition the kernel can unfold.
+fn mentions_definition(env: &Env, term: &Term) -> bool {
+    match term {
+        Term::Var(name) => env.def(name).is_some(),
+        Term::Call(name, args) | Term::Apply(name, args) => {
+            env.def(name).is_some()
+                || env.function(name).is_some()
+                || args
+                    .iter()
+                    .any(|argument| mentions_definition(env, argument))
+        }
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            mentions_definition(env, a) || mentions_definition(env, b)
+        }
+        Term::Int(_) => false,
+        _ => true,
+    }
 }
 
 /// An application of a symbol or a definition, read against the signature it was declared with: every
@@ -1845,6 +1993,7 @@ fn sort_of_unrecorded(
                     ));
                 }
                 let mut bound = BTreeMap::new();
+                let mut index_bound: BTreeMap<Name, Term> = BTreeMap::new();
                 for (index, (argument, formal)) in args.iter().zip(&signature.arguments).enumerate()
                 {
                     let crate::function::Formal::Value(wanted) = formal else {
@@ -1880,12 +2029,11 @@ fn sort_of_unrecorded(
                             position = index + 1,
                         )
                     })?;
+                    bind_formal_index_terms(wanted, &found, env, sorts, &mut index_bound)?;
                 }
-                return Ok(crate::function::substitute_sort(
-                    &result,
-                    &bound,
-                    &signature.parameters,
-                ));
+                let sort = crate::function::substitute_sort(&result, &bound, &signature.parameters);
+                let sort = crate::function::substitute_sort_terms(&sort, &index_bound);
+                return Ok(env.normalize_sort_indices(sorts, &sort));
             }
             if let Some(quotient) = env.quotient_of_map(name) {
                 if args.len() != 1 {

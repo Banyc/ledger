@@ -1,6 +1,7 @@
 mod tree;
 mod list;
 mod nat;
+mod vec;
 mod seq;
 mod relation;
 mod described;
