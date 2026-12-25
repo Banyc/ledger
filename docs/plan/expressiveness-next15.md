@@ -63,6 +63,37 @@ a **value parameter** (`data Tagged(x : Int) = tagged` or a fibre-parameterised 
 `Vector` fibre), and a **`let`** in one definition or proof step of the library. The forms must
 appear in `std/`, not only in `tests/`, and every declaration checks and builds.
 
+## X2 measured
+
+**Landed.** `std/data/id.ledger` (included from `std/data/mod.ledger`) declares the equality family
+`Id(x : Nat, y : Nat) = refl at x = y` over `std/data/nat.ledger`'s `Nat` and proves `Id_principle`
+(the `P/3` induction principle by `data_induction`), `Id_symm` (with `Symm`), `Id_trans` (with
+`Trans`), `Id_subst` (over `Id_principle`) and `Id_let` (the `let` statement). `std/data/vec.ledger`
+adds the value parameter `Tagged(x : Int)` with `Tagged_read` and `Tagged_read_tagged`, and the fibre
+alias `Vec3(A) = Vec(A, 3)` with `Vec3_self`. Every proof uses the existing 38 rules; no `axiom`, no
+`source: lean:`/`from: lean:`.
+
+**Reduced / kept out.** The carrier-parameterised form `Id(A, x : Nat, y : Nat)` is not used: the
+membership `Id_refl(k) in Id(A, k, k)` is refused by `z_in` with `Id is applied to 2 argument(s), and
+it takes 1`, because `sort_name_of` drops an indexed sort's parameters when it writes the sort back
+as a set constant. The parameterless form `Id(x : Nat, y : Nat)` is the equality family over `Nat`,
+its `Id(x, y)` is the set constant of its indices, and all the laws check.
+
+**Emitter support.** Two structural fixes in `crates/certify/src/` make a declared sort from another
+module usable as a field and index sort: `field_type` qualifies an `Opaque` field sort through
+`type_head` (so `data.nat.Datatype.Nat`, not Lean's `Nat`, is written for `Id_refl`'s field and the
+derived laws), and `Ctx::index_term_in` reads the arm's synthetic binder map when rendering a
+variable in an index term (so the match arm's result annotation names the scrutinee index, not the
+inaccessible forced field binder). Neither changes a rule or a statement; the emitted Lean builds.
+
+**Counts.** `std/main.ledger` moves from 60 to 61 files, 1370 to 1383 declarations, 0 refused;
+`ledger report` moves from 1148 to 1155 proved, 0 attributed; `ledger rules` stays 38, `ledger
+primitives` 5, `check --audit` 0 unbacked. Arithmetic: **1370 + 8 + 5 = 1383** declarations
+(`std/data/id.ledger` 8, `std/data/vec.ledger` 22 to 27) and **1148 + 5 + 2 = 1155** proved
+(`Id_principle`, `Id_symm`, `Id_trans`, `Id_subst`, `Id_let`, `Tagged_read_tagged`, `Vec3_self`).
+Pinned in `crates/cli/tests/tree.rs`, `README.md`, `docs/shape.md` and
+`docs/analysis/lean-minimality.md`.
+
 ## 3. The boundary, and the record
 
 The boundary stays refused with its fixtures (sort/type index, `Set` field, non-container nested

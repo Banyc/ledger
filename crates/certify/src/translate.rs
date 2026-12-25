@@ -225,6 +225,14 @@ impl<'a> Ctx<'a> {
                         constructor.name
                     );
                 }
+                if let Some(lean) = self
+                    .locals
+                    .iter()
+                    .rev()
+                    .find_map(|(held, lean)| (held == name).then_some(lean.as_str()))
+                {
+                    return lean.to_owned();
+                }
                 name.clone()
             }
             Term::Int(value) => value.to_string(),

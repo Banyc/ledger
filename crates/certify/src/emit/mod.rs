@@ -3579,7 +3579,7 @@ fn field_type(
         SortName::Opaque(sort) if sort == &data.name => applied_text(name, data),
         SortName::Opaque(sort) if data.params.contains(sort) => sort.clone(),
         SortName::Opaque(sort) => {
-            let mut held = vec![sort.clone()];
+            let mut held = vec![type_head(sort, containers, named)];
             held.extend(field.arguments.iter().cloned());
             held.join(" ")
         }

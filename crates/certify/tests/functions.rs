@@ -491,13 +491,18 @@ fn std_root() -> PathBuf {
 }
 
 fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, ast::Clauses)> {
-    let mut sorts: std::collections::BTreeMap<String, ast::Data> =
-        std::collections::BTreeMap::new();
+    let mut raw: std::collections::BTreeMap<String, ast::Data> = std::collections::BTreeMap::new();
     for (_, declaration) in declarations {
         if let Decl::Data(data) = declaration {
             let data = kernel::datatype::shadowed(data);
-            sorts.insert(data.name.clone(), data);
+            raw.insert(data.name.clone(), data);
         }
+    }
+    let mut sorts: std::collections::BTreeMap<String, ast::Data> =
+        std::collections::BTreeMap::new();
+    for (name, data) in &raw {
+        let materialized = ast::materialize_data(data, &raw).unwrap_or_else(|_| data.clone());
+        sorts.insert(name.clone(), materialized);
     }
     let mut found = Vec::new();
     for (module, declaration) in declarations {
@@ -629,8 +634,8 @@ fn emitted_left(
     clauses: &ast::Clauses,
     constructors: &[(String, String, String, String)],
     module: &str,
+    fields: &[String],
 ) -> String {
-    let fields = bound(equation);
     let applied = |head: String| match fields.is_empty() {
         true => head,
         false => format!("{head} {}", fields.join(" ")),
@@ -652,6 +657,92 @@ fn emitted_left(
         format!("{owner}.Datatype")
     };
     applied(format!("{block}.{written_as}.{clause_name}"))
+}
+
+/// The emitter's synthetic arm binders: a constructor field this family's index forces (`refl`'s
+/// implicit `x` on `Id`) is inaccessible in Lean's pattern, so the arm writes `_` and reads the
+/// scrutinee's own index component instead. Returns `(position, kernel binder, Lean local)`.
+fn synthetic_binders(
+    function: &ast::Function,
+    clauses: &ast::Clauses,
+    equation: &ast::Equation,
+    binders: &[String],
+) -> Vec<(usize, String, String)> {
+    let ast::Clauses::Declared(data) = clauses else {
+        return Vec::new();
+    };
+    let Some(position) = function.matched_position() else {
+        return Vec::new();
+    };
+    let Some(ast::Param::Value {
+        sort: Some(ast::SortName::Indexed(_, _, terms)),
+        ..
+    }) = function.params.get(position)
+    else {
+        return Vec::new();
+    };
+    let index_texts: Vec<String> = terms
+        .iter()
+        .map(|term| match term {
+            Term::Var(name) => name.clone(),
+            other => other.to_string(),
+        })
+        .collect();
+    let clause = &data.constructors[equation.constructor];
+    binders
+        .iter()
+        .enumerate()
+        .filter_map(|(position, binder)| {
+            let field = clause.fields.get(position)?;
+            let variable = field.index_var.as_ref()?;
+            let component = clause
+                .constraints
+                .iter()
+                .position(|constraint| term_mentions(&constraint.value, variable))
+                .unwrap_or(0);
+            let lean = index_texts
+                .get(component)
+                .cloned()
+                .unwrap_or_else(|| binder.clone());
+            Some((position, binder.clone(), lean))
+        })
+        .collect()
+}
+
+fn term_mentions(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Var(held) => held == name,
+        Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+            term_mentions(a, name) || term_mentions(b, name)
+        }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().any(|arg| term_mentions(arg, name))
+        }
+        _ => false,
+    }
+}
+
+fn replace_word(text: &str, from: &str, to: &str) -> String {
+    let continues = |c: char| c.is_alphanumeric() || c == '_' || c == '\'';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(from) {
+        let before = rest[..at].chars().next_back();
+        let after = rest[at + from.len()..].chars().next();
+        let left = before.is_none_or(|c| !continues(c));
+        let right = after.is_none_or(|c| !continues(c));
+        if left && right {
+            out.push_str(&rest[..at]);
+            out.push_str(to);
+            rest = &rest[at + from.len()..];
+        } else {
+            let end = at + from.len();
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Whether `text` writes `name` as a word. A name that begins with `.` is a constructor's Lean
@@ -875,19 +966,35 @@ fn every_definition_in_the_tree_writes_the_kernel_s_equations() {
                 function.name, arm.constructor, equation.left
             );
             let binders = bound(equation);
+            let synthetic = synthetic_binders(function, clauses, equation, &binders);
+            let expected_binders: Vec<String> = binders
+                .iter()
+                .enumerate()
+                .map(|(position, binder)| {
+                    if synthetic.iter().any(|(held, ..)| *held == position) {
+                        "_".to_owned()
+                    } else {
+                        binder.clone()
+                    }
+                })
+                .collect();
             assert_eq!(
-                arm.binders, binders,
+                arm.binders, expected_binders,
                 "the arm for {clause} binds other names than the kernel's left side",
             );
             // The emission's left side is the kernel's, at the names the sort emitted.
-            let expected = emitted_left(equation, clauses, &constructors, module);
+            let expected =
+                emitted_left(equation, clauses, &constructors, module, &expected_binders);
             assert_eq!(
                 arm.pattern, expected,
                 "{}'s arm for {clause} writes the left side `{}`, and the kernel's equation states \
                  `{}`, emitted as `{expected}`",
                 function.name, arm.pattern, equation.left
             );
-            let kernel = equation.right.to_string();
+            let mut kernel = equation.right.to_string();
+            for (_, from, to) in &synthetic {
+                kernel = replace_word(&kernel, from, to);
+            }
             let mut named: Vec<&str> = vec![function.name.as_str()];
             named.extend(arm.binders.iter().map(String::as_str));
             named.extend(function.params.iter().map(|param| param.name()));

@@ -129,3 +129,25 @@ def Fin_succ(v : Fin(A, n)) : Fin(A, Nat_succ(n)) =
 relation Vec_map(R/2, n : Nat, v : Vec(A, n), w : Vec(A, n)) =
   | map_nil: Vec_map(R, Nat_zero, Vec_vnil, Vec_vnil)
   | map_cons(k : Nat, x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)): R(x, y) && Vec_map(R, k, xs, ys) => Vec_map(R, Nat_succ(k), Vec_vcons(x, xs), Vec_vcons(y, ys))
+
+# A value parameter: `Tagged(x)` has one element at every `Int` value `x`, and the reader returns
+# the parameter's value.
+data Tagged(x : Int) = tagged
+
+def Tagged_read(x : Int, u : Tagged(x)) : Int =
+  match u with
+  | tagged => x
+
+lemma Tagged_read_tagged(x : Int):
+  prove: Tagged_read(x, Tagged_tagged) = x
+  proof:
+    1. Tagged_read(x, Tagged_tagged) = x by eq_refl
+
+# A sort alias for the three-element fibre: `Vec3(A)` expands to `Vec(A, 3)` in every sort
+# position.
+sort Vec3(A) = Vec(A, 3)
+
+lemma Vec3_self(v : Vec3(A)):
+  prove: v = v
+  proof:
+    1. v = v by eq_refl

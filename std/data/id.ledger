@@ -1,0 +1,78 @@
+# The equality family over `std/data/nat.ledger`'s `Nat`: `Id(x, y)` is witnessed only at the
+# diagonal (`refl at x = y`), with the common index carried as the constructor's implicit field. The
+# family is parameterless, so `Id(x, y)` is the set constant of its indices and `z_in` reads a
+# constructor's membership; `Symm` and `Trans` build the symmetric and transitive values, and the
+# laws below state them as lemmas over the family.
+
+use crate::data::nat::Nat;
+
+data Id(x : Nat, y : Nat) = refl at x = y
+
+# The family's induction principle at an arbitrary predicate of the two indices: the diagonal step is
+# the refl clause, and the conclusion is the motive at the fibre `(x, y)` with the value itself.
+lemma Id_principle(P/2, x : Nat, y : Nat):
+  given 1: all k in Nat: P(k, k) && Id_refl(k) = Id_refl(k)
+  prove: all v in Id(x, y): P(x, y) && v = v
+  proof:
+    2. all v in Id(x, y): P(x, y) && v = v by data_induction(1, P = P(x, y) && v = v)
+
+# Symmetry: matching the constructor returns the diagonal at the common index, now at `(y, x)`.
+def Symm(v : Id(x, y)) : Id(y, x) =
+  match v with
+  | refl(k) => Id_refl(k)
+
+lemma Id_symm(x : Nat, y : Nat):
+  prove: all v in Id(x, y): some w in Id(y, x): w = Symm(v)
+  proof:
+    1. all k in Nat: some w in Id(k, k): w = Symm(Id_refl(k)) by all_intro
+      2. k in Nat by intro
+      3. Id_refl(k) in Id(k, k) by z_in
+      4. Id_refl(k) = Symm(Id_refl(k)) by eq_refl
+      5. some w in Id(k, k): w = Symm(Id_refl(k)) by some_intro(3, 4) [Id_refl(k)]
+      end
+    6. all v in Id(x, y): some w in Id(y, x): w = Symm(v) by data_induction(1, P = some w in Id(y, x): w = Symm(v))
+
+# Transitivity: matching the first proof returns the second, at the first proof's endpoints.
+def Trans(v : Id(x, y), w : Id(y, z)) : Id(x, z) =
+  match v with
+  | refl(k) => w
+
+lemma Id_trans(x : Nat, y : Nat, z : Nat):
+  prove: all v in Id(x, y): all w in Id(y, z): some u in Id(x, z): u = Trans(v, w)
+  proof:
+    1. all k in Nat: all w in Id(k, z): some u in Id(k, z): u = Trans(Id_refl(k), w) by all_intro
+      2. k in Nat by intro
+      3. all w in Id(k, z): some u in Id(k, z): u = Trans(Id_refl(k), w) by all_intro
+        4. w in Id(k, z) by intro
+        5. w = Trans(Id_refl(k), w) by eq_refl
+        6. some u in Id(k, z): u = Trans(Id_refl(k), w) by some_intro(4, 5) [w]
+        end
+      end
+    7. all v in Id(x, y): all w in Id(y, z): some u in Id(x, z): u = Trans(v, w) by data_induction(1, P = all w in Id(y, z): some u in Id(x, z): u = Trans(v, w))
+
+# Substitution: by `Id_principle` at the motive `Q(x) => Q(y)`, an arbitrary predicate `Q` holds at
+# `y` wherever it holds at `x`.
+lemma Id_subst(Q/1, x : Nat, y : Nat, v : Id(x, y)):
+  given 1: Q(x)
+  prove: Q(y)
+  proof:
+    2. all k in Nat: (Q(k) => Q(k)) && Id_refl(k) = Id_refl(k) by all_intro
+      3. k in Nat by intro
+      4. Q(k) => Q(k) by imply_intro
+        5. Q(k) by suppose
+        6. Q(k) by hypothesis(5)
+        end
+      7. Id_refl(k) = Id_refl(k) by eq_refl
+      8. (Q(k) => Q(k)) && Id_refl(k) = Id_refl(k) by and_intro(4, 7)
+      end
+    9. all w in Id(x, y): (Q(x) => Q(y)) && w = w by Id_principle(2, P = Q(k1) => Q(k2), k1 = k1, k2 = k2, x = x, y = y)
+    10. v in Id(x, y) by z_in
+    11. (Q(x) => Q(y)) && v = v by all_elim(9, 10) [v]
+    12. Q(x) => Q(y) by and_elim_l(11)
+    13. Q(y) by modus_ponens(1, 12)
+
+# A `let` in a statement: the abbreviation stands for `Symm(v)` and the equation is its unfolding.
+lemma Id_let(x : Nat, y : Nat, v : Id(x, y)):
+  prove: let w = Symm(v) in w = Symm(v)
+  proof:
+    1. let w = Symm(v) in w = Symm(v) by eq_refl
