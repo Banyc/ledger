@@ -1372,9 +1372,12 @@ The counts the binary prints for that reading: `ledger check std/main.ledger` is
 with 0 refused, `ledger report std/main.ledger` ends `tree: 1155 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
-`ledger primitives` lists 5. The library declares three sorts — `Tree`, `List` and `Nat`, in 259,
-302 and 457 lines — each reading its laws off the declaration's principle; the fourth, `Seq`, is the
-kernel's registration and its four laws are the prelude's, because Lean declares that sort as `List`.
+`ledger primitives` lists 5. The library declares eight data sorts — `Tree`, `List` and `Nat` (259,
+302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)`, the value parameter `Tagged(x)` and
+the equality family `Id(x, y)` in `std/data/vec.ledger` and `std/data/id.ledger`, and `ModPoint` in
+`std/int/modular.ledger` — each reading its laws off the declaration's principle; the additional
+sort `Seq` is the kernel's registration and its four laws are the prelude's, because Lean declares
+that sort as `List`.
 
 The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a definition by a stated
 measure (`def Pow(a : Int, k : Int) : Int decreasing k`), emitted together with its equations as

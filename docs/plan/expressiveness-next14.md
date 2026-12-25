@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after the fresh index variable and `let`
 
+> Historical tally: the counts in this file are those at the end of next14 (1348 declarations, 1136
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next15.md` §Final tally (1383
+> declarations, 1155 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan added a constructor's fresh index variable (the `Fin`
 form) and the local abbreviation `let`. Probing the tip binary for this plan found two remaining
