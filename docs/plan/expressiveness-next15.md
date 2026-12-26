@@ -1,5 +1,9 @@
 # After the language is complete: the first-order library on the new forms
 
+> Historical tally: the counts in this file are those at the end of next15 (1383 declarations, 1155
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next16.md` §Final tally (1388
+> declarations, 1159 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan closed the last language surface gaps (a numeral at a
 declared-sort index, a sort alias). Probing the tip binary for this plan found that the **language**

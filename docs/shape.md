@@ -834,10 +834,11 @@ a compound term is refused (`match on Nat_succ(k) refines the result sort, and t
 variable`), and an arm sort whose binder stands outside its pattern is refused (`the fsucc arm of
 match on Fin has sort Fin[Nat_succ(Fin_to_nat(xs))], and its pattern Fin_fsucc(xs) does not
 determine the result sort: xs stands outside the pattern`). Emission is Lean's dependent match with
-the arm's refined result sort written at the motive — `(match n with | Nat.zero => (Fin.fzero : Fin A
-(Nat.succ Nat.zero)) | Nat.succ k => Fin.fsucc (Fin_of_nat k) : Fin A (Nat.succ n))` — and an
-indexed constructor or function application ascribes its indexed result sort when every index
-variable it writes is a bound Lean name. `std/data/vec.ledger` gains `Fin_of_nat` and the laws
+the arm's refined result sort written at the motive — `(match n with | Datatype.Nat.zero =>
+(Datatype.Fin.fzero : Datatype.Fin α (Datatype.Nat.succ Datatype.Nat.zero)) | Datatype.Nat.succ k
+=> Datatype.Fin.fsucc ((Fin_of_nat k : Datatype.Fin α (Datatype.Nat.succ k))) : Datatype.Fin α
+(Datatype.Nat.succ n))` — and an indexed constructor or function application ascribes its indexed
+result sort when every index variable it writes is a bound Lean name. `std/data/vec.ledger` gains `Fin_of_nat` and the laws
 `Fin_of_nat_zero`, `Fin_of_nat_succ`, `Fin_of_nat_to_nat`; `tests/data/dependent_match.ledger`
 states them with `Match_statement` (`8 checked, 0 refused`), pinned in `crates/cli/tests/data.rs`
 and `crates/certify/tests/data.rs` with its Lean build; `tests/refusals/
@@ -1409,8 +1410,8 @@ with 0 refused, `ledger report std/main.ledger` ends `tree: 1159 proved, 0 attri
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares eight data sorts — `Tree`, `List` and `Nat` (259,
-302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)`, the value parameter `Tagged(x)` and
-the equality family `Id(A, x, y)` in `std/data/vec.ledger` and `std/data/id.ledger`, and `ModPoint` in
+302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)` and the value parameter `Tagged(x)` in
+`std/data/vec.ledger`, the equality family `Id(A, x, y)` in `std/data/id.ledger`, and `ModPoint` in
 `std/int/modular.ledger` — each reading its laws off the declaration's principle; the additional
 sort `Seq` is the kernel's registration and its four laws are the prelude's, because Lean declares
 that sort as `List`.
@@ -2200,9 +2201,10 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger`,
-`std/data/nat.ledger`, `std/data/vec.ledger`, `std/data/id.ledger`, `std/data/seq.ledger` and
-`std/data/described.ledger`: a `data` line for each
-sort, the laws the library reads off one, and the filter as a described term. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
+`std/data/nat.ledger`, `std/data/vec.ledger`, `std/data/id.ledger`, `std/data/seq.ledger`,
+`std/data/relation.ledger`, `std/data/described.ledger` and `std/data/filter.ledger`: a `data` line
+for each sort, the laws the library reads off one, the closure relations `Reachable` and
+`Closure`, and the filter as a described term with its membership laws. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
 file; `vec.ledger` reaches `nat.ledger`'s `Nat` and `Add` and declares the indexed `Vec(A, n)` and
 `Fin(A, n)` families with their fibre induction, append, length, reverse, map, `Vec_vnil_member`
 (`Vec_vnil in Vec(A, Nat_zero)`) and `Fin_of_nat` enumerations with `Fin_of_nat_zero`,
