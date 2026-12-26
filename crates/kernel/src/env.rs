@@ -1769,6 +1769,84 @@ fn sort_has_indexed(sort: &Sort) -> bool {
     }
 }
 
+/// Replace each occurrence of an arm's pattern term in a sort by the scrutinee variable it refines:
+/// the result-sort family an arm determines when the match is read as a dependent elimination.
+fn generalize_sort(sort: &Sort, scrutinee: &Name, pattern: &Term) -> Sort {
+    match sort {
+        Sort::Indexed(name, terms) => Sort::Indexed(
+            name.clone(),
+            terms
+                .iter()
+                .map(|term| generalize_term(term, scrutinee, pattern))
+                .collect(),
+        ),
+        Sort::Set(inner) => Sort::Set(Box::new(generalize_sort(inner, scrutinee, pattern))),
+        Sort::Seq(inner) => Sort::Seq(Box::new(generalize_sort(inner, scrutinee, pattern))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(generalize_sort(left, scrutinee, pattern)),
+            Box::new(generalize_sort(right, scrutinee, pattern)),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn generalize_term(term: &Term, scrutinee: &Name, pattern: &Term) -> Term {
+    if crate::sort::index_equal(term, pattern) {
+        return Term::Var(scrutinee.clone());
+    }
+    match term {
+        Term::Add(a, b) => Term::Add(
+            generalize_term(a, scrutinee, pattern).boxed(),
+            generalize_term(b, scrutinee, pattern).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            generalize_term(a, scrutinee, pattern).boxed(),
+            generalize_term(b, scrutinee, pattern).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            generalize_term(a, scrutinee, pattern).boxed(),
+            generalize_term(b, scrutinee, pattern).boxed(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| generalize_term(arg, scrutinee, pattern))
+                .collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| generalize_term(arg, scrutinee, pattern))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn sort_mentions(sort: &Sort, name: &str) -> bool {
+    match sort {
+        Sort::Indexed(_, terms) => terms.iter().any(|term| term_mentions(term, name)),
+        Sort::Set(inner) | Sort::Seq(inner) => sort_mentions(inner, name),
+        Sort::Product(left, right) => sort_mentions(left, name) || sort_mentions(right, name),
+        _ => false,
+    }
+}
+
+fn term_mentions(term: &Term, name: &str) -> bool {
+    match term {
+        Term::Var(held) => held == name,
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b) => term_mentions(a, name) || term_mentions(b, name),
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().any(|arg| term_mentions(arg, name))
+        }
+        _ => false,
+    }
+}
+
 /// Bind the index variables a function's formal sort writes to the index terms the argument
 /// supplies at them, so the result's index refers to the argument's index, not the formal's name.
 fn bind_formal_index_terms(
@@ -2030,6 +2108,9 @@ fn sort_of_unrecorded(
                         )
                     })?;
                     bind_formal_index_terms(wanted, &found, env, sorts, &mut index_bound)?;
+                    if let Some(name) = &signature.names[index] {
+                        index_bound.insert(name.clone(), argument.clone());
+                    }
                 }
                 let sort = crate::function::substitute_sort(&result, &bound, &signature.parameters);
                 let sort = crate::function::substitute_sort_terms(&sort, &index_bound);
@@ -2644,9 +2725,15 @@ fn sort_of_unrecorded(
                 _ => None,
             };
             let clauses = env.match_clauses(&found, sorts)?;
+            let scrutinee_var = match scrutinee.as_ref() {
+                Term::Var(name) => Some(name.clone()),
+                _ => None,
+            };
             let mut seen = BTreeSet::new();
             let mut fixed: Option<Sort> = None;
             let mut fibre: Option<(Name, Vec<Term>)> = None;
+            let mut dependent = false;
+            let mut templates: Vec<(Name, Sort)> = Vec::new();
             for arm in arms {
                 let Some(constructor) = clauses.position(&arm.constructor) else {
                     return Err(format!(
@@ -2725,6 +2812,15 @@ fn sort_of_unrecorded(
                     inner.bind(binder.clone(), sort_of_name(&field.sort));
                     deeper.insert(binder.clone());
                 }
+                let pattern = clauses.applied(
+                    constructor,
+                    arm.binders.iter().cloned().map(Term::Var).collect(),
+                );
+                if let Some(var) = &scrutinee_var
+                    && !arm.binders.contains(var)
+                {
+                    sorts.refine(var.clone(), pattern.clone());
+                }
                 if matches!(&*arm.term, Term::Absurd) {
                     if apartness.is_none() {
                         return Err(if let Some((family, index)) = &indexed {
@@ -2761,6 +2857,37 @@ fn sort_of_unrecorded(
                 }
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
                 let arm_sort = sorts.find(&arm_sort);
+                if let Some(var) = &scrutinee_var {
+                    let template = generalize_sort(&arm_sort, var, &pattern);
+                    if template != arm_sort {
+                        dependent = true;
+                    }
+                    if let Some(leaked) = arm
+                        .binders
+                        .iter()
+                        .find(|binder| sort_mentions(&template, binder))
+                    {
+                        return Err(format!(
+                            "the {} arm of match on {} has sort {arm_sort}, and its pattern \
+                             {pattern} does not determine the result sort: {leaked} stands outside \
+                             the pattern",
+                            arm.constructor,
+                            clauses.name()
+                        ));
+                    }
+                    templates.push((arm.constructor.clone(), template));
+                } else if let Some(leaked) = arm
+                    .binders
+                    .iter()
+                    .find(|binder| sort_mentions(&arm_sort, binder))
+                {
+                    return Err(format!(
+                        "the {} arm of match on {} has sort {arm_sort}, and its pattern {pattern} \
+                         does not determine the result sort: {leaked} stands outside the pattern",
+                        arm.constructor,
+                        clauses.name()
+                    ));
+                }
                 let is_fibre = if let Some((family, index)) = &indexed {
                     let expected = refined.clone().unwrap_or_else(|| {
                         index.iter().map(|term| sorts.refine_index(term)).collect()
@@ -2802,17 +2929,26 @@ fn sort_of_unrecorded(
                             arm.constructor
                         ));
                     }
-                    match &fixed {
-                        Some(held) => {
-                            let held = sorts.find(held);
-                            sorts.unify(&held, &arm_sort).map_err(|_| {
-                                format!(
-                                    "match arms have one sort, and the arms are {held} and \
-                                     {arm_sort}"
-                                )
-                            })?;
+                    if !(scrutinee_var.is_some() && dependent) {
+                        match &fixed {
+                            Some(held) => {
+                                let held = sorts.find(held);
+                                sorts.unify(&held, &arm_sort).map_err(|_| {
+                                    if scrutinee_var.is_none() {
+                                        format!(
+                                            "match on {scrutinee} refines the result sort, and \
+                                             the scrutinee is no variable"
+                                        )
+                                    } else {
+                                        format!(
+                                            "match arms have one sort, and the arms are {held} \
+                                             and {arm_sort}"
+                                        )
+                                    }
+                                })?;
+                            }
+                            None => fixed = Some(arm_sort),
                         }
-                        None => fixed = Some(arm_sort),
                     }
                 }
                 sorts.restore_refinements(saved);
@@ -2827,6 +2963,22 @@ fn sort_of_unrecorded(
             }
             if let Some((family, index)) = fibre {
                 Sort::Indexed(family, index)
+            } else if scrutinee_var.is_some() && dependent {
+                let mut held = templates.into_iter();
+                let (_, mut common) = held
+                    .next()
+                    .expect("a match arm set was checked to be complete");
+                for (constructor, template) in held {
+                    if sorts.unify(&common, &template).is_err() {
+                        return Err(format!(
+                            "the {constructor} arm of match on {} has sort {template}, and its \
+                             pattern does not determine the result sort",
+                            clauses.name()
+                        ));
+                    }
+                    common = sorts.find(&common);
+                }
+                sorts.find(&common)
             } else {
                 fixed.ok_or_else(|| {
                     format!(

@@ -1317,6 +1317,52 @@ fn the_fin_fresh_index_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A dependent match emits Lean's dependent `match` with the motive written from the arm's
+/// refined result sort: `Fin_of_nat`'s `zero` arm at `Fin A (Nat.succ Nat.zero)` and `succ(k)` arm
+/// at `Fin A (Nat.succ k)`, and a match term in a statement ascribes its result family.
+#[test]
+fn a_dependent_match_emits_lean_match_and_laws() {
+    let scratch = Scratch::new("dependent-match-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/dependent_match.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the dependent match fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("dependent_match.lean")).expect("the module is written");
+    for line in [
+        "def Fin_of_nat {α1 : Type} (n : Datatype.Nat) : Datatype.Fin α1 (Datatype.Nat.succ n) :=",
+        "| Datatype.Nat.zero => (Datatype.Fin.fzero : Datatype.Fin α1 (Datatype.Nat.succ Datatype.Nat.zero))",
+        "| Datatype.Nat.succ k => Datatype.Fin.fsucc",
+        "theorem Fin_of_nat_zero",
+        "theorem Fin_of_nat_succ",
+        "theorem Fin_of_nat_to_nat",
+        "theorem Match_statement",
+        "(match n with",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The dependent match fixture builds under the pin: `Fin_of_nat` checks as Lean's dependent
+/// match at the motive `Fin A (Nat.succ n)`, its laws and the statement's match term typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_dependent_match_builds_in_lean() {
+    let scratch = Scratch::new("dependent-match-lean");
+    let (_, module) = certified_direct(&scratch, "dependent_match.ledger", "dependent_match");
+    for line in [
+        "def Fin_of_nat",
+        "theorem Fin_of_nat_zero",
+        "theorem Fin_of_nat_succ",
+        "theorem Fin_of_nat_to_nat",
+        "theorem Match_statement",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter emits
 /// Lean's indexed `inductive` over that sort applied to the parameter, its constructor laws, the
 /// recursor principle, and the structural definitions and fibre lemma.

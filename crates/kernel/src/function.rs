@@ -25,14 +25,14 @@ pub enum Formal {
     Predicate(usize),
 }
 
-/// The sorts a definition takes and returns, in the order its application reads them; a `None`
-/// result is a defined predicate.
+/// The sorts a definition takes and returns; a `None` result is a defined predicate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
     pub arguments: Vec<Formal>,
     pub result: Option<Sort>,
-    /// The signature's sort parameters, replaced at each application.
     pub parameters: Vec<Name>,
+    /// The name of each value argument, substituted into the result sort at an application.
+    pub names: Vec<Option<Name>>,
 }
 
 /// Replace each sort parameter in `sort` by the sort its application bound.
@@ -524,6 +524,7 @@ impl Functions {
         }
         let mut arguments = Vec::with_capacity(function.params.len());
         let mut params = Vec::with_capacity(function.params.len());
+        let mut names = Vec::with_capacity(function.params.len());
         for param in &function.params {
             arguments.push(match param {
                 Param::Value {
@@ -534,6 +535,10 @@ impl Functions {
                     unreachable!("every parameter's sort is read above")
                 }
             });
+            names.push(match param {
+                Param::Value { name, .. } => Some(name.clone()),
+                Param::Predicate { .. } => None,
+            });
             params.push(param.clone());
         }
         self.registered.insert(
@@ -543,6 +548,7 @@ impl Functions {
                     arguments,
                     result: function.result.as_ref().map(sort_of_name),
                     parameters: parameters.to_vec(),
+                    names,
                 },
                 params,
                 matched,

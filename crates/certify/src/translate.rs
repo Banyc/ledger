@@ -475,7 +475,15 @@ impl<'a> Ctx<'a> {
                         kernel::function::substitute_sort(wanted, &bound, &signature.parameters);
                     text.push_str(&self.argument(argument, &wanted)?);
                 }
-                text
+                if let Some(own) = self.recorded.term(term, self.sorts)
+                    && matches!(self.sorts.find(&own), Sort::Indexed(..))
+                    && (!self.in_function || self.sort_bound(&own))
+                {
+                    let sort = self.sort(&own)?;
+                    format!("({text} : {sort})")
+                } else {
+                    text
+                }
             }
             Term::Call(name, fields) if self.env.quotient_of_map(name).is_some() => {
                 let map = self
@@ -828,6 +836,11 @@ impl<'a> Ctx<'a> {
                 let scrutinee_sort = self.own(scrutinee)?;
                 let scrutinee_text = self.term(scrutinee, &scrutinee_sort)?;
                 let found = self.sorts.find(&scrutinee_sort);
+                let clauses = self.env.match_clauses(&found, self.sorts)?;
+                let scrutinee_var = match scrutinee.as_ref() {
+                    Term::Var(name) => Some(name.clone()),
+                    _ => None,
+                };
                 let index_texts: Vec<String> = match &found {
                     Sort::Indexed(family, indices) => indices
                         .iter()
@@ -880,7 +893,20 @@ impl<'a> Ctx<'a> {
                         pushed += 1;
                         names.push(lean);
                     }
-                    let body = self.term(&arm.term, &at);
+                    let saved = self.sorts.refinements().to_vec();
+                    if let Some(var) = &scrutinee_var
+                        && !arm.binders.contains(var)
+                        && let Some(position) = clauses.position(&arm.constructor)
+                    {
+                        let pattern = clauses.applied(
+                            position,
+                            arm.binders.iter().cloned().map(Term::Var).collect(),
+                        );
+                        self.sorts.refine(var.clone(), pattern);
+                    }
+                    let arm_at = self.env.normalize_sort_indices(self.sorts, &at);
+                    let body = self.term(&arm.term, &arm_at);
+                    self.sorts.restore_refinements(saved);
                     for _ in 0..pushed {
                         self.locals.pop();
                     }
@@ -931,7 +957,11 @@ impl<'a> Ctx<'a> {
                     };
                     patterns.push(format!("| {pattern} => {body}"));
                 }
-                format!("(match {scrutinee_text} with {} )", patterns.join(" "))
+                let at_text = self.sort(&at)?;
+                format!(
+                    "(match {scrutinee_text} with {} : {at_text})",
+                    patterns.join(" ")
+                )
             }
             Term::Fold(sequence, identity, bind) => {
                 let container = self.own(sequence)?;
@@ -1197,11 +1227,76 @@ impl<'a> Ctx<'a> {
             let at = sort_name(&field.sort)?;
             text.push_str(&self.argument(argument, &at)?);
         }
+        let sort = sort.map(|sort| self.close_meta_indices(sort, &data_name));
         match sort {
-            _ if fresh_nullary => Ok(text),
-            Some(sort) => Ok(format!("({text} : {})", self.sort(&sort)?)),
-            None => Ok(text),
+            Some(sort) if !self.in_function || self.sort_bound(&sort) => {
+                Ok(format!("({text} : {})", self.sort(&sort)?))
+            }
+            _ => {
+                let _ = fresh_nullary;
+                Ok(text)
+            }
         }
+    }
+
+    /// Replace an unresolved term metavariable in an indexed family's sort with the index sort's
+    /// own base value, so the type an ascription writes is a Lean term and not a metavariable.
+    fn close_meta_indices(&self, sort: Sort, family: &Name) -> Sort {
+        let Sort::Indexed(name, terms) = sort else {
+            return sort;
+        };
+        let data = self.env.datatype(family).cloned();
+        let terms = terms
+            .into_iter()
+            .enumerate()
+            .map(|(component, term)| {
+                let base = data.as_ref().and_then(|data| {
+                    let index = data.value_params.get(component).or_else(|| {
+                        data.indices
+                            .get(component.saturating_sub(data.value_params.len()))
+                    })?;
+                    if let Some(index_data) = data.index_data(index, self.env.datatypes().all()) {
+                        index_data
+                            .constructors
+                            .iter()
+                            .find(|constructor| constructor.fields.is_empty())
+                            .map(|constructor| Term::Var(index_data.term_name(constructor)))
+                    } else if matches!(index.sort, ast::SortName::Int) {
+                        Some(Term::Int(0))
+                    } else {
+                        None
+                    }
+                });
+                let Some(base) = base else {
+                    return term;
+                };
+                fn close(term: &Term, sorts: &Sorts, base: &Term) -> Term {
+                    match term {
+                        Term::Var(name) if sorts.is_meta(name) => base.clone(),
+                        Term::Add(a, b) => {
+                            Term::Add(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
+                        }
+                        Term::Sub(a, b) => {
+                            Term::Sub(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
+                        }
+                        Term::Mul(a, b) => {
+                            Term::Mul(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
+                        }
+                        Term::Call(name, args) => Term::Call(
+                            name.clone(),
+                            args.iter().map(|arg| close(arg, sorts, base)).collect(),
+                        ),
+                        Term::Apply(name, args) => Term::Apply(
+                            name.clone(),
+                            args.iter().map(|arg| close(arg, sorts, base)).collect(),
+                        ),
+                        other => other.clone(),
+                    }
+                }
+                close(&term, self.sorts, &base)
+            })
+            .collect();
+        Sort::Indexed(name, terms)
     }
 
     /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,
@@ -1695,6 +1790,38 @@ impl<'a> Ctx<'a> {
                 Ok(text)
             }
             Atom::Falsum => Ok("False".to_owned()),
+        }
+    }
+
+    /// Whether every variable an indexed sort writes is a bound Lean name or a constant, so the
+    /// sort can be written as an ascription.
+    fn sort_bound(&self, sort: &Sort) -> bool {
+        fn term_ok(term: &Term, ctx: &Ctx<'_>) -> bool {
+            match term {
+                Term::Var(name) => {
+                    !ctx.sorts.is_meta(name)
+                        && (ctx.env.constructor(name).is_some()
+                            || ctx.env.datatype(name).is_some()
+                            || ctx.locals.iter().any(|(held, _)| held == name))
+                }
+                Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+                    term_ok(a, ctx) && term_ok(b, ctx)
+                }
+                Term::Call(_, args) | Term::Apply(_, args) => {
+                    args.iter().all(|arg| term_ok(arg, ctx))
+                }
+                _ => true,
+            }
+        }
+        let resolved = {
+            let mut copy = self.sorts.clone();
+            copy.find(sort)
+        };
+        match resolved {
+            Sort::Indexed(_, terms) => terms.iter().all(|term| term_ok(term, self)),
+            Sort::Set(inner) | Sort::Seq(inner) => self.sort_bound(&inner),
+            Sort::Product(left, right) => self.sort_bound(&left) && self.sort_bound(&right),
+            _ => true,
         }
     }
 

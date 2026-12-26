@@ -657,6 +657,11 @@ fn arms_at_the_result(
         for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
             scope.bind(binder.clone(), sort_of_name(&field.sort));
         }
+        if !arm.binders.contains(&function.matched) {
+            let pattern =
+                clauses.applied(clause, arm.binders.iter().cloned().map(Term::Var).collect());
+            sorts.refine(function.matched.clone(), pattern);
+        }
         let checked = (|| -> Result<(), String> {
             match (&arm.body, &result) {
                 (Body::Formula(body), None) => {

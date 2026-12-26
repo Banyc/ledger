@@ -756,6 +756,15 @@ fn each_refusal_names_its_reason() {
             "on is written twice, and one constructor of Flag is one arm",
         ),
         (
+            "dependent_match_scrutinee",
+            "match on Nat_succ(k) refines the result sort, and the scrutinee is no variable",
+        ),
+        (
+            "dependent_match_pattern",
+            "the fsucc arm of match on Fin has sort Fin[Nat_succ(Fin_to_nat(xs))], and its pattern \
+             Fin_fsucc(xs) does not determine the result sort: xs stands outside the pattern",
+        ),
+        (
             "data_fibre_step",
             "the given for Vec_vnil is `0 = 0`, and the step says `0 = n`",
         ),

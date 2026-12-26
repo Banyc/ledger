@@ -5268,6 +5268,13 @@ fn function_body(
         };
         let saved = sorts.refinements().to_vec();
         check::enter_arm_refinement(env, sorts, matched, clause, &arm.binders);
+        if !arm.binders.contains(&function.matched) {
+            let pattern = clauses.applied(
+                clause,
+                arm.binders.iter().cloned().map(ast::Term::Var).collect(),
+            );
+            sorts.refine(function.matched.clone(), pattern);
+        }
         let arm_result = result_sort
             .as_ref()
             .map(|sort| env.normalize_sort_indices(sorts, sort));
@@ -5299,11 +5306,24 @@ fn function_body(
                     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                     ctx.qualify(named);
                     ctx.function_body();
+                    let mut pushed = 0usize;
+                    for parameter in &function.params {
+                        let held = parameter.name().to_owned();
+                        ctx.push_local(held.clone(), held);
+                        pushed += 1;
+                    }
+                    for (binder, lean) in arm.binders.iter().zip(&pattern_binders) {
+                        if lean != "_" {
+                            ctx.push_local(binder.clone(), lean.clone());
+                            pushed += 1;
+                        }
+                    }
                     for (binder, lean) in &local_mappings {
                         ctx.push_local(binder.clone(), lean.clone());
+                        pushed += 1;
                     }
                     let rendered = ctx.term(&term, result);
-                    for _ in &local_mappings {
+                    for _ in 0..pushed {
                         ctx.pop_local();
                     }
                     rendered
@@ -5315,11 +5335,24 @@ fn function_body(
                     let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
                     ctx.qualify(named);
                     ctx.function_body();
+                    let mut pushed = 0usize;
+                    for parameter in &function.params {
+                        let held = parameter.name().to_owned();
+                        ctx.push_local(held.clone(), held);
+                        pushed += 1;
+                    }
+                    for (binder, lean) in arm.binders.iter().zip(&pattern_binders) {
+                        if lean != "_" {
+                            ctx.push_local(binder.clone(), lean.clone());
+                            pushed += 1;
+                        }
+                    }
                     for (binder, lean) in &local_mappings {
                         ctx.push_local(binder.clone(), lean.clone());
+                        pushed += 1;
                     }
                     let rendered = ctx.formula(&formula);
-                    for _ in &local_mappings {
+                    for _ in 0..pushed {
                         ctx.pop_local();
                     }
                     rendered

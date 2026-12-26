@@ -1142,3 +1142,26 @@ fn a_match_term_checks_in_an_arm_a_statement_and_a_nested_match() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A dependent `match` on a parameter refines the result sort per arm: `Fin_of_nat` checks at
+/// its two refined fibres and recurses structurally, its laws reduce by `eq_refl` and induction,
+/// and a match term in a statement is read at the result family `Fin(A, Nat_succ(n))`.
+#[test]
+fn a_dependent_match_refines_the_result_sort() {
+    let file = tree("data/dependent_match.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Fin",
+        "ok   fun    Fin_to_nat",
+        "ok   fun    Fin_of_nat",
+        "ok   lemma Fin_of_nat_zero",
+        "ok   lemma Fin_of_nat_succ",
+        "ok   lemma Fin_of_nat_to_nat",
+        "ok   lemma Match_statement",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

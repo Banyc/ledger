@@ -39,6 +39,51 @@ a structural recursion on `n` through the match is accepted (the `Fin_of_nat` re
 (`Fin_of_nat_zero`, `Fin_of_nat_succ`, `Fin_of_nat_to_nat`), the library `std/data/vec.ledger`
 gains `Fin_of_nat` with its lemmas, and the refused fixture/reason recorded.
 
+## Y1 measured
+
+**Landed.** The dependent match is one mechanism, not a name branch: `crates/kernel/src/check.rs`
+(`arms_at_the_result`) adds the arm's pattern term as a refinement of the matched parameter variable
+on the file's `Sorts` while the arm is read, so the result sort's index terms substitute the pattern
+(`Fin(A, Nat_succ(Nat_zero))` in the `zero` arm, `Fin(A, Nat_succ(Nat_succ(k)))` in the `succ(k)`
+arm), and the structural recursion descends `k`. `crates/kernel/src/env.rs` (`sort_of` with a
+`Match` term) generalizes each arm's sort back over its pattern to a common result family — the
+match term's sort — so a match in a lemma statement, a nested match and a definition's arm read the
+same family; a value parameter's signature name is substituted by its argument term in a
+definition's result sort (`function::Signature::names` and `env::sort_of` on a definition call), so
+the recursive call at `k` is `Fin(A, Nat_succ(k))`. Two refusals are pinned with exact messages:
+`match on Nat_succ(k) refines the result sort, and the scrutinee is no variable`
+(`tests/refusals/dependent_match_scrutinee.ledger`) and `the fsucc arm of match on Fin has sort
+Fin[Nat_succ(Fin_to_nat(xs))], and its pattern Fin_fsucc(xs) does not determine the result sort: xs
+stands outside the pattern` (`tests/refusals/dependent_match_pattern.ledger`), both in
+`crates/cli/tests/refusals.rs`.
+
+**Library.** `std/data/vec.ledger` gains 4 declarations (`def Fin_of_nat` and the proved laws
+`Fin_of_nat_zero`, `Fin_of_nat_succ`, `Fin_of_nat_to_nat` with statements
+`Fin_of_nat(Nat_zero) = Fin_fzero`,
+`Fin_of_nat(Nat_succ(k)) = Fin_fsucc(Fin_of_nat(k))`,
+`Fin_to_nat(Fin_of_nat(n)) = n`), taking it from 27 to 31 checked; `check std/main.ledger` is **1387
+declarations / 0 refused** (1383 + 4), `report` **1158 proved / 0 attributed** (1155 + 3), `rules`
+38 and `primitives` 5 unchanged, `check --audit` 0 unbacked, no `axiom` and no `source:`/`from:
+lean:`. The fixture `tests/data/dependent_match.ledger` states `Nat`, `Fin`, `Fin_to_nat`,
+`Fin_of_nat`, its three laws and `Match_statement` (a match term in a statement at
+`Fin(A, Nat_succ(n))`), **8 checked / 0 refused**, pinned in `crates/cli/tests/data.rs` and in
+`crates/certify/tests/data.rs` with its Lean build.
+
+**Emission.** Lean's dependent match with the refined motive: the fixture emits
+
+```lean
+def Fin_of_nat {α : Type} (n : Datatype.Nat) : Datatype.Fin α (Datatype.Nat.succ n) :=
+  match n with
+  | Datatype.Nat.zero => (Datatype.Fin.fzero : Datatype.Fin α (Datatype.Nat.succ Datatype.Nat.zero))
+  | Datatype.Nat.succ k => Datatype.Fin.fsucc ((Fin_of_nat k : Datatype.Fin α (Datatype.Nat.succ k)))
+```
+
+and a statement's match term emits `(match n with | … : Datatype.Fin α (Datatype.Nat.succ n))`;
+an indexed constructor or function application ascribes its result sort when every index variable it
+writes is a bound Lean name, so no synthetic index binder escapes (`sort_bound` in
+`crates/certify/src/translate.rs`). `ledger certify std/main.ledger` exits 0 under the pin, and the
+certify-profile Lean tests for `fin` and `dependent_match` pass.
+
 ## 2. The set constant of a parameterised indexed sort
 
 Fix the set constant of a sort applied to its sort parameters and indices so a membership over it

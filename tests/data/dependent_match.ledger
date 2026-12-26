@@ -1,0 +1,49 @@
+# A `match` on the parameter `n` refines the result sort per arm: the `zero` arm at
+# `Fin(A, Nat_succ(Nat_zero))` and the `succ(k)` arm at `Fin(A, Nat_succ(Nat_succ(k)))`. The
+# recursion on `n`'s `succ` field is structural, and a match term in a lemma statement is read at
+# the result family `Fin(A, Nat_succ(n))`. A compound scrutinee and an arm whose pattern does not
+# determine the result sort are refused, pinned in `crates/cli/tests/refusals.rs`.
+data Nat = zero | succ(Nat)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+def Fin_to_nat(v : Fin(A, n)) : Nat =
+  match v with
+  | fzero => Nat_zero
+  | fsucc(xs) => Nat_succ(Fin_to_nat(xs))
+
+def Fin_of_nat(n : Nat) : Fin(A, Nat_succ(n)) =
+  match n with
+  | zero => Fin_fzero
+  | succ(k) => Fin_fsucc(Fin_of_nat(k))
+
+lemma Fin_of_nat_zero:
+  prove: Fin_of_nat(Nat_zero) = Fin_fzero
+  proof:
+    1. Fin_of_nat(Nat_zero) = Fin_fzero by eq_refl
+
+lemma Fin_of_nat_succ(k : Nat):
+  prove: Fin_of_nat(Nat_succ(k)) = Fin_fsucc(Fin_of_nat(k))
+  proof:
+    1. Fin_of_nat(Nat_succ(k)) = Fin_fsucc(Fin_of_nat(k)) by eq_refl
+
+lemma Fin_of_nat_to_nat(n : Nat):
+  prove: Fin_to_nat(Fin_of_nat(n)) = n
+  proof:
+    1. Fin_to_nat(Fin_of_nat(Nat_zero)) = Nat_zero by eq_refl
+    2. all k in Nat: Fin_to_nat(Fin_of_nat(k)) = k => Fin_to_nat(Fin_of_nat(Nat_succ(k))) = Nat_succ(k) by all_intro
+      3. k in Nat by intro
+      4. Fin_to_nat(Fin_of_nat(k)) = k => Fin_to_nat(Fin_of_nat(Nat_succ(k))) = Nat_succ(k) by imply_intro
+        5. Fin_to_nat(Fin_of_nat(k)) = k by suppose
+        6. Nat_succ(k) = Nat_succ(k) by eq_refl
+        7. Fin_to_nat(Fin_of_nat(Nat_succ(k))) = Nat_succ(k) by eq_subst(5, 6)
+        end
+      end
+    8. all z in Nat: Fin_to_nat(Fin_of_nat(z)) = z by data_induction(1, 2, P = Fin_to_nat(Fin_of_nat(z)) = z)
+    9. n in Nat by z_in
+    10. Fin_to_nat(Fin_of_nat(n)) = n by all_elim(8, 9) [n]
+
+lemma Match_statement(n : Nat):
+  prove: (match n with | zero => Fin_fzero | succ(k) => Fin_fsucc(Fin_of_nat(k))) = (match n with | zero => Fin_fzero | succ(k) => Fin_fsucc(Fin_of_nat(k)))
+  proof:
+    1. (match n with | zero => Fin_fzero | succ(k) => Fin_fsucc(Fin_of_nat(k))) = (match n with | zero => Fin_fzero | succ(k) => Fin_fsucc(Fin_of_nat(k))) by eq_refl

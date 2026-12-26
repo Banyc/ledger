@@ -1,0 +1,20 @@
+# An arm whose result sort mentions the arm's field outside the pattern the scrutinee refines: the
+# `fsucc(xs)` arm returns `Fin(A, Nat_succ(Fin_to_nat(xs)))`, which its pattern does not determine.
+data Nat = zero | succ(Nat)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+def Fin_to_nat(v : Fin(A, n)) : Nat =
+  match v with
+  | fzero => Nat_zero
+  | fsucc(xs) => Nat_succ(Fin_to_nat(xs))
+
+def Fin_of_nat(n : Nat) : Fin(A, Nat_succ(n)) =
+  match n with
+  | zero => Fin_fzero
+  | succ(k) => Fin_fsucc(Fin_of_nat(k))
+
+lemma Bad(v : Fin(A, n)):
+  prove: (match v with | fzero => Fin_fzero | fsucc(xs) => Fin_of_nat(Fin_to_nat(xs))) = Fin_fzero
+  proof:
+    1. (match v with | fzero => Fin_fzero | fsucc(xs) => Fin_of_nat(Fin_to_nat(xs))) = Fin_fzero by eq_refl
