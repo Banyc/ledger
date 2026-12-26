@@ -957,7 +957,7 @@ impl<'a> Ctx<'a> {
                     };
                     patterns.push(format!("| {pattern} => {body}"));
                 }
-                if self.sort_bound(&at) {
+                if !self.in_function || self.sort_bound(&at) {
                     let at_text = self.sort(&at)?;
                     format!(
                         "(match {scrutinee_text} with {} : {at_text})",
