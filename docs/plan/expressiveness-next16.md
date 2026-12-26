@@ -187,10 +187,25 @@ attributed, 61 files, 38 rules, 5 primitives, 0 unbacked; **Y2 at `134d2174`** m
 refused, 1159 proved / 0 attributed, 61 files, 38 rules, 5 primitives, 0 unbacked. Baseline at
 **`25c9c012`**: 1383 declarations, 1155 proved, 61 files, 38 rules, 5 primitives, 0 unbacked.
 Arithmetic: **1383 + 4 = 1387** declarations and **1155 + 3 = 1158** proved at Y1; **1387 + 1 =
-1388** declarations and **1158 + 1 = 1159** proved at Y2. **Certify: skipped** at this record — it is
-docs-only (no `std/`, emitter or certify-test change); the coordinator runs the full certify profile
-(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
-after landing and records it.
+1388** declarations and **1158 + 1 = 1159** proved at Y2. **Certify: run** at the tip — the Y4 record
+commit itself is docs-only, but the full certify profile at the tip exposed a dependent-match
+ascription defect in `crates/certify/src/translate.rs`: first **`4c24bef3`** gated the `Term::Match`
+result ascription on `sort_bound(&at)` so `dependent_pair`'s synthetic index binder `k` is not
+written into Lean (`the_dependent_pair_builds_in_lean`), and then **`175eda84`** restored the
+ascription for a statement, where free variables are theorem parameters
+(`!self.in_function || self.sort_bound(&at)`), so `Match_statement` keeps its dependent motive
+(`the_dependent_match_builds_in_lean`); both Lean tests pass under the pin.
+
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at the tree of
+`175eda84`: **77 tests run, 77 passed, 595 skipped** (wall 3717 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`, `certify::data
+the_dependent_pair_builds_in_lean`, `certify::data the_dependent_match_builds_in_lean`, and the
+full pointer-set and relation Lean tests. Alongside it at the tip: `cargo fmt --all` 0,
+`cargo clippy --workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50`
+595 passed (190 s), `ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1388
+checked / 0 refused across 61 files, `ledger report` 1159 proved / 0 attributed, `ledger check
+--audit` 0 unbacked, `ax comments .` 0, `ax gate` 0, and `ledger certify std/main.ledger` exit 0.
 
 ### Y1 — the dependent match: landed
 
@@ -280,5 +295,6 @@ labelled the Y1 and Y2 stage measurements with their commits (`f2536281`, `134d2
 eight data sorts, verified every per-file `N checked` claim in `README.md`, `docs/` and
 `crates/cli/tests/tree.rs` against `ledger check std/main.ledger` (summing to 1388, 0 refused),
 and bannered `docs/plan/expressiveness-next15.md` historical pointing at this tally. Counts stay
-**38 / 5 / 1388 / 1159 / 0 unbacked** across **61 files**. **Certify: skipped** (docs-only; no
-`std/`, emitter or certify-test change); the coordinator runs the full certify profile after landing.
+**38 / 5 / 1388 / 1159 / 0 unbacked** across **61 files**. **Certify: run** at the tip — the
+ascription-gate fixes `4c24bef3` and `175eda84` are recorded in the tally above, and the full
+certify profile passed **77/77** at the tree of `175eda84` (wall 3717 s, exit 0).
