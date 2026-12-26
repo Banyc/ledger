@@ -957,11 +957,15 @@ impl<'a> Ctx<'a> {
                     };
                     patterns.push(format!("| {pattern} => {body}"));
                 }
-                let at_text = self.sort(&at)?;
-                format!(
-                    "(match {scrutinee_text} with {} : {at_text})",
-                    patterns.join(" ")
-                )
+                if self.sort_bound(&at) {
+                    let at_text = self.sort(&at)?;
+                    format!(
+                        "(match {scrutinee_text} with {} : {at_text})",
+                        patterns.join(" ")
+                    )
+                } else {
+                    format!("(match {scrutinee_text} with {})", patterns.join(" "))
+                }
             }
             Term::Fold(sequence, identity, bind) => {
                 let container = self.own(sequence)?;
