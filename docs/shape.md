@@ -494,7 +494,7 @@ no rule was added with it.
 | `arith` | constraints on one integer | a constraint the premises entail |
 | `rat_arith` | constraints on one rational; over `Complex`, an equation on each coordinate | a constraint the premises entail, and over `Complex` an equality |
 | `ring` | constraints on polynomials over one number sort | a constraint the premises entail |
-| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, a declared carrier, `power_set` of one of these, or `pair_set` of two |
+| `z_in` | — | `t in S`, where `S` is the set constant of `t`'s sort: `Z`, `Rat`, `Real`, `Complex`, `Any`, `Seq T`, a declared carrier, `power_set` of one of these, `pair_set` of two, or the indexed sort itself at its declaration's sort parameters and index (`Id(A, k, k)`, `Vec(A, n)`) |
 | `well_ordering` | `t in a`, `all v in a: 0 < v || 0 = v` | `some m in a: all n in a: m < n || m = n` |
 | `suppose` | — or the `P \|\| Q` fact, in an `or_elim` branch | what the enclosing block assumes |
 | `intro` | — | the introduced variable is in the enclosing `all`'s set |
@@ -901,6 +901,18 @@ apart and closes by that sort's own apartness (`exact Nat_zero_succ_apart k hn0`
 binds each index component in the motive (`fun («fibre.index0» : Nat) («fibre.index1» : Nat) (v :
 …) => …`), each step binds its constructor's local index tuple and component constraints, and a match
 on `Id` reads the forced field from the scrutinee's own index component.
+
+The set constant of a parameterised indexed sort is the sort at the declaration's sort parameters
+and the given index: `Id(A, k, k)` and `Set(Id(A, k, k))` normalize to one kernel form, so `z_in`,
+`all`/`some` and comprehension accept either, and an indexed constructor's membership
+`Id_refl(k) in Id(A, k, k)` checks and emits `(Set.univ : Set (Datatype.Id α (k) (k)))`. A sort whose
+parameter is not the declaration's own (``Id is applied to `B`, and Id's parameter A is written for
+the declaration's own``), a value or index term at another sort (``Tag's value parameter 0 `Nat_zero`
+is Nat, and a value parameter is Int``, ``Id's index component 0 `n` is Int, and an indexed family's
+index is Nat``), or an omitted index (`Id is applied to 2 argument(s), and it takes 3`) is refused.
+`tests/data/id_parameterised.ledger` states the parameterised `Id(A, x, y)` with its laws, the bare
+and `Set` memberships, and `Vec`/`Fin` memberships (`19 checked, 0 refused`), pinned in
+`crates/cli/tests/data.rs`, and emitted and built in `crates/certify/tests/data.rs`.
 
 #### A value parameter on a `data` sort
 
@@ -1392,13 +1404,13 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1387 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1158 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1388 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1159 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares eight data sorts — `Tree`, `List` and `Nat` (259,
 302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)`, the value parameter `Tagged(x)` and
-the equality family `Id(x, y)` in `std/data/vec.ledger` and `std/data/id.ledger`, and `ModPoint` in
+the equality family `Id(A, x, y)` in `std/data/vec.ledger` and `std/data/id.ledger`, and `ModPoint` in
 `std/int/modular.ledger` — each reading its laws off the declaration's principle; the additional
 sort `Seq` is the kernel's registration and its four laws are the prelude's, because Lean declares
 that sort as `List`.
@@ -2192,11 +2204,12 @@ A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see �
 `std/data/described.ledger`: a `data` line for each
 sort, the laws the library reads off one, and the filter as a described term. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
 file; `vec.ledger` reaches `nat.ledger`'s `Nat` and `Add` and declares the indexed `Vec(A, n)` and
-`Fin(A, n)` families with their fibre induction, append, length, reverse, map and `Fin_of_nat`
-enumerations with `Fin_of_nat_zero`, `Fin_of_nat_succ` and `Fin_of_nat_to_nat`, the value
-parameter `Tagged(x)` with its reader, and the fibre alias `Vec3(A)`; `id.ledger` reaches
-`nat.ledger`'s `Nat` and declares the equality family `Id(x, y)` with `Id_principle`, `Symm`,
-`Trans`, `Id_symm`, `Id_trans`, `Id_subst` and the `let` statement `Id_let`; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
+`Fin(A, n)` families with their fibre induction, append, length, reverse, map, `Vec_vnil_member`
+(`Vec_vnil in Vec(A, Nat_zero)`) and `Fin_of_nat` enumerations with `Fin_of_nat_zero`,
+`Fin_of_nat_succ` and `Fin_of_nat_to_nat`, the value parameter `Tagged(x)` with its reader, and the
+fibre alias `Vec3(A)`; `id.ledger` reaches `nat.ledger`'s `Nat` and declares the carrier-parameterised
+equality family `Id(A, x, y)` with `Id_principle`, `Symm`, `Trans`, `Id_symm`, `Id_trans`,
+`Id_subst` and the `let` statement `Id_let`; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
 `Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
 `Nonneg`; `described.ledger` reaches `std/data/seq.ledger`'s `Nth`, `std/int/modular.ledger`'s
 `Range` and `Range_in`, `std/logic/excluded_middle.ledger`'s `Excluded_middle`, and `std/seq`'s

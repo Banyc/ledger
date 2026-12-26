@@ -99,6 +99,46 @@ unsorted parameter or an index the constant cannot write is refused with a pinne
 `tests/data/id_parameterised.ledger` (or the restored `std/data/id.ledger`) pinned in the CLI and
 certify tests with a Lean build.
 
+## Y2 measured
+
+**Landed.** `crates/kernel/src/env.rs` writes an indexed sort's set constant at the declaration's
+sort parameters and the given index (`sort_name_of` receives the declared parameters, so
+`Sort::Indexed(Vec, terms)` writes `Vec(A, …)` instead of an unparameterised `Vec(…)`); the kernel
+normalizes `Set(sort)` to the bare set constant for a row, carrier, sequence or parameterised
+indexed sort (`is_set_constant_term` in `unfold_term`), so `z_in`, `all … in`, `some … in` and
+comprehension accept either spelling. `Term::Call` of a declared sort validates its sort-parameter
+prefix and its full arity on both the unfold and sort paths. `scheme.rs` threads the declared
+parameters through instantiated sorts. No rule or primitive changed: `rules` **38**, `primitives`
+5, no `axiom`, no `source: lean:`/`from: lean:`. The emitted Lean of the bare membership
+`Id_refl(k) in Id(A, k, k)` and of `Id_refl(k) in Set(Id(A, k, k))` is the one set form
+`(Set.univ : Set (Datatype.Id α (k) (k)))`, and `all v in Vec(A, n)` emits
+`(Set.univ : Set (Datatype.Vec α (n)))`.
+
+**Restored X2 reduction.** `std/data/id.ledger` again declares the carrier-parameterised
+`data Id(A, x : Nat, y : Nat) = refl at x = y` (8 declarations, unchanged names): `Id_principle`,
+`Symm`, `Id_symm`, `Id_trans`, `Id_subst`, `Id_let`, with every statement rewritten from
+`Id(x, y)`/`Id(y, x)`/`Id(k, z)` to `Id(A, x, y)` and `Id_refl(k) in Id(A, k, k)` by `z_in`.
+`std/data/vec.ledger` adds `Vec_vnil_member` (`Vec_vnil in Vec(A, Nat_zero)` by `z_in`), taking it
+from 31 to 32 checked declarations.
+
+**Counts.** `std/main.ledger` stays 61 files, **1388 declarations / 0 refused** (1387 + 1
+`Vec_vnil_member`; `std/data/id.ledger` stays 8, `std/data/vec.ledger` 31 -> 32), `report` **1159
+proved / 0 attributed** (1158 + 1), `rules` 38, `primitives` 5, `check --audit` 0 unbacked. Pinned
+in `crates/cli/tests/tree.rs`, `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md` and
+`docs/plan/{finite,expressiveness}.md`.
+
+**Fixture and refusals.** `tests/data/id_parameterised.ledger` states `Id(A, x, y)` with
+`Id_principle`, `Symm`, `Id_symm`, `Trans`, `Id_trans`, `Id_subst`, `Id_let`, the membership lemmas
+`Id_refl_member`, `Id_refl_member_set`, `Id_some`, `Id_comprehend`, and `Vec`/`Fin` memberships
+`Vec_member`, `Vec_vnil_member`, `Fin_member`, `Fin_some` (**19 checked / 0 refused**), pinned in
+`crates/cli/tests/data.rs` and in `crates/certify/tests/data.rs` with emission assertions and an
+ignored Lean build test. Four refusals pinned in `crates/cli/tests/refusals.rs` with exact text:
+`tests/refusals/set_constant_parameter.ledger` (``Id is applied to `B`, and Id's parameter A is
+written for the declaration's own``), `set_constant_index.ledger` (``Id's index component 0 `n` is
+Int, and an indexed family's index is Nat``), `set_constant_arity.ledger` (`Id is applied to 2
+argument(s), and it takes 3`), and `set_constant_value_parameter.ledger` (``Tag's value parameter 0
+`Nat_zero` is Nat, and a value parameter is Int``).
+
 ## 3. What stays refused and is the boundary
 
 A sort/type index (`Seq Int`), a `Set` field of the recursive sort, a non-container nested field, a
