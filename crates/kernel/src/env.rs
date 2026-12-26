@@ -227,8 +227,12 @@ pub(crate) fn sort_of_name(name: &SortName) -> Sort {
 }
 
 /// The written sort a kernel sort is, and `None` for one nothing has solved: the inverse of
-/// `sort_of_name`, for the readers that write a sort back in the surface's own words.
-pub(crate) fn sort_name_of(sort: &Sort) -> Option<SortName> {
+/// `sort_of_name`. An indexed family is written at its declaration's sort parameters and its index
+/// tuple, so its set constant is `Vec(A, n)` and not an unparameterised `Vec(n)`.
+pub(crate) fn sort_name_of<'a, F>(sort: &Sort, parameters: &F) -> Option<SortName>
+where
+    F: Fn(&str) -> Option<&'a [Name]>,
+{
     Some(match sort {
         Sort::Int => SortName::Int,
         Sort::Rat => SortName::Rat,
@@ -237,13 +241,21 @@ pub(crate) fn sort_name_of(sort: &Sort) -> Option<SortName> {
         Sort::Any => SortName::Any,
         Sort::Opaque(name) => SortName::Opaque(name.clone()),
         Sort::Indexed(name, indices) => {
-            SortName::Indexed(name.clone(), Vec::new(), indices.clone())
+            let declared = parameters(name)
+                .map(|names| {
+                    names
+                        .iter()
+                        .map(|parameter| SortName::Opaque(parameter.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            SortName::Indexed(name.clone(), declared, indices.clone())
         }
-        Sort::Set(inner) => SortName::Set(Box::new(sort_name_of(inner)?)),
-        Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of(inner)?)),
+        Sort::Set(inner) => SortName::Set(Box::new(sort_name_of(inner, parameters)?)),
+        Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of(inner, parameters)?)),
         Sort::Product(left, right) => SortName::Product(
-            Box::new(sort_name_of(left)?),
-            Box::new(sort_name_of(right)?),
+            Box::new(sort_name_of(left, parameters)?),
+            Box::new(sort_name_of(right, parameters)?),
         ),
         Sort::Var(_) => return None,
     })
@@ -629,7 +641,9 @@ impl Env {
         let found = sorts.find(sort);
         match &found {
             Sort::Seq(element) => {
-                let name = sort_name_of(&sorts.find(element)).ok_or_else(|| {
+                let parameters =
+                    |name: &str| self.datatypes.sort(name).map(|data| data.params.as_slice());
+                let name = sort_name_of(&sorts.find(element), &parameters).ok_or_else(|| {
                     format!("match reads {found}, and {found} is no declared sort")
                 })?;
                 Ok(Clauses::sequence(name))
@@ -1333,6 +1347,25 @@ impl Env {
         }
     }
 
+    /// Whether a term is a sort's own set constant, so `Set(sort)` and the bare sort are one form: a
+    /// row, carrier, sequence, or indexed family at its declaration's parameters and index; a set
+    /// former over another set (`power_set`, `pair_set`, `s_union`) keeps its universe spelling.
+    fn is_set_constant_term(&self, term: &Term) -> bool {
+        match term {
+            Term::Ints
+            | Term::Rats
+            | Term::Reals
+            | Term::Complexes
+            | Term::Any
+            | Term::Opaque(_)
+            | Term::Seq(_) => true,
+            Term::Call(name, args) => self.datatype(name).is_some_and(|data| {
+                data.indexed() && args.len() == data.params.len() + data.term_arity()
+            }),
+            _ => false,
+        }
+    }
+
     /// Unfold every definition in a term, leaving the sequence operations to `reduce`.
     fn unfold_term(&self, term: &Term) -> Result<Term, String> {
         Ok(match term {
@@ -1349,7 +1382,15 @@ impl Env {
             },
             Term::Call(name, args) => {
                 if let Some(data) = self.datatype(name) {
-                    if data.parameterised() && args.len() == data.params.len() + data.term_arity() {
+                    if data.parameterised() {
+                        let expected = data.params.len() + data.term_arity();
+                        if args.len() != expected {
+                            return Err(format!(
+                                "{name} is applied to {} argument(s), and it takes {expected}",
+                                args.len()
+                            ));
+                        }
+                        self.applied_set(data, &args[..data.params.len()])?;
                         return Ok(Term::Call(
                             name.clone(),
                             args.iter()
@@ -1434,7 +1475,11 @@ impl Env {
             Term::Universe(inner) => {
                 let written = canonical_witness(inner);
                 let unfolded = self.unfold_term(&written)?;
-                Term::Universe(canonical_witness(&unfolded).boxed())
+                if self.is_set_constant_term(&unfolded) {
+                    unfolded
+                } else {
+                    Term::Universe(canonical_witness(&unfolded).boxed())
+                }
             }
             Term::SUnion(inner) => Term::SUnion(self.unfold_term(inner)?.boxed()),
             Term::PairSet(left, right) => Term::PairSet(
@@ -1724,7 +1769,12 @@ pub fn sorted_constant(
     let mut recorded = Quiet;
     let sort = sort_of(term, scope, env, &mut sorts, &mut recorded)?;
     let sort = sorts.settle(&sort);
-    Ok(sort_name_of(&sort).map(|name| ast::sort::constant(&name)))
+    let parameters = |name: &str| {
+        env.datatypes()
+            .sort(name)
+            .map(|data| data.params.as_slice())
+    };
+    Ok(sort_name_of(&sort, &parameters).map(|name| ast::sort::constant(&name)))
 }
 
 /// A name no binder of the formula being elaborated holds.
@@ -2159,6 +2209,7 @@ fn sort_of_unrecorded(
                             data.params.len() + data.term_arity()
                         ));
                     }
+                    env.applied_set(data, &args[..data.params.len()])?;
                     let mut term_arguments = Vec::new();
                     for (position, parameter) in data.value_params.iter().enumerate() {
                         let term = args[data.params.len() + position].clone();

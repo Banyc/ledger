@@ -1014,6 +1014,40 @@ fn an_indexed_multi_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// The carrier-parameterised equality family `Id(A, x, y)` and the indexed `Vec`/`Fin` families over
+/// `Nat`: each membership is written as the sort itself and as `Set(sort)` alike, the laws of `Id`
+/// hold at `Id(A, x, y)`, and `z_in`, `all`, `some` and comprehension accept both spellings.
+#[test]
+fn the_id_parameterised_family_checks_with_membership_sorts() {
+    let file = tree("data/id_parameterised.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   data   Fin",
+        "ok   data   Id",
+        "ok   lemma Id_principle",
+        "ok   fun    Symm",
+        "ok   lemma Id_symm",
+        "ok   fun    Trans",
+        "ok   lemma Id_trans",
+        "ok   lemma Id_subst",
+        "ok   lemma Id_let",
+        "ok   lemma Id_refl_member",
+        "ok   lemma Id_refl_member_set",
+        "ok   lemma Id_some",
+        "ok   lemma Id_comprehend",
+        "ok   lemma Vec_member",
+        "ok   lemma Vec_vnil_member",
+        "ok   lemma Fin_member",
+        "ok   lemma Fin_some",
+        "19 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A relation whose column is an indexed sort: `All` has its index column before `Vec(A, n)`,
 /// `All_intro` builds it by data induction, `All_refl` eliminates it by `relation_induction` over
 /// the index and value, and `Same` states the tuple-indexed `Id` form.

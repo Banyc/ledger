@@ -140,6 +140,15 @@ impl Datatypes {
         &self.sorts
     }
 
+    /// Each declared sort's parameter names, for a reader that writes a kernel sort back as a
+    /// written sort: `Sort::Indexed(Vec, terms)` names `Vec(A, …)` at the declaration's parameter.
+    pub fn declared_parameters(&self) -> BTreeMap<Name, Vec<Name>> {
+        self.sorts
+            .iter()
+            .map(|(name, data)| (name.clone(), data.params.clone()))
+            .collect()
+    }
+
     /// The clauses a `match` on a sort reads: a declared sort's constructors, the sequence's two, the
     /// integer's two, and `None` for a sort no arm can be written for.
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {

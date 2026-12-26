@@ -458,6 +458,22 @@ fn each_refusal_names_its_reason() {
              undetermined",
         ),
         (
+            "set_constant_parameter",
+            "Id is applied to `B`, and Id's parameter A is written for the declaration's own",
+        ),
+        (
+            "set_constant_index",
+            "Id's index component 0 `n` is Int, and an indexed family's index is Nat",
+        ),
+        (
+            "set_constant_arity",
+            "Id is applied to 2 argument(s), and it takes 3",
+        ),
+        (
+            "set_constant_value_parameter",
+            "Tag's value parameter 0 `Nat_zero` is Nat, and a value parameter is Int",
+        ),
+        (
             "data_telescope_unbound",
             "c's field writes x : Vec(A, j) and j is neither a local index variable of the constructor \
              nor a declaration parameter, so Vec's term component 0 is out of scope",

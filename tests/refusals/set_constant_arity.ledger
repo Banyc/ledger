@@ -1,0 +1,8 @@
+# An indexed sort is at its sort parameter and its whole index: an omitted index is no sort constant.
+data Nat = zero | succ(Nat)
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+lemma Bad(k : Nat):
+  prove: Id_refl(k) in Id(A, k)
+  proof:
+    1. Id_refl(k) in Id(A, k) by z_in

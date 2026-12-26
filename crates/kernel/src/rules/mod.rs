@@ -237,6 +237,7 @@ impl Facts<'_> {
         Ok(crate::scheme::Instantiation::new(
             parameters.to_vec(),
             bound,
+            self.env.datatypes().declared_parameters(),
         ))
     }
 

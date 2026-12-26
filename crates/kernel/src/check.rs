@@ -2295,18 +2295,21 @@ impl Checker {
             }
         }
         let mut fresh = Fresh::default();
+        let declared = self.env.datatypes().declared_parameters();
         let given = given
             .iter()
             .map(|formula| instantiate(formula, &values, &mut fresh))
             .map(|formula| {
                 formula.map(|formula| {
-                    crate::scheme::read_formula(&formula, &parameters, &sort_bindings)
+                    crate::scheme::read_formula(&formula, &parameters, &sort_bindings, &declared)
                 })
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(refused)?;
         let prove = instantiate(&prove, &values, &mut fresh)
-            .map(|formula| crate::scheme::read_formula(&formula, &parameters, &sort_bindings))
+            .map(|formula| {
+                crate::scheme::read_formula(&formula, &parameters, &sort_bindings, &declared)
+            })
             .map_err(refused)?;
         let scope = frame.scope.clone();
         let given = given

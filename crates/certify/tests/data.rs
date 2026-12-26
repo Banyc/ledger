@@ -1474,6 +1474,61 @@ fn the_indexed_multi_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// The carrier-parameterised equality family and the indexed `Vec`/`Fin` families emit the set of
+/// the sort itself as `Set.univ` at the parameterised indexed type, the same set for the bare sort
+/// and for `Set(sort)`, with the `Id` laws at `Id(A, x, y)`.
+#[test]
+fn the_id_parameterised_family_emits_its_membership_sets() {
+    let scratch = Scratch::new("id-parameterised-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/id_parameterised.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the parameterised equality fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("id_parameterised.lean")).expect("the module is written");
+    for line in [
+        "inductive Vec (A : Type) : Nat → Type where",
+        "inductive Fin (A : Type) : Nat → Type where",
+        "inductive Id (A : Type) : Nat → Nat → Type where",
+        "| refl : (x : Nat) → Id A x x",
+        "theorem Id_principle",
+        "theorem Id_refl_member {α",
+        "theorem Id_refl_member_set {α",
+        "theorem Id_some {α",
+        "theorem Id_comprehend {α",
+        "theorem Vec_member {α",
+        "theorem Vec_vnil_member {α",
+        "theorem Fin_member {α",
+        "theorem Fin_some {α",
+        "(Set.univ : Set (Datatype.Id α",
+        "(Set.univ : Set (Datatype.Vec α",
+        "(Set.univ : Set (Datatype.Fin α",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The carrier-parameterised equality family, its laws and the bare-sort memberships over `Id`,
+/// `Vec` and `Fin` typecheck under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_id_parameterised_family_builds_in_lean() {
+    let scratch = Scratch::new("id-parameterised-lean");
+    let (_, module) = certified_direct(&scratch, "id_parameterised.ledger", "id_parameterised");
+    for line in [
+        "inductive Id (A : Type) : Nat → Nat → Type where",
+        "theorem Id_principle",
+        "theorem Id_refl_member",
+        "theorem Id_refl_member_set",
+        "theorem Vec_vnil_member",
+        "(Set.univ : Set (Datatype.Id α",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A value parameter emits Lean's parameterised `inductive Box (x : ℤ)` / `Tag (A : Type) (x : ℤ)`,
 /// its laws are parametric in the term binder, and `Vec2` fixes `x` while keeping index `n` on the arrow.
 #[test]

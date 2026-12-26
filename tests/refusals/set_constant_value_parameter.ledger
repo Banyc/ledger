@@ -1,0 +1,11 @@
+# A value parameter is written at its declared sort: `Tag`'s value parameter is `Int`, not `Nat`.
+data Nat = zero | succ(Nat)
+data Tag(A, x : Int) = tag
+
+lemma Bad:
+  prove: all v in Tag(A, Nat_zero): v = v
+  proof:
+    1. all v in Tag(A, Nat_zero): v = v by all_intro
+      2. v in Tag(A, Nat_zero) by intro
+      3. v = v by eq_refl
+      end

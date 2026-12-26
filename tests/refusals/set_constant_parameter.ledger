@@ -1,0 +1,10 @@
+# The set constant of an indexed sort is at the declaration's own sort parameter: `Id(B, k, k)`
+# names `B` where `Id` declares `A`.
+data Nat = zero | succ(Nat)
+carrier B
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+lemma Bad(k : Nat):
+  prove: Id_refl(k) in Id(B, k, k)
+  proof:
+    1. Id_refl(k) in Id(B, k, k) by z_in

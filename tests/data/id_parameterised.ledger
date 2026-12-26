@@ -1,0 +1,129 @@
+# The parameterised equality family `Id(A, x, y)` over the carrier parameter `A` and `Nat`
+# indices, with its laws stated over the bare sort and the explicit set constant, and the indexed
+# `Vec(A, n)` and `Fin(A, n)` families whose members are written as the sort itself.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+# The induction principle and the laws at the parameterised family.
+lemma Id_principle(P/2, x : Nat, y : Nat):
+  given 1: all k in Nat: P(k, k) && Id_refl(k) = Id_refl(k)
+  prove: all v in Id(A, x, y): P(x, y) && v = v
+  proof:
+    2. all v in Id(A, x, y): P(x, y) && v = v by data_induction(1, P = P(x, y) && v = v)
+
+def Symm(v : Id(A, x, y)) : Id(A, y, x) =
+  match v with
+  | refl(k) => Id_refl(k)
+
+lemma Id_symm(x : Nat, y : Nat):
+  prove: all v in Id(A, x, y): some w in Id(A, y, x): w = Symm(v)
+  proof:
+    1. all k in Nat: some w in Id(A, k, k): w = Symm(Id_refl(k)) by all_intro
+      2. k in Nat by intro
+      3. Id_refl(k) in Id(A, k, k) by z_in
+      4. Id_refl(k) = Symm(Id_refl(k)) by eq_refl
+      5. some w in Id(A, k, k): w = Symm(Id_refl(k)) by some_intro(3, 4) [Id_refl(k)]
+      end
+    6. all v in Id(A, x, y): some w in Id(A, y, x): w = Symm(v) by data_induction(1, P = some w in Id(A, y, x): w = Symm(v))
+
+def Trans(v : Id(A, x, y), w : Id(A, y, z)) : Id(A, x, z) =
+  match v with
+  | refl(k) => w
+
+lemma Id_trans(x : Nat, y : Nat, z : Nat):
+  prove: all v in Id(A, x, y): all w in Id(A, y, z): some u in Id(A, x, z): u = Trans(v, w)
+  proof:
+    1. all k in Nat: all w in Id(A, k, z): some u in Id(A, k, z): u = Trans(Id_refl(k), w) by all_intro
+      2. k in Nat by intro
+      3. all w in Id(A, k, z): some u in Id(A, k, z): u = Trans(Id_refl(k), w) by all_intro
+        4. w in Id(A, k, z) by intro
+        5. w = Trans(Id_refl(k), w) by eq_refl
+        6. some u in Id(A, k, z): u = Trans(Id_refl(k), w) by some_intro(4, 5) [w]
+        end
+      end
+    7. all v in Id(A, x, y): all w in Id(A, y, z): some u in Id(A, x, z): u = Trans(v, w) by data_induction(1, P = all w in Id(A, y, z): some u in Id(A, x, z): u = Trans(v, w))
+
+lemma Id_subst(Q/1, x : Nat, y : Nat, v : Id(A, x, y)):
+  given 1: Q(x)
+  prove: Q(y)
+  proof:
+    2. all k in Nat: (Q(k) => Q(k)) && Id_refl(k) = Id_refl(k) by all_intro
+      3. k in Nat by intro
+      4. Q(k) => Q(k) by imply_intro
+        5. Q(k) by suppose
+        6. Q(k) by hypothesis(5)
+        end
+      7. Id_refl(k) = Id_refl(k) by eq_refl
+      8. (Q(k) => Q(k)) && Id_refl(k) = Id_refl(k) by and_intro(4, 7)
+      end
+    9. all w in Id(A, x, y): (Q(x) => Q(y)) && w = w by Id_principle(2, P = Q(k1) => Q(k2), k1 = k1, k2 = k2, x = x, y = y)
+    10. v in Id(A, x, y) by z_in
+    11. (Q(x) => Q(y)) && v = v by all_elim(9, 10) [v]
+    12. Q(x) => Q(y) by and_elim_l(11)
+    13. Q(y) by modus_ponens(1, 12)
+
+lemma Id_let(x : Nat, y : Nat, v : Id(A, x, y)):
+  prove: let w = Symm(v) in w = Symm(v)
+  proof:
+    1. let w = Symm(v) in w = Symm(v) by eq_refl
+
+# A constructor's membership in the bare sort and in the explicit set constant are one statement,
+# and `some` over the bare sort reads the same set.
+lemma Id_refl_member(k : Nat):
+  prove: Id_refl(k) in Id(A, k, k)
+  proof:
+    1. Id_refl(k) in Id(A, k, k) by z_in
+
+lemma Id_refl_member_set(k : Nat):
+  prove: Id_refl(k) in Set(Id(A, k, k))
+  proof:
+    1. Id_refl(k) in Id(A, k, k) by z_in
+
+lemma Id_some(k : Nat):
+  prove: some v in Id(A, k, k): v = v
+  proof:
+    1. Id_refl(k) in Set(Id(A, k, k)) by z_in
+    2. Id_refl(k) = Id_refl(k) by eq_refl
+    3. some v in Id(A, k, k): v = v by some_intro(1, 2) [Id_refl(k)]
+
+# The comprehension accepts either spelling of the underlying sort constant.
+lemma Id_comprehend(k : Nat):
+  prove: Id_refl(k) in {v in Set(Id(A, k, k)): v = v}
+  proof:
+    1. Id_refl(k) in Id(A, k, k) by z_in
+    2. Id_refl(k) = Id_refl(k) by eq_refl
+    3. Id_refl(k) in {v in Set(Id(A, k, k)): v = v} by comprehend_in(1, 2)
+
+# The isolated and indexed `Vec`/`Fin` families: `all`, constructor membership and `some` over the
+# bare sort.
+lemma Vec_member(n : Nat):
+  prove: all v in Vec(A, n): v = v
+  proof:
+    1. all v in Vec(A, n): v = v by all_intro
+      2. v in Vec(A, n) by intro
+      3. v = v by eq_refl
+      end
+
+lemma Vec_vnil_member:
+  prove: Vec_vnil in Vec(A, Nat_zero)
+  proof:
+    1. Vec_vnil in Vec(A, Nat_zero) by z_in
+
+lemma Fin_member(n : Nat):
+  prove: all v in Fin(A, n): v = v
+  proof:
+    1. all v in Fin(A, n): v = v by all_intro
+      2. v in Fin(A, n) by intro
+      3. v = v by eq_refl
+      end
+
+lemma Fin_some(n : Nat):
+  given 1: some v in Fin(A, n): v = v
+  prove: some v in Fin(A, n): v = v
+  proof:
+    2. some v in Fin(A, n): v = v by hypothesis(1)

@@ -10,6 +10,11 @@ data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_su
 
 # The constructors are injective at their own result index and the two constructor families are
 # disjoint by the index sort's apartness.
+lemma Vec_vnil_member:
+  prove: Vec_vnil in Vec(A, Nat_zero)
+  proof:
+    1. Vec_vnil in Vec(A, Nat_zero) by z_in
+
 lemma Vec_cons_inj(x : A, xs : Vec(A, k), y : A, ys : Vec(A, k)):
   given 1: Vec_vcons(x, xs) = Vec_vcons(y, ys)
   prove: x = y && xs = ys
