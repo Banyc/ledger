@@ -1,0 +1,5 @@
+# A nested field is one parameter position of a declared container carrying the declared sort:
+# `Two(A, Int)` carries no `Tree(A)` at any parameter position, so the declaration is refused.
+
+data Two(A, B) = two(A, B)
+data Tree(A) = leaf | node(Two(A, Int))

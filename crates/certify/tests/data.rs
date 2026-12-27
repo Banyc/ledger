@@ -713,6 +713,56 @@ fn a_nested_declaration_through_a_declared_container_emits_the_auxiliary_motive(
     assert!(!module.contains("\naxiom "), "{module}");
 }
 
+/// A nested declaration through a declared container with more than one parameter emits Lean's
+/// nested `inductive`, its auxiliary motive at the instantiated container, the field's own
+/// container induction, and the nested pattern of the structural definition.
+#[test]
+fn a_nested_declaration_through_a_multi_parameter_container_emits_the_auxiliary_motive() {
+    let scratch = Scratch::new("nested-multi-container");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/nested_multi_container.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the nested multi-container fixture emits");
+    let module = std::fs::read_to_string(out.join("nested_multi_container.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Two (A : Type) (B : Type) where\n  | two : A → B → Two A B\n",
+        "inductive Tree (A : Type) where\n  | leaf : Tree A\n  | node : Two (Tree A) A → Tree A\n",
+        "theorem Tree_principle",
+        "(Set.univ : Set (Two (Tree A) A))",
+        "(∀ b0, b0 ∈ (Set.univ : Set (Tree A)) → (∀ b1, b1 ∈ (Set.univ : Set (A)) → ((P b0) → (Two.two b0 b1 ∈ S))))",
+        "refine Tree.rec (motive_2 := fun v0 => ∀ S, S ∈ 𝒫 (Set.univ : Set (Two (Tree A) A))",
+        "(fun b0 b1 i0 => by intro S hS hclosed; exact hclosed b0 (by simp) b1 (by simp) i0)",
+        "def Count {α",
+        "| Datatype.Tree.node (Datatype.Two.two ts a) => ((1 : ℤ) + Count ts)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The same with Lean behind it: the multi-parameter container's nested inductive, its auxiliary
+/// motive, the laws and the structural definition build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_nested_declaration_through_a_multi_parameter_container_builds_in_lean() {
+    let scratch = Scratch::new("nested-multi-container-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "nested_multi_container.ledger",
+        "nested_multi_container",
+    );
+    for line in [
+        "theorem Tree_principle",
+        "theorem Tree_leaf_or_node",
+        "def Count",
+        "theorem Count_node",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A fold term emits a sequence's `List.foldr` and a declared container's recursive helper (or a
 /// local recursive let in a definition arm), and its equation theorem is the reduced fold.
 #[test]

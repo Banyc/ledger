@@ -22,7 +22,12 @@ pub enum Matched {
 /// The clauses a field sort names, when it has any a pattern can name: a declared sort's, the
 /// sequence's, the product's or the integer's.
 pub fn clauses_of(datatypes: &Datatypes, sort: &SortName) -> Option<Clauses> {
-    datatypes.clauses(sort)
+    match sort {
+        SortName::Applied(name, arguments) => datatypes
+            .sort(name)
+            .map(|declaration| Clauses::declared(&crate::datatype::at(declaration, arguments))),
+        _ => datatypes.clauses(sort),
+    }
 }
 
 fn wrong_sort(name: &str, sort: &SortName) -> String {
@@ -228,13 +233,19 @@ pub fn match_values(
             }
             for (subpattern, (value, field)) in fields.iter().zip(values.iter().zip(&clause.fields))
             {
-                let Some(subclauses) = clauses_of(datatypes, &field.sort) else {
-                    return Matched::Unknown;
-                };
-                match match_values(datatypes, &subclauses, subpattern, value, out) {
-                    Matched::Yes => {}
-                    Matched::No => return Matched::No,
-                    Matched::Unknown => return Matched::Unknown,
+                match subpattern {
+                    Pattern::Wild => {}
+                    Pattern::Name(_) => out.push(value.clone()),
+                    Pattern::Ctor(..) => {
+                        let Some(subclauses) = clauses_of(datatypes, &field.sort) else {
+                            return Matched::Unknown;
+                        };
+                        match match_values(datatypes, &subclauses, subpattern, value, out) {
+                            Matched::Yes => {}
+                            Matched::No => return Matched::No,
+                            Matched::Unknown => return Matched::Unknown,
+                        }
+                    }
                 }
             }
             Matched::Yes

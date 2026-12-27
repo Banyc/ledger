@@ -186,6 +186,7 @@ fn given(
         {
             let assumed = entries(
                 &nesting.containers,
+                &nesting.positions,
                 &names[position],
                 body,
                 holes,
@@ -397,6 +398,7 @@ fn fibre_given(
             };
             let assumed = entries(
                 &nesting.containers,
+                &nesting.positions,
                 &names[position],
                 &entry_body,
                 holes,
@@ -442,6 +444,7 @@ fn substitute_tuple(body: &Formula, vars: &[Name], values: &[Term]) -> Formula {
 /// is the least set its constructors generate under that predicate, the container's own induction.
 fn entries(
     containers: &[SortName],
+    positions: &[usize],
     value: &Name,
     body: &Formula,
     holes: &Holes,
@@ -451,10 +454,11 @@ fn entries(
     let Some((container, rest)) = containers.split_first() else {
         return at_site("P", body, holes, &[Term::Var(value.clone())]);
     };
+    let rest_positions = positions.get(1..).unwrap_or(&[]);
     match container {
         SortName::Seq(_) => {
             let entry = fresh.next("x");
-            let inner = entries(rest, &entry, body, holes, fresh, datatypes)?;
+            let inner = entries(rest, rest_positions, &entry, body, holes, fresh, datatypes)?;
             let filtered = Term::Filter(
                 Box::new(Term::Var(value.clone())),
                 Box::new(FBind {
@@ -469,15 +473,17 @@ fn entries(
                 .sort(name)
                 .ok_or_else(|| format!("{name} is no declared container"))?;
             let instance = at(declaration, arguments);
+            let recursive_position = positions.first().copied().unwrap_or(0);
             let set = fresh.next("S");
             let mut clauses = Vec::new();
             for (index, constructor) in declaration.constructors.iter().enumerate() {
                 let names: Vec<Name> = constructor.fields.iter().map(|_| fresh.next("b")).collect();
                 let mut conditions = Vec::new();
                 for (position, field) in constructor.fields.iter().enumerate() {
-                    if field.payload(declaration) == Some(0) {
+                    if field.payload(declaration) == Some(recursive_position) {
                         conditions.push(entries(
                             rest,
+                            rest_positions,
                             &names[position],
                             body,
                             holes,

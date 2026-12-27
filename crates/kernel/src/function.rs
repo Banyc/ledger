@@ -2394,7 +2394,9 @@ fn recurses(clauses: &Clauses, datatypes: &Datatypes, constructor: usize, positi
     match clauses {
         Clauses::Declared(data) => {
             let field = &data.constructors[constructor].fields[position];
-            field.recurs(data) || datatypes.mutual_field(data, field)
+            field.recurs(data)
+                || field.container_occurrence(data, datatypes.all()).is_some()
+                || datatypes.mutual_field(data, field)
         }
         _ => clauses.recurs(constructor, position),
     }
@@ -2804,13 +2806,81 @@ fn recursive_binders(
     let (recursive, _) = split_fields(clauses, datatypes, constructor);
     let mut into = BTreeSet::new();
     for position in recursive {
-        if let Some(pattern) = patterns.get(position) {
-            for binder in pattern.binders() {
-                into.insert(binder);
+        let Some(pattern) = patterns.get(position) else {
+            continue;
+        };
+        if let Clauses::Declared(data) = clauses {
+            let field = &data.constructors[constructor].fields[position];
+            if let Some(nesting) = field
+                .recursion_with(data, datatypes.all())
+                .filter(|nesting| !nesting.containers.is_empty())
+            {
+                occurrence_pattern_binders(
+                    datatypes,
+                    pattern,
+                    &nesting.containers,
+                    &nesting.positions,
+                    &mut into,
+                );
+                continue;
             }
+        }
+        for binder in pattern.binders() {
+            into.insert(binder);
         }
     }
     into
+}
+
+/// The binders of a nested pattern that sit at a container's recursive parameter positions: in
+/// `node(two(ts, a))` the `Tree(A)` field's occurrence is `ts`, and a recursive call descends it,
+/// while the fixed payload `a` is no recursive binder.
+fn occurrence_pattern_binders(
+    datatypes: &Datatypes,
+    pattern: &Pattern,
+    containers: &[SortName],
+    positions: &[usize],
+    into: &mut BTreeSet<Name>,
+) {
+    let Some((container, rest)) = containers.split_first() else {
+        for binder in pattern.binders() {
+            into.insert(binder);
+        }
+        return;
+    };
+    let rest_positions = positions.get(1..).unwrap_or(&[]);
+    let Pattern::Ctor(name, fields) = pattern else {
+        return;
+    };
+    match container {
+        SortName::Seq(_) => {
+            if name == "cons" && fields.len() == 2 {
+                occurrence_pattern_binders(datatypes, &fields[0], rest, rest_positions, into);
+                occurrence_pattern_binders(datatypes, &fields[1], containers, positions, into);
+            }
+        }
+        SortName::Applied(container_name, _) => {
+            let Some(declaration) = datatypes.sort(container_name) else {
+                return;
+            };
+            let Some(constructor) = declaration
+                .constructors
+                .iter()
+                .find(|constructor| constructor.name == *name)
+            else {
+                return;
+            };
+            let recursive_position = positions.first().copied().unwrap_or(0);
+            for (index, field) in constructor.fields.iter().enumerate() {
+                if field.payload(declaration) == Some(recursive_position)
+                    && let Some(subpattern) = fields.get(index)
+                {
+                    occurrence_pattern_binders(datatypes, subpattern, rest, rest_positions, into);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn collect_match_binders(

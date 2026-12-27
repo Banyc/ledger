@@ -640,6 +640,29 @@ fn a_declaration_under_a_declared_container_checks_with_its_laws() {
     }
 }
 
+/// A declaration under a multi-parameter container: `Tree(A)`'s field is `Two(Tree(A), A)`, the
+/// induction sits at the occurrence's parameter position, the two laws read `Tree`, and `Count`
+/// descends the occurrence through the nested pattern.
+#[test]
+fn a_declaration_under_a_multi_parameter_container_checks_with_its_laws() {
+    let file = tree("data/nested_multi_container.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Two",
+        "ok   data   Tree",
+        "ok   lemma Tree_node_inj",
+        "ok   lemma Tree_leaf_apart",
+        "ok   lemma Tree_leaf_or_node",
+        "ok   fun    Count",
+        "ok   lemma Count_leaf",
+        "ok   lemma Count_node",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A fold term over a sequence field and over a declared container: the `rose` and `nest` arms
 /// fold their container fields, and the recursive calls on the fold entries are structural.
 #[test]

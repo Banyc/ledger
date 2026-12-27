@@ -1666,12 +1666,18 @@ impl<'a> Ctx<'a> {
             text = format!("{}.{text}", self.datatypes(name));
         }
         if self.env.datatype(name).is_some()
-            && let Some(argument) = self.sorts.container(name).cloned()
+            && let Some(container) = self.sorts.container(name).cloned()
         {
-            let argument = sort_name(&argument)?;
-            let argument = self.sort_argument(&argument)?;
-            text.push(' ');
-            text.push_str(&argument);
+            let arguments = match container {
+                SortName::Applied(_, arguments) => arguments,
+                argument => vec![argument],
+            };
+            for argument in arguments {
+                let argument = sort_name(&argument)?;
+                let argument = self.sort_argument(&argument)?;
+                text.push(' ');
+                text.push_str(&argument);
+            }
             return Ok(text);
         }
         for parameter in parameters {

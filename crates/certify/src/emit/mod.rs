@@ -1545,7 +1545,7 @@ fn canon_text(
     Ok(text)
 }
 
-/// The declared containers in scope and the recursive sort each is applied to when it sits under a
+/// The declared containers in scope and the arguments each is applied to when it sits under a
 /// field: the single instantiation a statement writes when it names that container.
 fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
     let mut held = BTreeMap::new();
@@ -1560,10 +1560,8 @@ fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
                     continue;
                 };
                 for container in nesting.containers {
-                    if let ast::SortName::Applied(name, arguments) = container
-                        && let Some(argument) = arguments.first()
-                    {
-                        held.entry(name).or_insert_with(|| argument.clone());
+                    if let ast::SortName::Applied(name, _) = &container {
+                        held.entry(name.clone()).or_insert(container);
                     }
                 }
             }
@@ -6168,6 +6166,7 @@ fn principle_text(
             {
                 premises.push(entries_text(
                     &nesting.containers,
+                    &nesting.positions,
                     &argument,
                     0,
                     data,
@@ -6227,13 +6226,14 @@ fn principle_text(
     }
     let mut motives = Vec::new();
     let mut nested_givens = Vec::new();
-    for (index, (container, chain)) in auxiliaries.iter().enumerate() {
+    for (index, (container, chain, positions)) in auxiliaries.iter().enumerate() {
         let variable = format!("v{index}");
         motives.push(format!(
             "(motive_{} := fun {variable} => {})",
             index + 2,
             entries_text(
                 chain,
+                positions,
                 &variable,
                 index + 1,
                 data,
@@ -6256,6 +6256,7 @@ fn principle_text(
             }
             ast::SortName::Applied(container_name, _) => {
                 if let Some(declaration) = containers.get(container_name) {
+                    let recursive_position = positions.first().copied().unwrap_or(0);
                     for (constructor_index, constructor) in
                         declaration.constructors.iter().enumerate()
                     {
@@ -6263,6 +6264,7 @@ fn principle_text(
                             constructor_index,
                             constructor,
                             declaration,
+                            recursive_position,
                         ));
                     }
                 }
@@ -6288,6 +6290,7 @@ fn container_given(
     constructor_index: usize,
     constructor: &ast::Constructor,
     declaration: &ast::Data,
+    recursive_position: usize,
 ) -> String {
     let selector = clause_selector(constructor_index, declaration.constructors.len());
     let mut field_names = Vec::new();
@@ -6299,7 +6302,7 @@ fn container_given(
         field_names.push(name.clone());
         arguments_text.push(name.clone());
         arguments_text.push("(by simp)".to_owned());
-        if field.payload(declaration) == Some(0) {
+        if field.payload(declaration) == Some(recursive_position) {
             let ih = format!("i{position}");
             ih_names.push(ih.clone());
             conditions.push(ih);
@@ -6341,8 +6344,8 @@ fn clause_selector(index: usize, count: usize) -> String {
 fn auxiliaries(
     data: &ast::Data,
     containers: &BTreeMap<Name, ast::Data>,
-) -> Vec<(ast::SortName, Vec<ast::SortName>)> {
-    let mut held: Vec<(ast::SortName, Vec<ast::SortName>)> = Vec::new();
+) -> Vec<(ast::SortName, Vec<ast::SortName>, Vec<usize>)> {
+    let mut held: Vec<(ast::SortName, Vec<ast::SortName>, Vec<usize>)> = Vec::new();
     for constructor in &data.constructors {
         for field in &constructor.fields {
             let Some(nesting) = field
@@ -6352,13 +6355,92 @@ fn auxiliaries(
                 continue;
             };
             for (index, container) in nesting.containers.iter().enumerate() {
-                if !held.iter().any(|(held, _)| held == container) {
-                    held.push((container.clone(), nesting.containers[index..].to_vec()));
+                if !held.iter().any(|(held, _, _)| held == container) {
+                    held.push((
+                        container.clone(),
+                        nesting.containers[index..].to_vec(),
+                        nesting.positions[index..].to_vec(),
+                    ));
                 }
             }
         }
     }
     held
+}
+
+/// A container field's sort with the container's parameters instantiated at the application's
+/// arguments: `A` in `Two(A, B)` at `Two(Tree(A), A)` is `Tree(A)`, and `B` is `A`.
+fn instantiated_container_sort(
+    declaration: &ast::Data,
+    arguments: &[ast::SortName],
+    field: &ast::Field,
+) -> ast::SortName {
+    fn substitute(
+        sort: &ast::SortName,
+        declaration: &ast::Data,
+        arguments: &[ast::SortName],
+    ) -> ast::SortName {
+        use ast::SortName;
+        match sort {
+            SortName::Opaque(name) => declaration
+                .params
+                .iter()
+                .position(|param| param == name)
+                .and_then(|position| arguments.get(position).cloned())
+                .unwrap_or_else(|| sort.clone()),
+            SortName::Seq(inner) => {
+                SortName::Seq(Box::new(substitute(inner, declaration, arguments)))
+            }
+            SortName::Set(inner) => {
+                SortName::Set(Box::new(substitute(inner, declaration, arguments)))
+            }
+            SortName::Product(left, right) => SortName::Product(
+                Box::new(substitute(left, declaration, arguments)),
+                Box::new(substitute(right, declaration, arguments)),
+            ),
+            SortName::Applied(name, args) => SortName::Applied(
+                name.clone(),
+                args.iter()
+                    .map(|argument| substitute(argument, declaration, arguments))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+    if !field.arguments.is_empty()
+        && let ast::SortName::Opaque(head) = &field.sort
+    {
+        let arguments = field
+            .arguments
+            .iter()
+            .map(|argument| {
+                declaration
+                    .params
+                    .iter()
+                    .position(|param| param == argument)
+                    .and_then(|position| arguments.get(position).cloned())
+                    .unwrap_or_else(|| ast::SortName::Opaque(argument.clone()))
+            })
+            .collect();
+        return ast::SortName::Applied(head.clone(), arguments);
+    }
+    substitute(&field.sort, declaration, arguments)
+}
+
+/// A field sort inside a container at the outer declaration's parameters: the outer sort's own
+/// parameter is its type variable, and every other sort is read as the outer declaration reads it.
+fn container_field_sort_text(
+    data: &ast::Data,
+    name: &str,
+    sort: &ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    match sort {
+        ast::SortName::Opaque(param) if data.params.contains(param) => param.clone(),
+        ast::SortName::Opaque(sort) => type_head(sort, containers, named),
+        other => nested_type(data, name, other, containers, named),
+    }
 }
 
 /// "Every entry of `variable` satisfies the motive": a sequence's entries are its filter; a
@@ -6367,6 +6449,7 @@ fn auxiliaries(
 #[allow(clippy::too_many_arguments)]
 fn entries_text(
     chain: &[ast::SortName],
+    positions: &[usize],
     variable: &str,
     depth: usize,
     data: &ast::Data,
@@ -6378,6 +6461,7 @@ fn entries_text(
     let Some((container, rest)) = chain.split_first() else {
         return format!("P {variable}");
     };
+    let rest_positions = positions.get(1..).unwrap_or(&[]);
     match container {
         ast::SortName::Seq(_) => {
             let entry = format!("e{depth}");
@@ -6385,6 +6469,7 @@ fn entries_text(
                 "Ledger.filter {variable} (fun {entry} => {}) = {variable}",
                 entries_text(
                     rest,
+                    rest_positions,
                     &entry,
                     depth + 1,
                     data,
@@ -6399,44 +6484,42 @@ fn entries_text(
             let Some(declaration) = containers.get(container_name) else {
                 return format!("P {variable}");
             };
-            let recursive_type = arguments
-                .first()
-                .map(|argument| nested_type(data, name, argument, containers, named))
-                .unwrap_or_else(|| applied_text(name, data));
-            let argument_text = if recursive_type.contains(' ') {
-                format!("({recursive_type})")
-            } else {
-                recursive_type.clone()
-            };
-            let container_type = format!(
-                "{} {argument_text}",
-                type_head(container_name, containers, named)
-            );
+            let recursive_position = positions.first().copied().unwrap_or(0);
+            let rendered: Vec<String> = arguments
+                .iter()
+                .map(|argument| {
+                    let text = nested_type(data, name, argument, containers, named);
+                    if text.contains(' ') {
+                        format!("({text})")
+                    } else {
+                        text
+                    }
+                })
+                .collect();
             let container_head = type_head(container_name, containers, named);
+            let container_type = if rendered.is_empty() {
+                container_head.clone()
+            } else {
+                format!("{container_head} {}", rendered.join(" "))
+            };
             let mut clauses = Vec::new();
             for constructor in &declaration.constructors {
                 let mut conditions = Vec::new();
                 let mut binders = Vec::new();
                 for (position, field) in constructor.fields.iter().enumerate() {
-                    let field_type_text = if field.payload(declaration) == Some(0) {
-                        recursive_type.clone()
-                    } else if field.recurs(declaration) {
+                    let instance_sort = instantiated_container_sort(declaration, arguments, field);
+                    let field_type_text = if field.recurs(declaration) {
                         container_type.clone()
                     } else {
-                        field_type(
-                            declaration,
-                            declaration.emitted_name(),
-                            field,
-                            containers,
-                            named,
-                        )
+                        container_field_sort_text(data, name, &instance_sort, containers, named)
                     };
                     binders.push(format!(
                         "∀ b{position}, b{position} ∈ (Set.univ : Set ({field_type_text})) → "
                     ));
-                    if field.payload(declaration) == Some(0) {
+                    if field.payload(declaration) == Some(recursive_position) {
                         conditions.push(entries_text(
                             rest,
+                            rest_positions,
                             &format!("b{position}"),
                             depth + 1,
                             data,

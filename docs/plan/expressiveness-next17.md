@@ -227,3 +227,62 @@ still hold.
 **62 files**, **1394 checked**, **1161 proved**, 0 refused, 0 attributed, 0 unbacked. **Certify:
 run** for the fixture (`the_nested_pattern_builds_in_lean` under the pin); the full certify profile
 runs at the Z5 tip.
+
+## Z3 measured
+
+**Measured at the Z3 tree (the Z2 tree plus this change).**
+
+**Landed.** A nested recursive field may sit under a declared `data` container with any number of
+sort parameters, with exactly one parameter position carrying the declared sort at the
+declaration's own parameters and every other position carrying a declaration parameter or one of
+the five built-in sorts (`crates/ast/src/decl.rs`: `occurrence`, `Recursion::positions`,
+`builtin_sort`; `Field::recursion_result` separates a malformed container from a non-container
+former). The container's own induction instantiates it at all of the field's arguments, places the
+motive at the recursive parameter position, and binds fixed payload fields without a recursive
+assumption (`crates/kernel/src/rules/data.rs::entries`,
+`crates/certify/src/emit/mod.rs::{entries_text,container_given,auxiliaries}`); the declaration's
+type parameters and the container's arguments are emitted at the field
+(`crates/certify/src/emit/mod.rs::nested_type`, `container_field_sort_text`,
+`instantiated_container_sort`, `crates/certify/src/translate.rs`, `crates/kernel/src/sort.rs` helpers).
+A structural definition descends the container's recursive parameter position through a nested
+pattern (`node(two(ts, a))`): `crates/kernel/src/function.rs::{recurses,recursive_binders,
+occurrence_pattern_binders}`, with pattern clauses instantiated at the field's arguments
+(`crates/kernel/src/pattern.rs::clauses_of`) and the constructor application's parameter binding
+reading the argument's sort (`crates/kernel/src/env.rs`). No rule was added or retired:
+`ledger rules` stays **38**, `ledger primitives` stays **5**, no `axiom`, no
+`source: lean:`/`from: lean:`.
+
+**The fixture and refusals.** `tests/data/nested_multi_container.ledger` declares
+`data Two(A, B) = two(A, B)` and `data Tree(A) = leaf | node(Two(Tree(A), A))`, proves
+`Tree_node_inj` by `data_inj`, `Tree_leaf_apart` by `data_disjoint`, `Tree_leaf_or_node` by
+`data_induction` with the container hypothesis at `Two(Tree(A), A)`, and defines the structural
+`Count` with `node(two(ts, a))` beside `Count_leaf` and `Count_node`: **8 checked / 0 refused**.
+Pinned in `crates/cli/tests/data.rs::a_declaration_under_a_multi_parameter_container_checks_with_its_laws`
+and `crates/certify/tests/data.rs::{a_nested_declaration_through_a_multi_parameter_container_emits_the_auxiliary_motive,
+the_nested_declaration_through_a_multi_parameter_container_builds_in_lean}`. The emitted module
+writes `inductive Two (A : Type) (B : Type)` and `inductive Tree (A : Type)` with
+`| node : Two (Tree A) A → Tree A`, `Tree_principle` at
+`motive_2 := fun v0 => ∀ S, S ∈ 𝒫 (Set.univ : Set (Two (Tree A) A)) → …` with
+`(fun b0 b1 i0 => by intro S hS hclosed; exact hclosed b0 (by simp) b1 (by simp) i0)`, and
+`| Datatype.Tree.node (Datatype.Two.two ts a) => ((1 : ℤ) + Count ts)`. `ledger certify
+tests/data/nested_multi_container.ledger` exits 0 under the pin; the ignored test
+`the_nested_declaration_through_a_multi_parameter_container_builds_in_lean` builds the module
+under the pin. The `Seq` and one-parameter container fixtures (`nested_rose`, `nested_bag`,
+`nested_size`, `indexed_container`, `container_computed`, the mutual container fixtures) are
+unchanged. **Refusals** pinned in `crates/cli/tests/refusals.rs` with exact messages:
+`data_container_without_occurrence` (`node's field writes Two(A, Int) and Two has no parameter
+carrying the declared sort, and a nested field is one parameter position of a declared container
+carrying it at the declaration's own parameters`), `data_container_double_occurrence` (`node's
+field writes Two(Tree(A), Tree(A)) and Two has 2 parameter(s) carrying the declared sort, and a
+nested field is one parameter position of a declared container carrying it`) and
+`data_container_fixed_argument` (`node's field writes Two(Tree(A), Flag) and Flag is no parameter
+of the declaration and no built-in sort, so a container's other parameter carries a declaration
+parameter or a built-in sort`). The existing `data_field_set` and `data_field_non_container`
+refusals keep their messages (the latter for `Pair(Bad(A))`, one argument for a two-parameter
+`Pair`).
+
+**Counts.** No `std/` file changed and no fixture in `std/` was added: `std/main.ledger` stays
+**62 files**, **1394 checked**, **1161 proved**, 0 refused, 0 attributed, 0 unbacked. **Certify:
+run** for the fixture (`the_nested_declaration_through_a_multi_parameter_container_builds_in_lean`
+under the pin, plus `ledger certify tests/data/nested_multi_container.ledger` exit 0); the full
+certify profile runs at the Z5 tip.

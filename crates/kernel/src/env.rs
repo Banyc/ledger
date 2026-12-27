@@ -2413,10 +2413,7 @@ fn sort_of_unrecorded(
                                 sorts.unify(&found, &declared).map_err(|_| refused())?;
                                 let held = sorts.find(&found);
                                 parameters.insert(parameter, held);
-                            } else if matches!(&found, Sort::Opaque(other)
-                                if env.datatype(other).is_some())
-                                && found != Sort::Opaque(data.name.clone())
-                            {
+                            } else if found != Sort::Opaque(data.name.clone()) {
                                 parameters.insert(parameter, found);
                             } else {
                                 sorts.unify(&found, &declared).map_err(|_| refused())?;

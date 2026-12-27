@@ -126,21 +126,43 @@ impl Field {
         self.recursion_with(data, &BTreeMap::new())
     }
 
-    /// The same walk with the declared containers in scope: a `Seq` step and a declared one-parameter
-    /// data sort applied to the occurrence are both a container the elimination descends into.
+    /// The same walk with the declared containers in scope: a `Seq` step and a declared data sort
+    /// applied to the occurrence are both a container the elimination descends into.
     pub fn recursion_with(
         &self,
         data: &Data,
         containers_in_scope: &BTreeMap<Name, Data>,
     ) -> Option<Recursion> {
+        self.recursion_result(data, containers_in_scope)
+            .ok()
+            .flatten()
+    }
+
+    /// The recursion walk with the reason a declared container occurrence is refused kept apart
+    /// from a field that names no container at all.
+    pub fn recursion_result(
+        &self,
+        data: &Data,
+        containers_in_scope: &BTreeMap<Name, Data>,
+    ) -> Result<Option<Recursion>, String> {
         let mut containers = Vec::new();
-        let (arguments, terms) =
-            occurrence(&self.sort, data, &mut containers, containers_in_scope)?;
-        Some(Recursion {
+        let mut positions = Vec::new();
+        let Some(found) = occurrence(
+            &self.sort,
+            data,
+            &mut containers,
+            &mut positions,
+            containers_in_scope,
+        )?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Recursion {
             containers,
-            arguments,
-            terms,
-        })
+            positions,
+            arguments: found.arguments,
+            terms: found.terms,
+        }))
     }
 
     /// The index tuple a recursive field binds: the field itself when it is the declared indexed
@@ -578,6 +600,7 @@ impl Data {
 
     /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
     /// declared container or refused as what it is not.
+    #[allow(clippy::too_many_lines)]
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         for parameter in &self.value_params {
             if parameter.sort != SortName::Int && self.index_data(parameter, containers).is_none() {
@@ -853,9 +876,16 @@ impl Data {
                         self.sort_text(),
                     ));
                 }
-                match field.recursion_with(self, containers) {
+                match field.recursion_result(self, containers) {
+                    Err(reason) => {
+                        return Err(format!(
+                            "{}'s field writes {} and {reason}",
+                            constructor.name,
+                            field.text(),
+                        ));
+                    }
                     // A set or a product is no first-order container; an application is read above.
-                    None if field.mentions(self) => {
+                    Ok(None) if field.mentions(self) => {
                         let former = deepest(&field.sort, &self.name);
                         let reason = match &former {
                             SortName::Applied(container, _) => format!(
@@ -876,8 +906,8 @@ impl Data {
                             field.text(),
                         ));
                     }
-                    None => {}
-                    Some(nested) if !nested.containers.is_empty() => {
+                    Ok(None) => {}
+                    Ok(Some(nested)) if !nested.containers.is_empty() => {
                         let written: Vec<SortName> =
                             self.params.iter().cloned().map(SortName::Opaque).collect();
                         if nested.arguments != written {
@@ -890,7 +920,7 @@ impl Data {
                             ));
                         }
                     }
-                    Some(_) => {}
+                    Ok(Some(_)) => {}
                 }
                 if field.payload(self).is_some() && !field.arguments.is_empty() {
                     return Err(format!(
@@ -1132,14 +1162,24 @@ pub(crate) fn same_index_sort(left: &SortName, right: &SortName) -> bool {
     }
 }
 
-/// Where a field names the declared sort: the containers it sits under, outermost first, and the
-/// sort that sort is written at — the declaration's own parameters, or another reading the refusal
-/// names.
+/// Where a field names the declared sort: the containers it sits under, outermost first, the
+/// parameter position of each declared container that carries the occurrence, and the sort that
+/// sort is written at — the declaration's own parameters, or another reading the refusal names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recursion {
     pub containers: Vec<SortName>,
+    pub positions: Vec<usize>,
     pub arguments: Vec<SortName>,
     pub terms: Vec<Term>,
+}
+
+/// The five sorts a built-in word names, which a container parameter beside the occurrence may
+/// carry as a fixed argument.
+fn builtin_sort(sort: &SortName) -> bool {
+    matches!(
+        sort,
+        SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any
+    )
 }
 
 /// Every `Indexed` sort written in a sort tree, outermost first: a field's own indexed application
@@ -1166,38 +1206,114 @@ fn indexed_sorts<'a>(sort: &'a SortName, into: &mut Vec<(&'a Name, &'a [SortName
     }
 }
 
-/// The sort tree a field writes, read inward: a `Seq` step is a container, the declared sort at it is
-/// the occurrence, and every other former stops the walk, so `Set(Rose(A))` names no occurrence here
-/// and `mentions` is what the refusal reads.
+/// The occurrence arguments and index terms the walk reads at the declared sort.
+struct Occurrence {
+    arguments: Vec<SortName>,
+    terms: Vec<Term>,
+}
+
+/// The sort tree a field writes, read inward: a `Seq` step or a declared container at any number of
+/// parameters with one position holding the occurrence is a container, every other former stops the
+/// walk, and `mentions` is what the refusal reads for a sort no container descends into.
 fn occurrence(
     sort: &SortName,
     data: &Data,
     containers: &mut Vec<SortName>,
+    positions: &mut Vec<usize>,
     containers_in_scope: &BTreeMap<Name, Data>,
-) -> Option<(Vec<SortName>, Vec<Term>)> {
+) -> Result<Option<Occurrence>, String> {
     match sort {
         SortName::Seq(inner) => {
-            let (arguments, terms) = occurrence(inner, data, containers, containers_in_scope)?;
+            let Some(found) = occurrence(inner, data, containers, positions, containers_in_scope)?
+            else {
+                return Ok(None);
+            };
             containers.insert(0, sort.clone());
-            Some((arguments, terms))
+            positions.insert(0, 0);
+            Ok(Some(found))
         }
-        SortName::Applied(name, args) if name == &data.name => Some((args.clone(), Vec::new())),
-        SortName::Indexed(name, args, terms) if name == &data.name => {
-            Some((args.clone(), terms.clone()))
-        }
-        SortName::Opaque(name) if !data.builtin() && name == &data.name => {
-            Some((Vec::new(), Vec::new()))
-        }
-        SortName::Applied(name, args) if name != &data.name && args.len() == 1 => {
-            let container = containers_in_scope.get(name)?;
-            if container.builtin() || container.params.len() != 1 {
-                return None;
+        SortName::Applied(name, args) if name == &data.name => Ok(Some(Occurrence {
+            arguments: args.clone(),
+            terms: Vec::new(),
+        })),
+        SortName::Indexed(name, args, terms) if name == &data.name => Ok(Some(Occurrence {
+            arguments: args.clone(),
+            terms: terms.clone(),
+        })),
+        SortName::Opaque(name) if !data.builtin() && name == &data.name => Ok(Some(Occurrence {
+            arguments: Vec::new(),
+            terms: Vec::new(),
+        })),
+        SortName::Applied(name, args) if name != &data.name => {
+            let Some(container) = containers_in_scope.get(name) else {
+                return Ok(None);
+            };
+            if container.builtin() || args.len() != container.params.len() {
+                return Ok(None);
             }
-            let (arguments, terms) = occurrence(&args[0], data, containers, containers_in_scope)?;
-            containers.insert(0, sort.clone());
-            Some((arguments, terms))
+            let mut found = Vec::new();
+            let mut wrong = None;
+            for (position, argument) in args.iter().enumerate() {
+                let fixed = match argument {
+                    SortName::Opaque(param) => data.params.contains(param),
+                    other => builtin_sort(other),
+                };
+                if fixed {
+                    continue;
+                }
+                let mut inner_containers = Vec::new();
+                let mut inner_positions = Vec::new();
+                match occurrence(
+                    argument,
+                    data,
+                    &mut inner_containers,
+                    &mut inner_positions,
+                    containers_in_scope,
+                )? {
+                    Some(occurrence) => found.push((
+                        position,
+                        inner_containers,
+                        inner_positions,
+                        occurrence.arguments,
+                        occurrence.terms,
+                    )),
+                    None => {
+                        wrong.get_or_insert_with(|| argument.clone());
+                    }
+                }
+            }
+            if let Some(argument) = wrong {
+                return Err(format!(
+                    "{argument} is no parameter of the declaration and no built-in sort, so a \
+                     container's other parameter carries a declaration parameter or a built-in sort"
+                ));
+            }
+            match found.len() {
+                0 => {
+                    return Err(format!(
+                        "{name} has no parameter carrying the declared sort, and a nested field is \
+                         one parameter position of a declared container carrying it at the \
+                         declaration's own parameters"
+                    ));
+                }
+                1 => {}
+                count => {
+                    return Err(format!(
+                        "{name} has {count} parameter(s) carrying the declared sort, and a nested \
+                         field is one parameter position of a declared container carrying it"
+                    ));
+                }
+            }
+            let (position, mut inner_containers, mut inner_positions, arguments, terms) = found
+                .pop()
+                .expect("one parameter position carries the occurrence");
+            inner_containers.insert(0, sort.clone());
+            inner_positions.insert(0, position);
+            containers.extend(inner_containers);
+            positions.extend(inner_positions);
+            Ok(Some(Occurrence { arguments, terms }))
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
