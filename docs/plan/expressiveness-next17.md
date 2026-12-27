@@ -149,7 +149,7 @@ its exact statement and obstruction rather than weakened. `ledger rules` stays *
 
 ## Z1 measured
 
-**Measured at the Z1 tree (the tree of `7acd5a33` plus this change).**
+**Measured at `1e04596e`.**
 
 **Landed.** A product sort `T * U` has the one clause `pair(left, right)` in `Clauses::Product`
 (`crates/ast/src/decl.rs`), read by `env::match_clauses`, the match-term checker and
@@ -188,7 +188,7 @@ tests/data/product_elimination.ledger`, exit 0); the full certify profile runs a
 
 ## Z2 measured
 
-**Measured at the Z2 tree (the Z1 tree plus this change).**
+**Measured at `0f6be355`.**
 
 **Landed.** A match arm's field position is now an `ast::decl::Pattern` (`Wild`, `Name`, or `Ctor` with
 nested patterns), parsed in both arm grammars (`crates/parse/src/formula.rs::match_arms` and
@@ -230,7 +230,7 @@ runs at the Z5 tip.
 
 ## Z3 measured
 
-**Measured at the Z3 tree (the Z2 tree plus this change).**
+**Measured at `9c3f648f`.**
 
 **Landed.** A nested recursive field may sit under a declared `data` container with any number of
 sort parameters, with exactly one parameter position carrying the declared sort at the
@@ -289,7 +289,7 @@ certify profile runs at the Z5 tip.
 
 ## Z4 measured
 
-**Measured at the Z4 tree (the Z3 tree plus this change).**
+**Measured at `4615081d`.**
 
 **Landed.** A declaration's own sort parameter is accepted as the sort of a leading value parameter
 and of an index (`Data::carrier_parameter` in `crates/ast/src/decl.rs`). The carrier stays opaque:
@@ -348,3 +348,41 @@ counts and the carrier-value parameter/index form), `docs/analysis/lean-minimali
 `std/data/eq.ledger: 10 checked`). **Certify: run** for the fixture
 (`the_carrier_parameter_family_builds_in_lean`, passed under the pin); the full certify profile
 runs at the Z5 tip. No part of Z4 was reduced or kept out.
+
+## Final tally
+
+**Measured at the Z5 tree (the tree of `4615081d` plus this record).** `ledger rules` prints
+**38** rules — the same 38 before and after: no rule was added or retired in Z1–Z4; `ledger
+primitives` prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
+std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
+std/main.ledger` ends `tree: 1168 proved, 0 attributed`, and `ledger check --audit
+std/main.ledger` exits 0 with **0 `unbacked`** lines; no `axiom`, no `source: lean:`/`from: lean:`,
+and no `opaque` in `std/`.
+
+Stage measurements: **Z1 at `1e04596e`** measured 62 files, 1394 declarations / 0 refused, 1161
+proved / 0 attributed; **Z2 at `0f6be355`** measured the same 62 files, 1394 / 0, 1161 / 0;
+**Z3 at `9c3f648f`** measured the same 62 files, 1394 / 0, 1161 / 0; **Z4 at `4615081d`** measured 63
+files, 1404 declarations / 0 refused, 1168 proved / 0 attributed. Baseline at **`7acd5a33`**: 61
+files, 1388 declarations, 1159 proved, 38 rules, 5 primitives, 0 unbacked. Arithmetic: files
+**61 → 62 → 62 → 62 → 63** (Z1 adds `std/data/pairs.ledger`, Z4 adds `std/data/eq.ledger`);
+declarations **1388 + 6 = 1394** (Z1), unchanged through Z2–Z3, **1394 + 10 = 1404** (Z4); proved
+**1159 + 2 = 1161** (Z1), unchanged through Z2–Z3, **1161 + 7 = 1168** (Z4). Every stage kept
+`ledger rules` **38**, `primitives` **5**, 0 refused, 0 attributed and 0 unbacked.
+
+**Z5 — the boundary.** All boundary fixtures still exit 1 with their pinned messages:
+`boundary_term_family` (`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a
+statement`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_funext`
+(`funext is not a lemma`), `data_field_set`, `data_field_non_container`, `data_index_sort`,
+`data_index_sort_sequence`, `data_index_set`, `data_indexed_family`, `data_index_sort_parameters`
+and the inline `the_first_order_boundary_has_no_surface_form` test (parser exit 2, `a declaration
+was expected`); coinduction and a propositional index equality between sorts have no surface form,
+and no decision beyond the five primitives was added. Every Z1–Z4 refusal fixture also still exits 1
+with its pinned message. Nothing became writable, no `std/` statement was weakened, and
+`docs/shape.md` carries the library map with `std/data/pairs.ledger` (product elimination) and
+`std/data/eq.ledger` (carrier equality). Every count in `README.md`, `docs/shape.md`,
+`docs/analysis/lean-minimality.md`, `docs/plan/{finite,expressiveness}.md` and
+`crates/cli/tests/tree.rs` equals the binary.
+
+**The release gate at the tip.** Pending: the full certify profile
+(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
+is run to completion at the tip after this record and its tally is appended below.

@@ -1,5 +1,9 @@
 # After the library: the two forms the library had to route around
 
+> Historical tally: the counts in this file are those at the end of next16 (1388 declarations, 1159
+> proved, 38 rules), superseded by `docs/plan/expressiveness-next17.md` §Final tally (1404
+> declarations, 1168 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan put the indexed `Vec`/`Fin` library, the equality family
 `Id`, a value parameter, a sort alias and a `let` in `std/`. Building that library measured two
