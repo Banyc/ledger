@@ -1303,3 +1303,31 @@ fn nested_constructor_patterns_check() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Concrete sort arguments carry into fields, match arms, nested patterns, elimination and ordinary
+/// applied-sort fields: `List2(Int)`, `Pair2(Int, Rat)`, `Tree(Int)`, `Vec(Int, Nat_succ(n))`,
+/// `data_induction` over `List2(Int)`, and `Wrap(List2(Int))` / `Wrap2(Pair2(Int, Rat))`.
+#[test]
+fn a_concrete_sort_argument_checks_in_match_induction_and_ordinary_fields() {
+    let file = tree("data/concrete_sort_argument.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Head",
+        "ok   fun    Length",
+        "ok   fun    Fst",
+        "ok   fun    Pay",
+        "ok   fun    HeadV",
+        "ok   fun    Nested",
+        "ok   fun    Unwrap",
+        "ok   fun    Unwrap2",
+        "ok   lemma Head_cons",
+        "ok   lemma Nested_cons",
+        "ok   lemma List2_head_self",
+        "ok   lemma Wrap_cons",
+        "ok   lemma Wrap2_mk",
+        "20 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

@@ -215,13 +215,20 @@ impl Facts<'_> {
                 let sort = sorts.settle(&sort);
                 sorts.as_set(&sort)?
             };
-            crate::function::match_written(declared, &found, parameters, &mut bound, &mut sorts)
-                .map_err(|_| {
-                    format!(
-                        "column {} is declared {declared}, and this line binds it at {found}",
-                        index + 1
-                    )
-                })?;
+            crate::function::match_written(
+                declared,
+                &found,
+                self.datatypes(),
+                parameters,
+                &mut bound,
+                &mut sorts,
+            )
+            .map_err(|_| {
+                format!(
+                    "column {} is declared {declared}, and this line binds it at {found}",
+                    index + 1
+                )
+            })?;
         }
         for parameter in parameters {
             if !bound

@@ -636,12 +636,7 @@ impl<'a> Ctx<'a> {
                 }
                 text
             }
-            Term::Call(name, fields)
-                if self
-                    .env
-                    .datatype(name)
-                    .is_some_and(ast::Data::parameterised) =>
-            {
+            Term::Call(name, fields) if self.env.datatype(name).is_some() => {
                 let data = self
                     .env
                     .datatype(name)
@@ -653,8 +648,19 @@ impl<'a> Ctx<'a> {
                         data.params.len() + data.term_arity()
                     ));
                 }
-                let indices = fields[data.params.len()..].to_vec();
-                let element = self.sort_argument(&Sort::Indexed(name.clone(), indices))?;
+                let sort_args: Vec<Sort> = fields[..data.params.len()]
+                    .iter()
+                    .map(|argument| self.term_sort_argument(argument))
+                    .collect::<Result<_, _>>()?;
+                let element = if data.parameterised() {
+                    let indices = fields[data.params.len()..].to_vec();
+                    Sort::Indexed(name.clone(), sort_args, indices)
+                } else if data.params.is_empty() {
+                    Sort::Opaque(name.clone())
+                } else {
+                    Sort::Applied(name.clone(), sort_args)
+                };
+                let element = self.sort_argument(&element)?;
                 format!("(Set.univ : Set {element})")
             }
             Term::Call(name, _) => {
@@ -969,7 +975,7 @@ impl<'a> Ctx<'a> {
                     _ => None,
                 };
                 let index_texts: Vec<String> = match &found {
-                    Sort::Indexed(family, indices) => indices
+                    Sort::Indexed(family, _, indices) => indices
                         .iter()
                         .enumerate()
                         .map(|(component, index)| self.index_term(family, component, index))
@@ -983,7 +989,7 @@ impl<'a> Ctx<'a> {
                     }
                     let before = self.locals.len();
                     let mut synthetic = vec![None; arm.patterns.len()];
-                    if let Sort::Indexed(family, _) = &found
+                    if let Sort::Indexed(family, _, _) = &found
                         && let Some(data) = self.env.datatype(family)
                         && let Some(constructor) = data
                             .constructors
@@ -1054,7 +1060,7 @@ impl<'a> Ctx<'a> {
                         let helper = self.seq_helper(element)?;
                         if let Some((full_head, _)) = helper {
                             let data = match self.sorts.find(element) {
-                                Sort::Indexed(name, _) => self.env.datatype(&name).cloned(),
+                                Sort::Indexed(name, _, _) => self.env.datatype(&name).cloned(),
                                 _ => None,
                             }
                             .ok_or_else(|| {
@@ -1128,7 +1134,9 @@ impl<'a> Ctx<'a> {
                             )
                         }
                     }
-                    Sort::Opaque(ref name) | Sort::Indexed(ref name, _) => {
+                    Sort::Opaque(ref name)
+                    | Sort::Applied(ref name, _)
+                    | Sort::Indexed(ref name, _, _) => {
                         let indexed = matches!(container, Sort::Indexed(..));
                         let data = self.env.datatype(name).cloned().ok_or_else(|| {
                             format!("fold reads {container}, which is no declaration")
@@ -1226,14 +1234,30 @@ impl<'a> Ctx<'a> {
                 && constructor.fields.is_empty()
                 && !ast::constructor_fresh_vars(data, constructor, self.env.datatypes().all())
                     .is_empty();
-            let expected_terms = match expected.map(|sort| self.sorts.find(sort)) {
-                Some(Sort::Indexed(family, terms))
+            let expected_sort = expected.map(|sort| self.sorts.find(sort));
+            let expected_sort_args = match &expected_sort {
+                Some(Sort::Indexed(family, arguments, _))
+                    if family == &data.name && arguments.len() == data.params.len() =>
+                {
+                    Some(arguments.clone())
+                }
+                Some(Sort::Applied(family, arguments))
+                    if family == &data.name && arguments.len() == data.params.len() =>
+                {
+                    Some(arguments.clone())
+                }
+                _ => None,
+            };
+            let expected_terms = match expected_sort {
+                Some(Sort::Indexed(family, _, terms))
                     if family == data.name && terms.len() == data.term_arity() =>
                 {
                     Some(terms)
                 }
                 _ => None,
             };
+            let sort_args = expected_sort_args
+                .unwrap_or_else(|| data.params.iter().cloned().map(Sort::Opaque).collect());
             let result = if data.parameterised() {
                 let value_terms = expected_terms
                     .as_ref()
@@ -1278,12 +1302,12 @@ impl<'a> Ctx<'a> {
                 match (value_terms, index_result) {
                     (Some(mut values), Some(indices)) => {
                         values.extend(indices);
-                        Some(Sort::Indexed(data.name.clone(), values))
+                        Some(Sort::Indexed(data.name.clone(), sort_args, values))
                     }
                     _ => None,
                 }
             } else if !data.params.is_empty() {
-                Some(Sort::Opaque(data.name.clone()))
+                Some(Sort::Applied(data.name.clone(), sort_args))
             } else {
                 None
             };
@@ -1316,7 +1340,7 @@ impl<'a> Ctx<'a> {
     /// Replace an unresolved term metavariable in an indexed family's sort with the index sort's
     /// own base value, so the type an ascription writes is a Lean term and not a metavariable.
     fn close_meta_indices(&self, sort: Sort, family: &Name) -> Sort {
-        let Sort::Indexed(name, terms) = sort else {
+        let Sort::Indexed(name, arguments, terms) = sort else {
             return sort;
         };
         let data = self.env.datatype(family).cloned();
@@ -1344,33 +1368,10 @@ impl<'a> Ctx<'a> {
                 let Some(base) = base else {
                     return term;
                 };
-                fn close(term: &Term, sorts: &Sorts, base: &Term) -> Term {
-                    match term {
-                        Term::Var(name) if sorts.is_meta(name) => base.clone(),
-                        Term::Add(a, b) => {
-                            Term::Add(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
-                        }
-                        Term::Sub(a, b) => {
-                            Term::Sub(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
-                        }
-                        Term::Mul(a, b) => {
-                            Term::Mul(close(a, sorts, base).boxed(), close(b, sorts, base).boxed())
-                        }
-                        Term::Call(name, args) => Term::Call(
-                            name.clone(),
-                            args.iter().map(|arg| close(arg, sorts, base)).collect(),
-                        ),
-                        Term::Apply(name, args) => Term::Apply(
-                            name.clone(),
-                            args.iter().map(|arg| close(arg, sorts, base)).collect(),
-                        ),
-                        other => other.clone(),
-                    }
-                }
-                close(&term, self.sorts, &base)
+                close_meta_term(&term, self.sorts, &base)
             })
             .collect();
-        Sort::Indexed(name, terms)
+        Sort::Indexed(name, arguments, terms)
     }
 
     /// A term as one argument of the citation a shape rule writes: the grouping `argument` gives,
@@ -1490,7 +1491,25 @@ impl<'a> Ctx<'a> {
                 let second = self.default_of(&right)?;
                 Ok(format!("({first}, {second})"))
             }
-            Sort::Indexed(name, terms) => {
+            Sort::Applied(name, arguments) => {
+                let Some(data) = self.env.datatype(&name) else {
+                    return Err(format!(
+                        "a description at {name} has no default value for its fallback arm"
+                    ));
+                };
+                let constructor = data
+                    .constructors
+                    .iter()
+                    .find(|constructor| constructor.fields.is_empty())
+                    .ok_or_else(|| {
+                        format!("a description at {name} has no default value for its fallback arm")
+                    })?;
+                let block = self.datatypes(&data.name);
+                let head = data.emitted_name();
+                let _ = arguments;
+                Ok(format!("{block}.{head}.{}", constructor.name))
+            }
+            Sort::Indexed(name, _, terms) => {
                 let Some(data) = self.env.datatype(&name) else {
                     return Err(format!(
                         "a description at {name} has no default value for its fallback arm"
@@ -1583,7 +1602,7 @@ impl<'a> Ctx<'a> {
     /// the element sort is that family: its head name and its type at the element's index tuple.
     fn seq_helper(&mut self, element: &Sort) -> Result<Option<(String, String)>, String> {
         let found = self.sorts.find(element);
-        let Sort::Indexed(name, terms) = found else {
+        let Sort::Indexed(name, sort_args, terms) = found else {
             return Ok(None);
         };
         let Some(data) = self.env.datatype(&name).cloned() else {
@@ -1595,9 +1614,10 @@ impl<'a> Ctx<'a> {
         let block = self.datatypes(&name);
         let full_head = format!("{block}.{}_Seq", data.emitted_name());
         let mut type_text = full_head.clone();
-        for parameter in &data.params {
-            let index = self.collected.opaque_type(self.sorts, parameter);
-            type_text.push_str(&format!(" α{index}"));
+        for argument in &sort_args {
+            let rendered = self.sort_argument(argument)?;
+            type_text.push(' ');
+            type_text.push_str(&rendered);
         }
         for (component, term) in terms.iter().enumerate() {
             let rendered = self.index_term(&name, component, term);
@@ -1611,6 +1631,48 @@ impl<'a> Ctx<'a> {
         Ok(Some((full_head, type_text)))
     }
 
+    /// A term written as a sort argument: `Z` is `Int`, `A` its carrier, and a declared sort call
+    /// its application.
+    fn term_sort_argument(&mut self, term: &Term) -> Result<Sort, String> {
+        Ok(match term {
+            Term::Ints => Sort::Int,
+            Term::Rats => Sort::Rat,
+            Term::Reals => Sort::Real,
+            Term::Complexes => Sort::Complex,
+            Term::Any => Sort::Any,
+            Term::Var(name) | Term::Opaque(name) => {
+                if let Some(row) = ast::sort::named(name) {
+                    sort_name(&row.sort)?
+                } else {
+                    Sort::Opaque(name.clone())
+                }
+            }
+            Term::Power(inner) | Term::Universe(inner) => {
+                Sort::Set(Box::new(self.term_sort_argument(inner)?))
+            }
+            Term::Seq(sort) => Sort::Seq(Box::new(sort_name(sort)?)),
+            Term::Call(name, args) => {
+                let Some(data) = self.env.datatype(name) else {
+                    return Err(format!("`{term}` is no sort argument"));
+                };
+                let leading = data.params.len();
+                if args.len() < leading {
+                    return Err(format!("`{term}` is no sort argument"));
+                }
+                let sort_args: Vec<Sort> = args[..leading]
+                    .iter()
+                    .map(|argument| self.term_sort_argument(argument))
+                    .collect::<Result<_, _>>()?;
+                if data.indexed() || data.parameterised() {
+                    Sort::Indexed(name.clone(), sort_args, args[leading..].to_vec())
+                } else {
+                    Sort::Applied(name.clone(), sort_args)
+                }
+            }
+            _ => return Err(format!("`{term}` is no sort argument")),
+        })
+    }
+
     /// A sort as a Lean type, registering a type parameter for one the elaboration never fixed.
     pub fn sort(&mut self, sort: &Sort) -> Result<String, String> {
         Ok(match self.sorts.find(sort) {
@@ -1619,9 +1681,9 @@ impl<'a> Ctx<'a> {
                 row.lean.to_owned()
             }
             Sort::Opaque(name) => self.opaque(&name)?,
-            Sort::Indexed(name, indices) => {
-                let head = self.opaque(&name)?;
-                let mut text = head;
+            Sort::Applied(name, arguments) => self.applied_sort(&name, &arguments)?,
+            Sort::Indexed(name, arguments, indices) => {
+                let mut text = self.applied_sort(&name, &arguments)?;
                 for (component, index) in indices.iter().enumerate() {
                     let rendered = self.index_term(&name, component, index);
                     text.push_str(&format!(" ({rendered})"));
@@ -1647,6 +1709,30 @@ impl<'a> Ctx<'a> {
                 format!("α{index}")
             }
         })
+    }
+
+    /// A declared sort at its arguments: its own generic parameters are the type variables the
+    /// declaration emits, and concrete arguments are written as they stand.
+    fn applied_sort(&mut self, name: &Name, arguments: &[Sort]) -> Result<String, String> {
+        let own = self.env.datatype(name).map(|data| {
+            data.params.len() == arguments.len()
+                && arguments.iter().zip(&data.params).all(
+                    |(argument, param)| matches!(argument, Sort::Opaque(held) if held == param),
+                )
+        });
+        if own == Some(true) {
+            return self.opaque(name);
+        }
+        let head = match self.env.datatype(name) {
+            Some(data) => format!("{}.{}", self.datatypes(name), data.emitted_name()),
+            None => self.spell(name),
+        };
+        let mut text = head;
+        for argument in arguments {
+            text.push(' ');
+            text.push_str(&self.sort_argument(argument)?);
+        }
+        Ok(text)
     }
 
     /// A sort name as a Lean type: a declared sort is the `inductive` this emission writes, at one
@@ -1706,7 +1792,7 @@ impl<'a> Ctx<'a> {
             {
                 format!("({text})")
             }
-            Sort::Indexed(..) => format!("({text})"),
+            Sort::Applied(..) | Sort::Indexed(..) => format!("({text})"),
             _ => text,
         })
     }
@@ -1768,7 +1854,7 @@ impl<'a> Ctx<'a> {
             Atom::Eq(a, b) => {
                 let sa = self.own(a)?;
                 let sb = self.own(b)?;
-                if let (Sort::Indexed(la, ia), Sort::Indexed(lb, ib)) =
+                if let (Sort::Indexed(la, _, ia), Sort::Indexed(lb, _, ib)) =
                     (self.sorts.find(&sa), self.sorts.find(&sb))
                     && la == lb
                     && (ia.len() != ib.len()
@@ -1898,7 +1984,7 @@ impl<'a> Ctx<'a> {
             copy.find(sort)
         };
         match resolved {
-            Sort::Indexed(_, terms) => terms.iter().all(|term| term_ok(term, self)),
+            Sort::Indexed(_, _, terms) => terms.iter().all(|term| term_ok(term, self)),
             Sort::Set(inner) | Sort::Seq(inner) => self.sort_bound(&inner),
             Sort::Product(left, right) => self.sort_bound(&left) && self.sort_bound(&right),
             _ => true,
@@ -2039,6 +2125,37 @@ fn index_term_has_var(term: &Term, index_sort: Option<&ast::Data>) -> bool {
     }
 }
 
+fn close_meta_term(term: &Term, sorts: &Sorts, base: &Term) -> Term {
+    match term {
+        Term::Var(name) if sorts.is_meta(name) => base.clone(),
+        Term::Add(a, b) => Term::Add(
+            close_meta_term(a, sorts, base).boxed(),
+            close_meta_term(b, sorts, base).boxed(),
+        ),
+        Term::Sub(a, b) => Term::Sub(
+            close_meta_term(a, sorts, base).boxed(),
+            close_meta_term(b, sorts, base).boxed(),
+        ),
+        Term::Mul(a, b) => Term::Mul(
+            close_meta_term(a, sorts, base).boxed(),
+            close_meta_term(b, sorts, base).boxed(),
+        ),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter()
+                .map(|arg| close_meta_term(arg, sorts, base))
+                .collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter()
+                .map(|arg| close_meta_term(arg, sorts, base))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn term_contains_var(term: &Term, name: &str) -> bool {
     match term {
         Term::Var(held) => held == name,
@@ -2065,8 +2182,15 @@ pub(crate) fn sort_name(name: &SortName) -> Result<Sort, String> {
             Sort::Product(Box::new(sort_name(left)?), Box::new(sort_name(right)?))
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
-        SortName::Applied(name, _) => Sort::Opaque(name.clone()),
-        SortName::Indexed(name, _, terms) => Sort::Indexed(name.clone(), terms.clone()),
+        SortName::Applied(name, arguments) => Sort::Applied(
+            name.clone(),
+            arguments.iter().map(sort_name).collect::<Result<_, _>>()?,
+        ),
+        SortName::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments.iter().map(sort_name).collect::<Result<_, _>>()?,
+            terms.clone(),
+        ),
     })
 }
 

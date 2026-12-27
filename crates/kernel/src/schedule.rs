@@ -514,6 +514,51 @@ fn arguments_refusal(
     field: &Field,
     scope: &Scope<'_>,
 ) -> Option<String> {
+    fn arity(
+        constructor: &Constructor,
+        field: &Field,
+        sort: &SortName,
+        scope: &Scope<'_>,
+    ) -> Option<String> {
+        let target = |name: &str| -> Option<&Data> {
+            match scope.defined.get(name) {
+                Some(at) => match &scope.declarations[*at] {
+                    Decl::Data(target) => Some(target),
+                    _ => None,
+                },
+                None => scope.reached.get(name).and_then(|held| *held),
+            }
+        };
+        match sort {
+            SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+                if let Some(target) = target(name)
+                    && arguments.len() != target.params.len()
+                {
+                    return Some(format!(
+                        "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                         supplies {}",
+                        constructor.name,
+                        field.text(),
+                        target.params.len(),
+                        arguments.len()
+                    ));
+                }
+                for argument in arguments {
+                    if let Some(reason) = arity(constructor, field, argument, scope) {
+                        return Some(reason);
+                    }
+                }
+                None
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => arity(constructor, field, inner, scope),
+            SortName::Product(left, right) => arity(constructor, field, left, scope)
+                .or_else(|| arity(constructor, field, right, scope)),
+            _ => None,
+        }
+    }
+    if let Some(reason) = arity(constructor, field, &field.sort_name(), scope) {
+        return Some(reason);
+    }
     if field.arguments.is_empty() {
         return None;
     }

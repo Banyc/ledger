@@ -101,7 +101,26 @@ impl Field {
             return matches!(self.sort, SortName::Seq(_));
         }
         self.sort == SortName::Opaque(data.name.clone())
+            || matches!(&self.sort, SortName::Applied(name, _) if name == &data.name)
             || matches!(&self.sort, SortName::Indexed(name, _, _) if name == &data.name)
+    }
+
+    /// The field's sort as one sort name: a field parser folded its all-name arguments into
+    /// `arguments`, so `List2(B)` is the applied sort `List2(B)`.
+    pub fn sort_name(&self) -> SortName {
+        if let SortName::Opaque(name) = &self.sort
+            && !self.arguments.is_empty()
+        {
+            return SortName::Applied(
+                name.clone(),
+                self.arguments
+                    .iter()
+                    .cloned()
+                    .map(SortName::Opaque)
+                    .collect(),
+            );
+        }
+        self.sort.clone()
     }
 
     /// The names the field writes the declared sort at: the field's own arguments, or — for the
@@ -1334,13 +1353,17 @@ fn occurrence(
             }
             let mut found = Vec::new();
             let mut wrong = None;
+            let mut carries = false;
             for (position, argument) in args.iter().enumerate() {
-                let fixed = match argument {
-                    SortName::Opaque(param) => data.params.contains(param),
-                    other => builtin_sort(other),
-                };
-                if fixed {
+                if matches!(argument, SortName::Opaque(param) if data.params.contains(param)) {
+                    carries = true;
                     continue;
+                }
+                if builtin_sort(argument) {
+                    continue;
+                }
+                if mentions(argument, &data.name) {
+                    carries = true;
                 }
                 let mut inner_containers = Vec::new();
                 let mut inner_positions = Vec::new();
@@ -1362,6 +1385,9 @@ fn occurrence(
                         wrong.get_or_insert_with(|| argument.clone());
                     }
                 }
+            }
+            if found.is_empty() && !carries {
+                return Ok(None);
             }
             if let Some(argument) = wrong {
                 return Err(format!(

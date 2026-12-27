@@ -9,8 +9,7 @@ use ast::{
 
 use crate::block::{self, Expectation, Frame, Opened};
 use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, sort_of_name,
-    well_sorted,
+    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, well_sorted,
 };
 use crate::quotient::{CANON_HOLE, CanonInfo, QuotientInfo, canon_obligation, obligation};
 use crate::rules;
@@ -275,7 +274,7 @@ pub fn define(
             return Err(reason);
         }
     }
-    bind_params(&mut scope, &def.params, sorts);
+    bind_params(&mut scope, &def.params, env, sorts);
     env.open_parameters(&def.params);
     let checked: Result<(), String> = (|| {
         let body = env.read_as_declared(&def.body);
@@ -296,7 +295,7 @@ pub fn define(
                 if let Some(result) = &def.result {
                     let resolved = sorts.find(&found);
                     let found = env.normalize_sort_indices(sorts, &resolved);
-                    let wanted = env.normalize_sort_indices(sorts, &sort_of_name(result));
+                    let wanted = env.normalize_sort_indices(sorts, &env.sort_of_name(result));
                     sorts.unify(&found, &wanted).map_err(|_| {
                         format!(
                             "def {} writes result {}, and its body is {resolved}",
@@ -573,8 +572,8 @@ pub fn enter_arm_refinement(
     clause: usize,
     patterns: &[ast::decl::Pattern],
 ) -> Option<(Option<crate::datatype::Apartness>, Vec<Term>, Vec<Term>)> {
-    let matched_sort = sorts.find(&sort_of_name(matched));
-    let crate::sort::Sort::Indexed(family, index) = &matched_sort else {
+    let matched_sort = sorts.find(&env.sort_of_name(matched));
+    let crate::sort::Sort::Indexed(family, _, index) = &matched_sort else {
         return None;
     };
     let data = env.datatype(family)?;
@@ -626,14 +625,16 @@ fn arms_at_the_result(
     let Some(clauses) = env.clauses(matched) else {
         return Ok(());
     };
-    let result = function.result.as_ref().map(sort_of_name);
-    let matched_sort = sorts.find(&sort_of_name(matched));
+    let result = function.result.as_ref().map(|sort| env.sort_of_name(sort));
+    let matched_sort = sorts.find(&env.sort_of_name(matched));
     let indexed = match &matched_sort {
-        crate::sort::Sort::Indexed(name, index) => Some((name.clone(), index.clone())),
+        crate::sort::Sort::Indexed(name, arguments, index) => {
+            Some((name.clone(), arguments.clone(), index.clone()))
+        }
         _ => None,
     };
     let mut parameters = Scope::default();
-    bind_params(&mut parameters, &function.params, sorts);
+    bind_params(&mut parameters, &function.params, env, sorts);
     for arm in &function.arms {
         let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
@@ -646,7 +647,7 @@ fn arms_at_the_result(
                 }
                 None => (
                     None,
-                    indexed.as_ref().map(|(_, index)| {
+                    indexed.as_ref().map(|(_, _, index)| {
                         index
                             .iter()
                             .map(|term| sorts.refine_index(term))
@@ -662,7 +663,7 @@ fn arms_at_the_result(
             &arm.constructor,
             &arm.patterns,
         )? {
-            scope.bind(binder, sort_of_name(&sort_name));
+            scope.bind(binder, env.sort_of_name(&sort_name));
         }
         if !arm.binders.contains(&function.matched) {
             let pattern = crate::env::pattern::arm_term(
@@ -692,7 +693,7 @@ fn arms_at_the_result(
                 (Body::Term(Term::Absurd), Some(_)) => {
                     if apartness.is_some() {
                         Ok(())
-                    } else if let Some((family, index)) = &indexed {
+                    } else if let Some((family, _, index)) = &indexed {
                         let constraint = constraint
                             .as_ref()
                             .map(|values| {
@@ -731,7 +732,7 @@ fn arms_at_the_result(
                     let found = env.normalize_sort_indices(sorts, &raw_found);
                     let wanted = env.normalize_sort_indices(sorts, &raw_wanted);
                     sorts.unify(&found, &wanted).map_err(|_| {
-                        if let Some((family, _)) = &indexed {
+                        if let Some((family, _, _)) = &indexed {
                             let constraint = constraint
                                 .as_ref()
                                 .map(|values| {
@@ -1108,7 +1109,8 @@ impl Checker {
         let mut scope = Scope::default();
         scope.bind(
             CANON_HOLE.to_owned(),
-            sort_of_name(&SortName::Opaque(quotient.base.clone())),
+            self.env
+                .sort_of_name(&SortName::Opaque(quotient.base.clone())),
         );
         let mut recorded = Recorded::default();
         well_sorted(&body, &scope, &self.env, &mut self.sorts, &mut recorded).map_err(
@@ -1196,7 +1198,7 @@ impl Checker {
             }
         }
         let mut scope = Scope::default();
-        bind_params(&mut scope, &lemma.params, &mut self.sorts);
+        bind_params(&mut scope, &lemma.params, &self.env, &mut self.sorts);
         self.env.open_parameters(&lemma.params);
         self.sorts.forget_applications();
         self.nils = Nils::default();
@@ -1832,7 +1834,7 @@ impl Checker {
                     {
                         self.sorts.fresh()
                     }
-                    Sort::Indexed(sort, _)
+                    Sort::Indexed(sort, _, _)
                         if self
                             .env
                             .datatype(&sort)
@@ -1877,7 +1879,7 @@ impl Checker {
                         &arm.constructor,
                         &arm.patterns,
                     )? {
-                        inner.bind(binder, sort_of_name(&sort_name));
+                        inner.bind(binder, self.env.sort_of_name(&sort_name));
                     }
                     self.read_term(name, declared, &arm.term, &inner)?;
                 }
@@ -2242,7 +2244,7 @@ impl Checker {
             match (param, value) {
                 (ast::Param::Value { name, sort }, ast::Value::Term(term)) => {
                     if let Some(declared) = sort {
-                        let declared = sort_of_name(declared);
+                        let declared = self.env.sort_of_name(declared);
                         let (written, found) =
                             self.elaborated_term(&term, &frame.scope).map_err(refused)?;
                         let found = self.sorts.find(&found);

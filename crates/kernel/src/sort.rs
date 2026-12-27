@@ -13,8 +13,9 @@ pub enum Sort {
     Complex,
     Any,
     Opaque(Name),
-    /// A declared indexed family at its index term tuple.
-    Indexed(Name, Vec<Term>),
+    /// A declared sort at concrete sort arguments, or an indexed family at its sort and index tuples.
+    Applied(Name, Vec<Sort>),
+    Indexed(Name, Vec<Sort>, Vec<Term>),
     Set(Box<Sort>),
     Seq(Box<Sort>),
     Product(Box<Sort>, Box<Sort>),
@@ -36,6 +37,7 @@ impl Sort {
             | Sort::Seq(_)
             | Sort::Product(..)
             | Sort::Opaque(_)
+            | Sort::Applied(..)
             | Sort::Indexed(..)
             | Sort::Var(_) => {
                 return None;
@@ -62,6 +64,7 @@ impl Sort {
             | Sort::Complex
             | Sort::Any
             | Sort::Opaque(_)
+            | Sort::Applied(..)
             | Sort::Indexed(..)
             | Sort::Var(_) => false,
         }
@@ -125,7 +128,8 @@ impl Display for Sort {
                 f.pad(self.row().expect("a named sort is one row").name)
             }
             Sort::Opaque(name) => write!(f, "{name}"),
-            Sort::Indexed(name, indices) => {
+            Sort::Applied(name, _) => write!(f, "{name}"),
+            Sort::Indexed(name, _, indices) => {
                 let written: Vec<String> = indices.iter().map(ToString::to_string).collect();
                 write!(f, "{name}[{}]", written.join(", "))
             }
@@ -229,8 +233,19 @@ impl Sorts {
     /// Resolve the term metavariables inside a sort's index tuple.
     fn resolve_sort(&self, sort: Sort) -> Sort {
         match sort {
-            Sort::Indexed(name, terms) => Sort::Indexed(
+            Sort::Applied(name, arguments) => Sort::Applied(
                 name,
+                arguments
+                    .into_iter()
+                    .map(|argument| self.resolve_sort(argument))
+                    .collect(),
+            ),
+            Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+                name,
+                arguments
+                    .into_iter()
+                    .map(|argument| self.resolve_sort(argument))
+                    .collect(),
                 terms.iter().map(|term| self.resolve_term(term)).collect(),
             ),
             Sort::Set(inner) => Sort::Set(Box::new(self.resolve_sort(*inner))),
@@ -371,6 +386,15 @@ impl Sorts {
                     resolved
                 }
             },
+            Sort::Applied(name, arguments) => Sort::Applied(
+                name.clone(),
+                arguments.iter().map(|a| self.find(a)).collect(),
+            ),
+            Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+                name.clone(),
+                arguments.iter().map(|a| self.find(a)).collect(),
+                terms.clone(),
+            ),
             other => other.clone(),
         };
         self.resolve_sort(found)
@@ -385,6 +409,21 @@ impl Sorts {
             Sort::Product(left, right) => {
                 Sort::Product(Box::new(self.settle(&left)), Box::new(self.settle(&right)))
             }
+            Sort::Applied(name, arguments) => Sort::Applied(
+                name,
+                arguments
+                    .iter()
+                    .map(|argument| self.settle(argument))
+                    .collect(),
+            ),
+            Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+                name,
+                arguments
+                    .iter()
+                    .map(|argument| self.settle(argument))
+                    .collect(),
+                terms.iter().map(|term| self.resolve_term(term)).collect(),
+            ),
             other => self.resolve_sort(other),
         }
     }
@@ -426,8 +465,26 @@ impl Sorts {
             (Sort::Product(a, b), Sort::Product(c, d)) => {
                 self.compatible(&a, &c) && self.compatible(&b, &d)
             }
-            (Sort::Indexed(a, x), Sort::Indexed(b, y)) => {
+            (Sort::Opaque(name), Sort::Applied(other, _))
+            | (Sort::Applied(other, _), Sort::Opaque(name))
+                if name == other =>
+            {
+                true
+            }
+            (Sort::Applied(a, x), Sort::Applied(b, y)) => {
                 a == b
+                    && x.len() == y.len()
+                    && x.iter()
+                        .zip(&y)
+                        .all(|(left, right)| self.compatible(left, right))
+            }
+            (Sort::Indexed(a, xa, x), Sort::Indexed(b, xb, y)) => {
+                a == b
+                    && xa.len() == xb.len()
+                    && xa
+                        .iter()
+                        .zip(&xb)
+                        .all(|(left, right)| self.compatible(left, right))
                     && x.len() == y.len()
                     && x.iter().zip(&y).all(|(left, right)| {
                         let left = self.resolve_term(left);
@@ -450,7 +507,24 @@ impl Sorts {
                 self.unify(&a, &c)?;
                 self.unify(&b, &d)
             }
-            (Sort::Indexed(a, x), Sort::Indexed(b, y)) if a == b && x.len() == y.len() => {
+            (Sort::Opaque(name), Sort::Applied(other, _))
+            | (Sort::Applied(other, _), Sort::Opaque(name))
+                if name == other =>
+            {
+                Ok(())
+            }
+            (Sort::Applied(a, x), Sort::Applied(b, y)) if a == b && x.len() == y.len() => {
+                for (left_arg, right_arg) in x.iter().zip(&y) {
+                    self.unify(left_arg, right_arg)?;
+                }
+                Ok(())
+            }
+            (Sort::Indexed(a, xa, x), Sort::Indexed(b, xb, y))
+                if a == b && xa.len() == xb.len() && x.len() == y.len() =>
+            {
+                for (left_arg, right_arg) in xa.iter().zip(&xb) {
+                    self.unify(left_arg, right_arg)?;
+                }
                 let refined_x: Vec<Term> = x.iter().map(|term| self.refine_index(term)).collect();
                 let refined_y: Vec<Term> = y.iter().map(|term| self.refine_index(term)).collect();
                 self.unify_terms(&refined_x, &refined_y)
@@ -578,6 +652,9 @@ fn occurs(sorts: &mut Sorts, variable: &Sort, sort: &Sort) -> bool {
         Sort::Product(left, right) => {
             occurs(sorts, variable, &left) || occurs(sorts, variable, &right)
         }
+        Sort::Applied(_, arguments) | Sort::Indexed(_, arguments, _) => arguments
+            .iter()
+            .any(|argument| occurs(sorts, variable, argument)),
         found => found == *variable,
     }
 }

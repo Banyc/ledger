@@ -107,7 +107,7 @@ fn clauses_text(
             return Err(format!("{name} declares no clause {}", clause.name));
         };
         let mut rec_scope = Scope::default();
-        kernel::env::bind_params(&mut rec_scope, &parameters, sorts);
+        kernel::env::bind_params(&mut rec_scope, &parameters, env, sorts);
         signatures.record(
             &format!("{name}_{}", clause.name),
             &parameters,

@@ -55,8 +55,12 @@ impl SymbolSignature {
             collect_parameters(sort, datatypes, bound, carriers, &mut parameters);
         }
         SymbolSignature {
-            arguments: symbol.arguments.iter().map(sort_of_name).collect(),
-            result: sort_of_name(&symbol.result),
+            arguments: symbol
+                .arguments
+                .iter()
+                .map(|sort| sort_of_name_with(sort, Some(datatypes)))
+                .collect(),
+            result: sort_of_name_with(&symbol.result, Some(datatypes)),
             parameters: parameters.into_iter().collect(),
         }
     }
@@ -123,80 +127,93 @@ fn declared_sort(name: &str, datatypes: &Datatypes) -> bool {
 /// Bind a container field's recursive occurrence against the actual argument sort, descending the
 /// `Seq` steps to the occurrence at its index tuple so the constructor's local index variables are
 /// bound as a direct recursive field's are.
-fn bind_container_field(
-    nesting: &ast::Recursion,
+fn bind_container_walk(
+    written: &SortName,
     actual: &Sort,
     data: &Data,
+    datatypes: &Datatypes,
     value_terms: &BTreeMap<Name, Term>,
     indices: &mut BTreeMap<Name, Term>,
     sorts: &mut Sorts,
 ) -> Result<(), String> {
-    fn walk(
-        written: &SortName,
-        actual: &Sort,
-        data: &Data,
-        value_terms: &BTreeMap<Name, Term>,
-        indices: &mut BTreeMap<Name, Term>,
-        sorts: &mut Sorts,
-    ) -> Result<(), String> {
-        match written {
-            SortName::Seq(inner) => match sorts.find(actual) {
-                Sort::Seq(element) => walk(inner, &element, data, value_terms, indices, sorts),
-                other => sorts
-                    .unify(&self::sort_of_name(written), &other)
-                    .map_err(|reason| reason.to_string()),
-            },
-            SortName::Indexed(family, _, terms) if family == &data.name => {
-                let actual = sorts.find(actual);
-                let actual_terms = match &actual {
-                    Sort::Indexed(other, actual_terms)
-                        if other == &data.name && actual_terms.len() == data.term_arity() =>
-                    {
-                        actual_terms.clone()
-                    }
-                    Sort::Var(_) => {
-                        let mut fresh = Vec::with_capacity(data.term_arity());
-                        for _ in 0..data.value_params.len() {
-                            fresh.push(sorts.fresh_term());
-                        }
-                        for _ in 0..data.indices.len() {
-                            fresh.push(sorts.fresh_term());
-                        }
-                        sorts
-                            .unify(&actual, &Sort::Indexed(data.name.clone(), fresh.clone()))
-                            .map_err(|reason| reason.to_string())?;
-                        fresh
-                    }
-                    other => {
-                        return Err(format!(
-                            "the recursive occurrence is at {}, and the field writes {written}",
-                            other
-                        ));
-                    }
-                };
-                let leading = data.value_params.len();
-                for (pattern, actual_term) in terms[..leading].iter().zip(&actual_terms[..leading])
+    match written {
+        SortName::Seq(inner) => match sorts.find(actual) {
+            Sort::Seq(element) => bind_container_walk(
+                inner,
+                &element,
+                data,
+                datatypes,
+                value_terms,
+                indices,
+                sorts,
+            ),
+            other => sorts
+                .unify(&sort_of_name_with(written, Some(datatypes)), &other)
+                .map_err(|reason| reason.to_string()),
+        },
+        SortName::Indexed(family, _, terms) if family == &data.name => {
+            let actual = sorts.find(actual);
+            let actual_terms = match &actual {
+                Sort::Indexed(other, _, actual_terms)
+                    if other == &data.name && actual_terms.len() == data.term_arity() =>
                 {
-                    let resolved = crate::datatype::substitute_index(pattern, value_terms)?;
-                    let resolved = sorts.resolve_term(&resolved);
-                    sorts
-                        .unify_term(&resolved, actual_term)
-                        .map_err(|reason| reason.to_string())?;
+                    actual_terms.clone()
                 }
-                crate::datatype::bind_index_tuple(
-                    &terms[leading..],
-                    &actual_terms[leading..],
-                    indices,
-                )
-            }
-            other => {
-                let found = sorts.find(actual);
+                Sort::Var(_) => {
+                    let mut fresh = Vec::with_capacity(data.term_arity());
+                    for _ in 0..data.value_params.len() {
+                        fresh.push(sorts.fresh_term());
+                    }
+                    for _ in 0..data.indices.len() {
+                        fresh.push(sorts.fresh_term());
+                    }
+                    let sort_args = data.params.iter().cloned().map(Sort::Opaque).collect();
+                    sorts
+                        .unify(
+                            &actual,
+                            &Sort::Indexed(data.name.clone(), sort_args, fresh.clone()),
+                        )
+                        .map_err(|reason| reason.to_string())?;
+                    fresh
+                }
+                other => {
+                    return Err(format!(
+                        "the recursive occurrence is at {}, and the field writes {written}",
+                        other
+                    ));
+                }
+            };
+            let leading = data.value_params.len();
+            for (pattern, actual_term) in terms[..leading].iter().zip(&actual_terms[..leading]) {
+                let resolved = crate::datatype::substitute_index(pattern, value_terms)?;
+                let resolved = sorts.resolve_term(&resolved);
                 sorts
-                    .unify(&self::sort_of_name(other), &found)
-                    .map_err(|reason| reason.to_string())
+                    .unify_term(&resolved, actual_term)
+                    .map_err(|reason| reason.to_string())?;
             }
+            crate::datatype::bind_index_tuple(&terms[leading..], &actual_terms[leading..], indices)
+        }
+        other => {
+            let found = sorts.find(actual);
+            sorts
+                .unify(&sort_of_name_with(other, Some(datatypes)), &found)
+                .map_err(|reason| reason.to_string())
         }
     }
+}
+
+/// Bind a container field's recursive occurrence against the actual argument sort, descending the
+/// `Seq` steps to the occurrence at its index tuple so the constructor's local index variables are
+/// bound as a direct recursive field's are.
+fn bind_container_field(
+    nesting: &ast::Recursion,
+    actual: &Sort,
+    data: &Data,
+    datatypes: &Datatypes,
+    value_terms: &BTreeMap<Name, Term>,
+    indices: &mut BTreeMap<Name, Term>,
+    sorts: &mut Sorts,
+) -> Result<(), String> {
     let Some(first) = nesting.containers.first() else {
         return Ok(());
     };
@@ -205,27 +222,156 @@ fn bind_container_field(
             "{first} is a declared container over an indexed family, which is not supported"
         ));
     }
-    walk(first, actual, data, value_terms, indices, sorts)
+    bind_container_walk(first, actual, data, datatypes, value_terms, indices, sorts)
 }
 
 /// The kernel sort a signature's name denotes.
 pub(crate) fn sort_of_name(name: &SortName) -> Sort {
+    sort_of_name_with(name, None)
+}
+
+/// The same, reading a declared sort's applied arguments: a parameterized sort at its own
+/// parameters is `Opaque`, and one at any other arguments carries them as `Applied`; an indexed
+/// family carries both its sort arguments and its index tuple.
+pub(crate) fn sort_of_name_with(name: &SortName, _datatypes: Option<&Datatypes>) -> Sort {
+    let convert = |inner: &SortName| sort_of_name_with(inner, None);
     match name {
         SortName::Int => Sort::Int,
         SortName::Rat => Sort::Rat,
         SortName::Real => Sort::Real,
         SortName::Complex => Sort::Complex,
         SortName::Any => Sort::Any,
-        SortName::Seq(inner) => Sort::Seq(Box::new(sort_of_name(inner))),
-        SortName::Set(inner) => Sort::Set(Box::new(sort_of_name(inner))),
+        SortName::Seq(inner) => Sort::Seq(Box::new(convert(inner))),
+        SortName::Set(inner) => Sort::Set(Box::new(convert(inner))),
         SortName::Product(left, right) => {
-            Sort::Product(Box::new(sort_of_name(left)), Box::new(sort_of_name(right)))
+            Sort::Product(Box::new(convert(left)), Box::new(convert(right)))
         }
         SortName::Opaque(name) => Sort::Opaque(name.clone()),
-        // A declared sort at its arguments is the set the declaration's name holds: the parameters of
-        // a declaration are its own instantiation, which is what `Sort::Opaque` reads.
-        SortName::Applied(name, _) => Sort::Opaque(name.clone()),
-        SortName::Indexed(name, _, terms) => Sort::Indexed(name.clone(), terms.clone()),
+        SortName::Applied(name, arguments) => {
+            Sort::Applied(name.clone(), arguments.iter().map(convert).collect())
+        }
+        SortName::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments.iter().map(convert).collect(),
+            terms.clone(),
+        ),
+    }
+}
+
+/// A written sort with a declaration's parameters replaced by the kernel sorts of one application.
+fn sort_of_named_with(
+    name: &SortName,
+    parameters: &BTreeMap<Name, Sort>,
+    datatypes: &Datatypes,
+) -> Sort {
+    let convert = |inner: &SortName| sort_of_named_with(inner, parameters, datatypes);
+    match name {
+        SortName::Opaque(held) if parameters.contains_key(held) => parameters[held].clone(),
+        SortName::Seq(inner) => Sort::Seq(Box::new(convert(inner))),
+        SortName::Set(inner) => Sort::Set(Box::new(convert(inner))),
+        SortName::Product(left, right) => {
+            Sort::Product(Box::new(convert(left)), Box::new(convert(right)))
+        }
+        SortName::Applied(name, arguments) => {
+            Sort::Applied(name.clone(), arguments.iter().map(convert).collect())
+        }
+        SortName::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments.iter().map(convert).collect(),
+            terms.clone(),
+        ),
+        other => sort_of_name_with(other, Some(datatypes)),
+    }
+}
+
+/// Infer a declaration's sort parameters from a field pattern and the sort an application supplies.
+fn infer_sort_arguments(
+    written: &SortName,
+    found: &Sort,
+    data: &Data,
+    map: &mut BTreeMap<Name, Sort>,
+    sorts: &mut Sorts,
+) {
+    match (written, found) {
+        (SortName::Opaque(parameter), found) if data.params.contains(parameter) => {
+            let found = sorts.find(found);
+            if !map.contains_key(parameter)
+                && !matches!(found, Sort::Var(_))
+                && found != Sort::Opaque(data.name.clone())
+            {
+                map.insert(parameter.clone(), found);
+            }
+        }
+        (SortName::Applied(written, wargs), Sort::Applied(actual, fargs))
+            if written == actual && wargs.len() == fargs.len() =>
+        {
+            for (written, found) in wargs.iter().zip(fargs) {
+                infer_sort_arguments(written, found, data, map, sorts);
+            }
+        }
+        (SortName::Indexed(written, wargs, _), Sort::Indexed(actual, fargs, _))
+            if written == actual && wargs.len() == fargs.len() =>
+        {
+            for (written, found) in wargs.iter().zip(fargs) {
+                infer_sort_arguments(written, found, data, map, sorts);
+            }
+        }
+        (SortName::Seq(written), Sort::Seq(found)) | (SortName::Set(written), Sort::Set(found)) => {
+            infer_sort_arguments(written, found, data, map, sorts);
+        }
+        (SortName::Product(wl, wr), Sort::Product(fl, fr)) => {
+            infer_sort_arguments(wl, fl, data, map, sorts);
+            infer_sort_arguments(wr, fr, data, map, sorts);
+        }
+        _ => {}
+    }
+}
+
+/// A term written as a sort argument: `Z` is `Int`, `A` its carrier, and a declared sort call its
+/// application.
+fn sort_of_term_argument(term: &Term, datatypes: &Datatypes) -> Option<Sort> {
+    match term {
+        Term::Ints => Some(Sort::Int),
+        Term::Rats => Some(Sort::Rat),
+        Term::Reals => Some(Sort::Real),
+        Term::Complexes => Some(Sort::Complex),
+        Term::Any => Some(Sort::Any),
+        Term::Var(name) | Term::Opaque(name) => {
+            if let Some(row) = ast::sort::named(name) {
+                Some(sort_of_name_with(&row.sort, Some(datatypes)))
+            } else {
+                Some(Sort::Opaque(name.clone()))
+            }
+        }
+        Term::Power(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(
+            inner, datatypes,
+        )?))),
+        Term::Seq(sort) => Some(Sort::Seq(Box::new(sort_of_name_with(
+            sort,
+            Some(datatypes),
+        )))),
+        Term::Universe(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(
+            inner, datatypes,
+        )?))),
+        Term::Call(name, args) => {
+            let data = datatypes.sort(name)?;
+            let leading = data.params.len();
+            let sort_args: Vec<Sort> = args
+                .get(..leading)?
+                .iter()
+                .map(|argument| sort_of_term_argument(argument, datatypes))
+                .collect::<Option<_>>()?;
+            if data.indexed() {
+                Some(Sort::Indexed(
+                    name.clone(),
+                    sort_args,
+                    args[leading..].to_vec(),
+                ))
+            } else {
+                Some(Sort::Applied(name.clone(), sort_args))
+            }
+        }
+        _ => None,
     }
 }
 
@@ -236,6 +382,11 @@ pub(crate) fn sort_name_of<'a, F>(sort: &Sort, parameters: &F) -> Option<SortNam
 where
     F: Fn(&str) -> Option<&'a [Name]>,
 {
+    let _ = parameters;
+    sort_name_of_inner(sort)
+}
+
+fn sort_name_of_inner(sort: &Sort) -> Option<SortName> {
     Some(match sort {
         Sort::Int => SortName::Int,
         Sort::Rat => SortName::Rat,
@@ -243,22 +394,26 @@ where
         Sort::Complex => SortName::Complex,
         Sort::Any => SortName::Any,
         Sort::Opaque(name) => SortName::Opaque(name.clone()),
-        Sort::Indexed(name, indices) => {
-            let declared = parameters(name)
-                .map(|names| {
-                    names
-                        .iter()
-                        .map(|parameter| SortName::Opaque(parameter.clone()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            SortName::Indexed(name.clone(), declared, indices.clone())
-        }
-        Sort::Set(inner) => SortName::Set(Box::new(sort_name_of(inner, parameters)?)),
-        Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of(inner, parameters)?)),
+        Sort::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(sort_name_of_inner)
+                .collect::<Option<_>>()?,
+        ),
+        Sort::Indexed(name, arguments, indices) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(sort_name_of_inner)
+                .collect::<Option<_>>()?,
+            indices.clone(),
+        ),
+        Sort::Set(inner) => SortName::Set(Box::new(sort_name_of_inner(inner)?)),
+        Sort::Seq(inner) => SortName::Seq(Box::new(sort_name_of_inner(inner)?)),
         Sort::Product(left, right) => SortName::Product(
-            Box::new(sort_name_of(left, parameters)?),
-            Box::new(sort_name_of(right, parameters)?),
+            Box::new(sort_name_of_inner(left)?),
+            Box::new(sort_name_of_inner(right)?),
         ),
         Sort::Var(_) => return None,
     })
@@ -409,7 +564,11 @@ impl Env {
                 "{name} is already a name, so it cannot be declared as a predicate"
             ));
         }
-        let arguments = predicate.arguments.iter().map(sort_of_name).collect();
+        let arguments = predicate
+            .arguments
+            .iter()
+            .map(|sort| self.sort_of_name(sort))
+            .collect();
         let mut parameters = BTreeSet::new();
         for sort in &predicate.arguments {
             collect_parameters(
@@ -632,6 +791,16 @@ impl Env {
         &self.datatypes
     }
 
+    /// The kernel sort a written sort denotes, carrying a declared sort's concrete arguments.
+    pub fn sort_of_name(&self, name: &SortName) -> Sort {
+        sort_of_name_with(name, Some(&self.datatypes))
+    }
+
+    /// A declaration field's kernel sort, with the arguments a field parser folded into it.
+    pub fn field_sort(&self, field: &ast::Field) -> Sort {
+        self.sort_of_name(&field.sort_name())
+    }
+
     /// The clauses a `match` on this sort reads, when it reads any: a declared sort's constructors, or
     /// the built-in sequence's two.
     pub fn clauses(&self, sort: &ast::SortName) -> Option<Clauses> {
@@ -662,12 +831,35 @@ impl Env {
                 })?;
                 Ok(Clauses::product(left, right))
             }
-            Sort::Opaque(name) | Sort::Indexed(name, _) => match self.datatype(name) {
+            Sort::Opaque(name) => match self.datatype(name) {
                 Some(data) => Ok(Clauses::declared(data)),
                 None => Err(format!(
                     "match reads {found}, and {found} is no declared sort"
                 )),
             },
+            Sort::Applied(name, arguments) | Sort::Indexed(name, arguments, _) => {
+                let Some(data) = self.datatype(name) else {
+                    return Err(format!(
+                        "match reads {found}, and {found} is no declared sort"
+                    ));
+                };
+                let parameters =
+                    |held: &str| self.datatypes.sort(held).map(|data| data.params.as_slice());
+                let written: Vec<SortName> = arguments
+                    .iter()
+                    .enumerate()
+                    .map(|(position, argument)| {
+                        sort_name_of(argument, &parameters).unwrap_or_else(|| {
+                            data.params
+                                .get(position)
+                                .cloned()
+                                .map(SortName::Opaque)
+                                .unwrap_or_else(|| SortName::Opaque(format!("_{position}")))
+                        })
+                    })
+                    .collect();
+                Ok(Clauses::declared(&crate::datatype::at(data, &written)))
+            }
             _ => Err(format!(
                 "match reads {found}, and {found} is no declared sort"
             )),
@@ -1292,8 +1484,19 @@ impl Env {
     /// `normalize_index_term`.
     pub fn normalize_sort_indices(&self, sorts: &Sorts, sort: &Sort) -> Sort {
         match sort {
-            Sort::Indexed(name, terms) => Sort::Indexed(
+            Sort::Applied(name, arguments) => Sort::Applied(
                 name.clone(),
+                arguments
+                    .iter()
+                    .map(|argument| self.normalize_sort_indices(sorts, argument))
+                    .collect(),
+            ),
+            Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+                name.clone(),
+                arguments
+                    .iter()
+                    .map(|argument| self.normalize_sort_indices(sorts, argument))
+                    .collect(),
                 terms
                     .iter()
                     .map(|term| self.normalize_index_term(&sorts.refine_index(term)))
@@ -1373,9 +1576,9 @@ impl Env {
             | Term::Any
             | Term::Opaque(_)
             | Term::Seq(_) => true,
-            Term::Call(name, args) => self.datatype(name).is_some_and(|data| {
-                data.indexed() && args.len() == data.params.len() + data.term_arity()
-            }),
+            Term::Call(name, args) => self
+                .datatype(name)
+                .is_some_and(|data| args.len() == data.params.len() + data.term_arity()),
             _ => false,
         }
     }
@@ -1412,7 +1615,25 @@ impl Env {
                                 .collect::<Result<_, _>>()?,
                         ));
                     }
-                    return Ok(Term::Opaque(self.applied_set(data, args)?));
+                    if args.len() != data.params.len() {
+                        return Err(format!(
+                            "{name} is applied to {} argument(s), and it takes {}",
+                            args.len(),
+                            data.params.len()
+                        ));
+                    }
+                    let unfolded: Vec<Term> = args
+                        .iter()
+                        .map(|arg| self.unfold_term(arg))
+                        .collect::<Result<_, _>>()?;
+                    let own = unfolded
+                        .iter()
+                        .zip(&data.params)
+                        .all(|(argument, param)| argument == &Term::Opaque(param.clone()));
+                    if own {
+                        return Ok(Term::Opaque(name.clone()));
+                    }
+                    return Ok(Term::Call(name.clone(), unfolded));
                 }
                 if self.quotient_of_map(name).is_some() || self.quotient_of_rep(name).is_some() {
                     return Ok(Term::Call(
@@ -1854,6 +2075,7 @@ fn sort_of_shadowed(
 fn sort_has_indexed(sort: &Sort) -> bool {
     match sort {
         Sort::Indexed(..) => true,
+        Sort::Applied(_, arguments) => arguments.iter().any(sort_has_indexed),
         Sort::Set(inner) | Sort::Seq(inner) => sort_has_indexed(inner),
         Sort::Product(left, right) => sort_has_indexed(left) || sort_has_indexed(right),
         _ => false,
@@ -1864,8 +2086,19 @@ fn sort_has_indexed(sort: &Sort) -> bool {
 /// the result-sort family an arm determines when the match is read as a dependent elimination.
 fn generalize_sort(sort: &Sort, scrutinee: &Name, pattern: &Term) -> Sort {
     match sort {
-        Sort::Indexed(name, terms) => Sort::Indexed(
+        Sort::Applied(name, arguments) => Sort::Applied(
             name.clone(),
+            arguments
+                .iter()
+                .map(|argument| generalize_sort(argument, scrutinee, pattern))
+                .collect(),
+        ),
+        Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| generalize_sort(argument, scrutinee, pattern))
+                .collect(),
             terms
                 .iter()
                 .map(|term| generalize_term(term, scrutinee, pattern))
@@ -1916,7 +2149,11 @@ fn generalize_term(term: &Term, scrutinee: &Name, pattern: &Term) -> Term {
 
 fn sort_mentions(sort: &Sort, name: &str) -> bool {
     match sort {
-        Sort::Indexed(_, terms) => terms.iter().any(|term| term_mentions(term, name)),
+        Sort::Applied(_, arguments) => arguments.iter().any(|a| sort_mentions(a, name)),
+        Sort::Indexed(_, arguments, terms) => {
+            arguments.iter().any(|a| sort_mentions(a, name))
+                || terms.iter().any(|term| term_mentions(term, name))
+        }
         Sort::Set(inner) | Sort::Seq(inner) => sort_mentions(inner, name),
         Sort::Product(left, right) => sort_mentions(left, name) || sort_mentions(right, name),
         _ => false,
@@ -1955,7 +2192,7 @@ fn bind_formal_index_terms(
             bind_formal_index_terms(left_a, right_a, env, sorts, bound)?;
             bind_formal_index_terms(left_b, right_b, env, sorts, bound)
         }
-        (Sort::Indexed(left_name, formal_terms), Sort::Indexed(right_name, actual_terms))
+        (Sort::Indexed(left_name, _, formal_terms), Sort::Indexed(right_name, _, actual_terms))
             if left_name == right_name && formal_terms.len() == actual_terms.len() =>
         {
             for (formal_term, actual_term) in formal_terms.iter().zip(actual_terms) {
@@ -2120,6 +2357,7 @@ fn sort_of_unrecorded(
             }
             None if env.constructor(name).is_some() => {
                 let (data, index) = env.constructor(name).expect("the constructor is declared");
+                let sort_args: Vec<Sort> = data.params.iter().cloned().map(Sort::Opaque).collect();
                 if data.parameterised() {
                     let mut terms: Vec<Term> = Vec::new();
                     for _ in &data.value_params {
@@ -2138,12 +2376,14 @@ fn sort_of_unrecorded(
                                 .expect("an indexed constructor has a result index");
                         terms.extend(result.into_iter().map(|term| sorts.resolve_term(&term)));
                     }
-                    Sort::Indexed(data.name.clone(), terms)
+                    Sort::Indexed(data.name.clone(), sort_args, terms)
                 } else {
                     Sort::Opaque(data.name.clone())
                 }
             }
-            None if env.datatype(name).is_some() => Sort::Set(Box::new(Sort::Opaque(name.clone()))),
+            None if env.datatype(name).is_some() => {
+                Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+            }
             None => return Err(format!("{name} is not in scope")),
         },
         Term::Call(name, args) => {
@@ -2242,20 +2482,28 @@ fn sort_of_unrecorded(
                 return Ok(Sort::Opaque(quotient.base.clone()));
             }
             if let Some(data) = env.datatype(name) {
-                if data.parameterised() {
-                    if args.len() != data.params.len() + data.term_arity() {
+                if args.len() != data.params.len() + data.term_arity() {
+                    return Err(format!(
+                        "{name} is applied to {} argument(s), and it takes {}",
+                        args.len(),
+                        data.params.len() + data.term_arity()
+                    ));
+                }
+                let mut sort_arguments = Vec::with_capacity(data.params.len());
+                for (position, argument) in args[..data.params.len()].iter().enumerate() {
+                    let Some(found) = sort_of_term_argument(argument, env.datatypes()) else {
                         return Err(format!(
-                            "{name} is applied to {} argument(s), and it takes {}",
-                            args.len(),
-                            data.params.len() + data.term_arity()
+                            "{name}'s sort argument {position} `{argument}` is no sort"
                         ));
-                    }
-                    env.applied_set(data, &args[..data.params.len()])?;
+                    };
+                    sort_arguments.push(found);
+                }
+                if data.parameterised() {
                     let mut term_arguments = Vec::new();
                     for (position, parameter) in data.value_params.iter().enumerate() {
                         let term = args[data.params.len() + position].clone();
                         let found = sort_of_shadowed(&term, scope, env, sorts, recorded, shadow)?;
-                        let wanted = sort_of_name(&parameter.sort);
+                        let wanted = env.sort_of_name(&parameter.sort);
                         sorts.unify(&found, &wanted).map_err(|_| {
                             format!(
                                 "{name}'s value parameter {position} `{term}` is {found}, \
@@ -2269,7 +2517,7 @@ fn sort_of_unrecorded(
                         let index_term = args[offset + position].clone();
                         let found =
                             sort_of_shadowed(&index_term, scope, env, sorts, recorded, shadow)?;
-                        let wanted = sort_of_name(&index.sort);
+                        let wanted = env.sort_of_name(&index.sort);
                         sorts.unify(&found, &wanted).map_err(|_| {
                             format!(
                                 "{name}'s index component {position} `{index_term}` is {found}, \
@@ -2280,10 +2528,16 @@ fn sort_of_unrecorded(
                     }
                     return Ok(Sort::Set(Box::new(Sort::Indexed(
                         data.name.clone(),
+                        sort_arguments,
                         term_arguments,
                     ))));
                 }
-                return Ok(Sort::Set(Box::new(Sort::Opaque(name.clone()))));
+                let element = if data.params.is_empty() {
+                    Sort::Opaque(name.clone())
+                } else {
+                    Sort::Applied(data.name.clone(), sort_arguments)
+                };
+                return Ok(Sort::Set(Box::new(element)));
             }
             let Some((data, index)) = env.constructor(name) else {
                 return Err(format!("{name} is not unfolded"));
@@ -2296,7 +2550,7 @@ fn sort_of_unrecorded(
                     args.len()
                 ));
             }
-            let mut parameters: BTreeMap<Name, Sort> = BTreeMap::new();
+            let mut sort_parameters: BTreeMap<Name, Sort> = BTreeMap::new();
             let mut indices: BTreeMap<Name, Term> = BTreeMap::new();
             let mut value_terms: BTreeMap<Name, Term> = BTreeMap::new();
             for value in &data.value_params {
@@ -2314,20 +2568,27 @@ fn sort_of_unrecorded(
                         field.text(),
                     )
                 };
+                let written = field.sort_name();
+                infer_sort_arguments(&written, &found, data, &mut sort_parameters, sorts);
+                let instantiated = sorts.find(&sort_of_named_with(
+                    &written,
+                    &sort_parameters,
+                    env.datatypes(),
+                ));
                 if let Some(field_name) = &field.name {
                     indices.insert(field_name.clone(), argument.clone());
                 }
-                if let SortName::Indexed(family, _, _) = &field.sort
+                if let SortName::Indexed(family, _, _) = &written
                     && family != &data.name
                     && env.datatype(family).is_some()
                 {
                     dependent.push((argument, field, found.clone()));
                     continue;
                 }
-                if let SortName::Indexed(family, _, terms) = &field.sort
+                if let SortName::Indexed(family, _, terms) = &written
                     && family == &data.name
                 {
-                    let Sort::Indexed(other, actual) = &found else {
+                    let Sort::Indexed(other, actual_args, actual) = &found else {
                         return Err(format!(
                             "{name}'s recursive field writes {} and the application supplies \
                              `{argument}` at {found}",
@@ -2340,6 +2601,16 @@ fn sort_of_unrecorded(
                              `{argument}` at {found}",
                             field.text()
                         ));
+                    }
+                    if let Sort::Indexed(_, written_args, _) = &instantiated {
+                        if written_args.len() != actual_args.len() {
+                            return Err(refused());
+                        }
+                        for (written_arg, actual_arg) in written_args.iter().zip(actual_args) {
+                            sorts
+                                .unify(written_arg, actual_arg)
+                                .map_err(|_| refused())?;
+                        }
                     }
                     if actual.len() != data.term_arity() {
                         return Err(format!(
@@ -2370,14 +2641,22 @@ fn sort_of_unrecorded(
                     .flatten()
                     .filter(|nesting| !nesting.containers.is_empty())
                 {
-                    bind_container_field(&nesting, &found, data, &value_terms, &mut indices, sorts)
-                        .map_err(|reason| {
-                            format!(
-                                "{name}'s field writes {} and the application supplies \
+                    bind_container_field(
+                        &nesting,
+                        &found,
+                        data,
+                        env.datatypes(),
+                        &value_terms,
+                        &mut indices,
+                        sorts,
+                    )
+                    .map_err(|reason| {
+                        format!(
+                            "{name}'s field writes {} and the application supplies \
                              `{argument}` at {found}: {reason}",
-                                field.text()
-                            )
-                        })?;
+                            field.text()
+                        )
+                    })?;
                     continue;
                 }
                 if let Some((target, nesting)) =
@@ -2385,47 +2664,30 @@ fn sort_of_unrecorded(
                     && target != data.name
                     && let Some(peer) = env.datatype(&target)
                 {
-                    bind_container_field(&nesting, &found, peer, &value_terms, &mut indices, sorts)
-                        .map_err(|reason| {
-                            format!(
-                                "{name}'s field writes {} and the application supplies \
+                    bind_container_field(
+                        &nesting,
+                        &found,
+                        peer,
+                        env.datatypes(),
+                        &value_terms,
+                        &mut indices,
+                        sorts,
+                    )
+                    .map_err(|reason| {
+                        format!(
+                            "{name}'s field writes {} and the application supplies \
                              `{argument}` at {found}: {reason}",
-                                field.text()
-                            )
-                        })?;
+                            field.text()
+                        )
+                    })?;
                     continue;
                 }
                 if let Some(variable) = &field.index_var {
-                    let wanted = self::sort_of_name(&field.sort);
-                    sorts.unify(&found, &wanted).map_err(|_| refused())?;
+                    sorts.unify(&found, &instantiated).map_err(|_| refused())?;
                     indices.insert(variable.clone(), argument.clone());
                     continue;
                 }
-                if let Some(position) = field.payload(data) {
-                    let parameter = data.params[position].clone();
-                    match parameters.get(&parameter) {
-                        Some(held) => {
-                            sorts.unify(&found, held).map_err(|_| refused())?;
-                        }
-                        None => {
-                            let declared = Sort::Opaque(parameter.clone());
-                            if matches!(&found, Sort::Var(_)) || found == declared {
-                                sorts.unify(&found, &declared).map_err(|_| refused())?;
-                                let held = sorts.find(&found);
-                                parameters.insert(parameter, held);
-                            } else if found != Sort::Opaque(data.name.clone()) {
-                                parameters.insert(parameter, found);
-                            } else {
-                                sorts.unify(&found, &declared).map_err(|_| refused())?;
-                                let held = sorts.find(&found);
-                                parameters.insert(parameter, held);
-                            }
-                        }
-                    }
-                    continue;
-                }
-                let wanted = self::sort_of_name(&field.sort);
-                sorts.unify(&found, &wanted).map_err(|_| refused())?;
+                sorts.unify(&found, &instantiated).map_err(|_| refused())?;
             }
             for (argument, field, found) in dependent {
                 let refused = || {
@@ -2435,7 +2697,7 @@ fn sort_of_unrecorded(
                         field.text(),
                     )
                 };
-                let SortName::Indexed(family, _, terms) = &field.sort else {
+                let SortName::Indexed(family, _, terms) = &field.sort_name() else {
                     continue;
                 };
                 let Some(target) = env.datatype(family) else {
@@ -2447,7 +2709,7 @@ fn sort_of_unrecorded(
                     let term = crate::datatype::substitute_index(&term, &indices)?;
                     resolved.push(sorts.resolve_term(&term));
                 }
-                let Sort::Indexed(other, actual) = &found else {
+                let Sort::Indexed(other, _, actual) = &found else {
                     return Err(refused());
                 };
                 if other != family
@@ -2482,6 +2744,18 @@ fn sort_of_unrecorded(
                         .map_err(|reason| format!("{name}'s {} field: {reason}", field.text()))?;
                 }
             }
+            let all_bound = data
+                .params
+                .iter()
+                .all(|parameter| sort_parameters.contains_key(parameter));
+            let mut sort_args = Vec::with_capacity(data.params.len());
+            for parameter in &data.params {
+                let held = sort_parameters
+                    .get(parameter)
+                    .cloned()
+                    .unwrap_or_else(|| Sort::Opaque(parameter.clone()));
+                sort_args.push(sorts.find(&held));
+            }
             if data.parameterised() {
                 let mut terms = Vec::new();
                 for value in &data.value_params {
@@ -2503,7 +2777,9 @@ fn sort_of_unrecorded(
                         .expect("an indexed constructor has a result index");
                     terms.extend(result.into_iter().map(|term| sorts.resolve_term(&term)));
                 }
-                Sort::Indexed(data.name.clone(), terms)
+                Sort::Indexed(data.name.clone(), sort_args, terms)
+            } else if all_bound {
+                Sort::Applied(data.name.clone(), sort_args)
             } else {
                 Sort::Opaque(data.name.clone())
             }
@@ -2518,13 +2794,13 @@ fn sort_of_unrecorded(
             )?
         }
         Term::Opaque(name) if name == crate::notations::DEFAULT_TERM => sorts.fresh(),
-        Term::Ints
-        | Term::Rats
-        | Term::Reals
-        | Term::Complexes
-        | Term::Any
-        | Term::Opaque(_)
-        | Term::Seq(_) => set_constant_of(term),
+        Term::Opaque(name) if env.datatype(name).is_some() => {
+            Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+        }
+        Term::Ints | Term::Rats | Term::Reals | Term::Complexes | Term::Any | Term::Opaque(_) => {
+            set_constant_of(term)
+        }
+        Term::Seq(sort) => Sort::Set(Box::new(env.sort_of_name(&SortName::Seq(sort.clone())))),
         Term::Empty => Sort::Set(Box::new(sorts.fresh())),
         Term::Add(a, b) | Term::Mul(a, b) => {
             let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
@@ -2810,7 +3086,9 @@ fn sort_of_unrecorded(
             let found = sort_of_shadowed(scrutinee, scope, env, sorts, recorded, shadow)?;
             let found = sorts.find(&found);
             let indexed = match &found {
-                Sort::Indexed(name, index) => Some((name.clone(), index.clone())),
+                Sort::Indexed(name, arguments, index) => {
+                    Some((name.clone(), arguments.clone(), index.clone()))
+                }
                 _ => None,
             };
             let clauses = env.match_clauses(&found, sorts)?;
@@ -2850,7 +3128,7 @@ fn sort_of_unrecorded(
                 }
             })?;
             let mut fixed: Option<Sort> = None;
-            let mut fibre: Option<(Name, Vec<Term>)> = None;
+            let mut fibre: Option<(Name, Vec<Sort>, Vec<Term>)> = None;
             let mut dependent = false;
             let mut templates: Vec<(Name, Sort)> = Vec::new();
             for arm in arms {
@@ -2869,13 +3147,13 @@ fn sort_of_unrecorded(
                 let saved = sorts.refinements().to_vec();
                 let mut constraint = None;
                 let mut apartness = None;
-                let mut refined = indexed.as_ref().map(|(_, index)| {
+                let mut refined = indexed.as_ref().map(|(_, _, index)| {
                     index
                         .iter()
                         .map(|term| sorts.refine_index(term))
                         .collect::<Vec<_>>()
                 });
-                if let Some((family, index)) = &indexed
+                if let Some((family, _, index)) = &indexed
                     && let Some(data) = env.datatype(family)
                 {
                     let mut bindings = BTreeMap::new();
@@ -2922,7 +3200,7 @@ fn sort_of_unrecorded(
                             arm.constructor
                         ));
                     }
-                    inner.bind(binder.clone(), sort_of_name(&sort_name));
+                    inner.bind(binder.clone(), env.sort_of_name(&sort_name));
                     deeper.insert(binder);
                 }
                 let pattern = clauses.applied(constructor, field_terms);
@@ -2933,7 +3211,7 @@ fn sort_of_unrecorded(
                 }
                 if matches!(&*arm.term, Term::Absurd) {
                     if apartness.is_none() {
-                        return Err(if let Some((family, index)) = &indexed {
+                        return Err(if let Some((family, _, index)) = &indexed {
                             let constraint = constraint
                                 .as_ref()
                                 .map(|values| {
@@ -2998,11 +3276,11 @@ fn sort_of_unrecorded(
                         clauses.name()
                     ));
                 }
-                let is_fibre = if let Some((family, index)) = &indexed {
+                let is_fibre = if let Some((family, _, index)) = &indexed {
                     let expected = refined.clone().unwrap_or_else(|| {
                         index.iter().map(|term| sorts.refine_index(term)).collect()
                     });
-                    matches!(&arm_sort, Sort::Indexed(name, actual)
+                    matches!(&arm_sort, Sort::Indexed(name, _, actual)
                     if name == family
                         && actual.len() == expected.len()
                         && actual.iter().zip(&expected).all(|(actual, expected)| {
@@ -3012,17 +3290,17 @@ fn sort_of_unrecorded(
                     false
                 };
                 if is_fibre {
-                    let (family, index) = indexed.clone().expect("an indexed scrutinee");
+                    let (family, sort_args, index) = indexed.clone().expect("an indexed scrutinee");
                     if let Some(held) = &fixed {
                         return Err(format!(
                             "match arms have one sort, and the arms are {held} and {arm_sort}"
                         ));
                     }
                     if fibre.is_none() {
-                        fibre = Some((family, index));
+                        fibre = Some((family, sort_args, index));
                     }
                 } else {
-                    if let Some((family, _)) = &fibre {
+                    if let Some((family, _, _)) = &fibre {
                         let constraint = constraint
                             .map(|values| {
                                 values
@@ -3063,8 +3341,8 @@ fn sort_of_unrecorded(
                 }
                 sorts.restore_refinements(saved);
             }
-            if let Some((family, index)) = fibre {
-                Sort::Indexed(family, index)
+            if let Some((family, sort_args, index)) = fibre {
+                Sort::Indexed(family, sort_args, index)
             } else if scrutinee_var.is_some() && dependent {
                 let mut held = templates.into_iter();
                 let (_, mut common) = held
@@ -3111,14 +3389,16 @@ fn fold_element(container: &Sort, env: &Env, sorts: &mut Sorts) -> Result<Sort, 
             }
             Ok(sorts.find(&element))
         }
-        Sort::Opaque(name) => match env.datatype(&name).and_then(Data::fold_shape) {
-            Some(_) => Ok(sorts.fresh()),
-            None => Err(format!(
-                "fold reads {container}, and {container} is no declared container: a fold folds a \
-                 sequence or a declared sort with one base constructor and one payload constructor"
-            )),
-        },
-        Sort::Indexed(name, _) => match env.datatype(&name).and_then(Data::fold_shape) {
+        Sort::Opaque(name) | Sort::Applied(name, _) => {
+            match env.datatype(&name).and_then(Data::fold_shape) {
+                Some(_) => Ok(sorts.fresh()),
+                None => Err(format!(
+                    "fold reads {container}, and {container} is no declared container: a fold folds a \
+                     sequence or a declared sort with one base constructor and one payload constructor"
+                )),
+            }
+        }
+        Sort::Indexed(name, _, _) => match env.datatype(&name).and_then(Data::fold_shape) {
             Some(shape) => Ok(Sort::Opaque(shape.parameter)),
             None => Err(format!(
                 "fold reads {container}, and {container} is no declared container: a fold folds a \
@@ -3744,7 +4024,9 @@ fn well_sorted_atom(
             let a = sort_of_shadowed(a, scope, env, sorts, recorded, shadow)?;
             let b = sort_of_shadowed(b, scope, env, sorts, recorded, shadow)?;
             let found = match (sorts.find(&a), sorts.find(&b)) {
-                (Sort::Indexed(left, ia), Sort::Indexed(right, ib)) if left == right => {
+                (Sort::Indexed(left, left_args, ia), Sort::Indexed(right, right_args, ib))
+                    if left == right && left_args.len() == right_args.len() =>
+                {
                     let leading = env
                         .datatype(&left)
                         .map(|data| data.value_params.len())
@@ -3763,6 +4045,9 @@ fn well_sorted_atom(
                             index_same = true;
                         }
                     }
+                    for (left_arg, right_arg) in left_args.iter().zip(&right_args) {
+                        sorts.unify(left_arg, right_arg)?;
+                    }
                     if index_same {
                         let left_values = &ia[..leading.min(ia.len())];
                         let right_values = &ib[..leading.min(ib.len())];
@@ -3777,7 +4062,7 @@ fn well_sorted_atom(
                             return Err(format!("{} is not {}", sorts.find(&a), sorts.find(&b)));
                         }
                     } else {
-                        Sort::Indexed(left, vec![Term::Int(0); ia.len()])
+                        Sort::Indexed(left, left_args, vec![Term::Int(0); ia.len()])
                     }
                 }
                 _ => sorts.embed(&a, &b)?,
@@ -3978,6 +4263,7 @@ fn well_sorted_atom(
                     crate::function::match_written(
                         &instantiated,
                         &found,
+                        env.datatypes(),
                         shape.parameters,
                         &mut bound,
                         sorts,
@@ -4006,7 +4292,7 @@ fn well_sorted_atom(
                 let mut at = Vec::with_capacity(columns.len());
                 for (_, sort) in columns {
                     let instantiated = crate::function::written_sort_with(sort, &column_arguments)?;
-                    let written = sort_of_name(&instantiated);
+                    let written = env.sort_of_name(&instantiated);
                     at.push(crate::function::substitute_sort(
                         &written,
                         &bound,
@@ -4051,13 +4337,13 @@ fn well_sorted_atom(
 /// Bind each value parameter in `scope`: at the sort it declares, or at a fresh `?n` a use pins. A
 /// declared sort is the elaboration's claim to hold, so a use that wants another sort meets the
 /// declared one in `Sorts::unify` instead of deciding the parameter.
-pub fn bind_params(scope: &mut Scope, params: &[Param], sorts: &mut Sorts) {
+pub fn bind_params(scope: &mut Scope, params: &[Param], env: &Env, sorts: &mut Sorts) {
     for param in params {
         let Param::Value { name, sort } = param else {
             continue;
         };
         let sort = match sort {
-            Some(declared) => sort_of_name(declared),
+            Some(declared) => env.sort_of_name(declared),
             None => sorts.fresh(),
         };
         scope.bind(name.clone(), sort);

@@ -156,3 +156,43 @@ Each item: `ledger check std/main.ledger` exits 0 with 0 refused and 0 attribute
 builds under the pin, existing statements are unchanged, and any law that resists is recorded with
 its exact statement and obstruction rather than weakened. `ledger rules` stays **38** and
 `primitives` **5** unless a fact becomes a definition, which is recorded with its arithmetic.
+
+## W1 measured
+
+**Landed.** A declared sort now carries its sort arguments through the kernel `Sort` (an applied
+non-indexed sort as `Sort::Applied(name, args)`, an indexed family as
+`Sort::Indexed(name, args, terms)`), and every read of a declaration's fields, match-arm binders,
+nested-pattern clause field sorts, elimination and induction instantiates those arguments. A field
+of another declared parameterized sort at concrete sort arguments that does not carry the declaring
+sort is an ordinary non-recursive field; a genuine non-container recursion, a container with no
+recursive position, and wrong-argument arity keep their refusals.
+
+`tests/data/concrete_sort_argument.ledger` checks 20 declarations with 0 refused and pins:
+
+- `List2(Int)` head, length and nested patterns, with concrete `data_induction` over `List2(Int)`;
+- `Pair2(Int, Rat)` projection, `Tree(Int)` payload and `Vec(Int, Nat_succ(n))` head;
+- ordinary applied-sort fields `Wrap = wrap(List2(Int))` and `Wrap2 = w(Pair2(Int, Rat))`, with
+  definitions projecting through them.
+
+The fixture emits instantiated Lean types (`def Head (xs : Datatype.List2 ℤ) : ℤ`,
+`def Fst (p : Datatype.Pair2 ℤ ℚ)`, `def Pay (t : Datatype.Tree ℤ)`,
+`def HeadV {n : Datatype.Nat} (v : Datatype.Vec ℤ (Datatype.Nat.succ n))`,
+`inductive Wrap`, `inductive Wrap2`) and builds under the pin.
+
+**Refusals pinned.** `tests/refusals/data_applied_field_arity.ledger`:
+
+```text
+wrap's field writes Tree(Int, Rat) and Tree takes 1 parameter(s), which this field supplies 2
+```
+
+The existing applied-sort and non-container refusals (`data_field_non_container`,
+`data_field_arguments`, `data_field_parameters`, `data_parameter_arguments`,
+`data_container_without_occurrence`, `data_container_double_occurrence`,
+`data_container_fixed_argument`, `set_constant_parameter`, `set_constant_arity`) stay pinned and
+unchanged.
+
+**Measured.** No `std/` change and no emitted library change: still **63 files, 1404 declarations /
+0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**; `ledger check
+std/main.ledger`, `ledger check --audit std/main.ledger` and `ledger report std/main.ledger` all
+exit 0. The CLI and certify fixtures pin the emission, and the ignored Lean build test of
+`concrete_sort_argument.ledger` builds under the pin.

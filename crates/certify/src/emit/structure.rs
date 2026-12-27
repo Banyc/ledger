@@ -217,7 +217,7 @@ pub(super) fn lemma_text(
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     let mut scope = Scope::default();
-    bind_params(&mut scope, &lemma.params, sorts);
+    bind_params(&mut scope, &lemma.params, env, sorts);
     env.open_parameters(&lemma.params);
     let translated = lemma_text_of(env, sorts, lemma, &scope, file, signatures);
     env.close_parameters();
@@ -1661,7 +1661,7 @@ impl Walk<'_> {
         }
         let (_, result_sort) = self.sorted(number, term)?;
         let index = match self.sorts.find(&result_sort) {
-            Sort::Indexed(_, index) => Some(index),
+            Sort::Indexed(_, _, index) => Some(index),
             _ => None,
         };
         Ok((sort, builtin, clause, written, index, result_sort))
@@ -1680,16 +1680,16 @@ impl Walk<'_> {
             self.application(number, left)?;
         let (other, _, after, after_fields, mut after_index, after_sort) =
             self.application(number, right)?;
-        if let (Sort::Indexed(left_family, _), Sort::Indexed(right_family, _)) =
+        if let (Sort::Indexed(left_family, _, _), Sort::Indexed(right_family, _, _)) =
             (self.sorts.find(&before_sort), self.sorts.find(&after_sort))
             && left_family == right_family
         {
             let mut trial = self.sorts.clone();
             if trial.unify(&before_sort, &after_sort).is_ok() {
-                if let Sort::Indexed(_, terms) = trial.find(&before_sort) {
+                if let Sort::Indexed(_, _, terms) = trial.find(&before_sort) {
                     before_index = Some(terms);
                 }
-                if let Sort::Indexed(_, terms) = trial.find(&after_sort) {
+                if let Sort::Indexed(_, _, terms) = trial.find(&after_sort) {
                     after_index = Some(terms);
                 }
                 *self.sorts = trial;
@@ -1990,14 +1990,21 @@ impl Walk<'_> {
             None
         };
         let predicate = match &fibre {
-            Some((index_vars, _, value_terms)) => self.fibre_predicate_text(
-                number,
-                &data,
-                value_terms,
-                index_vars,
-                &predicate.clone(),
-                &named,
-            )?,
+            Some((index_vars, _, value_terms)) => {
+                let sort_args = match self.sorts.find(&element) {
+                    Sort::Indexed(_, arguments, _) => arguments,
+                    _ => data.params.iter().cloned().map(Sort::Opaque).collect(),
+                };
+                self.fibre_predicate_text(
+                    number,
+                    &data,
+                    &sort_args,
+                    value_terms,
+                    index_vars,
+                    &predicate.clone(),
+                    &named,
+                )?
+            }
             None => self.predicate_text(
                 number,
                 "P",
@@ -2115,10 +2122,12 @@ impl Walk<'_> {
 
     /// The fibre motive of an indexed family: `fun (m : ℤ) (v : Vec A m) => body` with the
     /// conclusion's index variables read as the motive's own, one binder per index component.
+    #[allow(clippy::too_many_arguments)]
     fn fibre_predicate_text(
         &mut self,
         number: u32,
         data: &ast::Data,
+        sort_args: &[Sort],
         value_terms: &[Term],
         index_vars: &[Name],
         body: &Formula,
@@ -2166,7 +2175,7 @@ impl Walk<'_> {
         let hole = holes.holes[0].clone();
         let mut element_terms = value_terms.to_vec();
         element_terms.extend(index_leanes.iter().map(|lean| Term::Var(lean.clone())));
-        let element = Sort::Indexed(data.name.clone(), element_terms);
+        let element = Sort::Indexed(data.name.clone(), sort_args.to_vec(), element_terms);
         inner.bind(hole.clone(), element.clone());
         let normalized = self.env.normalize(&body)?;
         let mut recorded = Recorded::default();

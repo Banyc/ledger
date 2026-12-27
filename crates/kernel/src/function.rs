@@ -11,7 +11,7 @@ use ast::{
 };
 
 use crate::datatype::Datatypes;
-use crate::env::sort_of_name;
+use crate::env::{sort_of_name, sort_of_name_with};
 use crate::sort::Sort;
 use crate::subst::{
     Fresh, Holes, Instantiation, canonical_formula, free_vars, instantiate, instantiate_term,
@@ -48,6 +48,21 @@ pub fn substitute_sort(sort: &Sort, bound: &BTreeMap<Name, Sort>, parameters: &[
             Box::new(substitute_sort(left, bound, parameters)),
             Box::new(substitute_sort(right, bound, parameters)),
         ),
+        Sort::Applied(name, arguments) => Sort::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort(argument, bound, parameters))
+                .collect(),
+        ),
+        Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort(argument, bound, parameters))
+                .collect(),
+            terms.clone(),
+        ),
         other => other.clone(),
     }
 }
@@ -55,8 +70,19 @@ pub fn substitute_sort(sort: &Sort, bound: &BTreeMap<Name, Sort>, parameters: &[
 /// Replace each index variable in `sort` by the term its application bound.
 pub fn substitute_sort_terms(sort: &Sort, bound: &BTreeMap<Name, Term>) -> Sort {
     match sort {
-        Sort::Indexed(name, terms) => Sort::Indexed(
+        Sort::Applied(name, arguments) => Sort::Applied(
             name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_terms(argument, bound))
+                .collect(),
+        ),
+        Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_terms(argument, bound))
+                .collect(),
             terms
                 .iter()
                 .map(|term| substitute_index_terms(term, bound))
@@ -110,6 +136,9 @@ fn contains_unbound(formal: &Sort, parameters: &[Name], bound: &BTreeMap<Name, S
         Sort::Product(left, right) => {
             contains_unbound(left, parameters, bound) || contains_unbound(right, parameters, bound)
         }
+        Sort::Applied(_, arguments) | Sort::Indexed(_, arguments, _) => arguments
+            .iter()
+            .any(|argument| contains_unbound(argument, parameters, bound)),
         _ => false,
     }
 }
@@ -130,6 +159,21 @@ fn freshen(
         Sort::Product(left, right) => Sort::Product(
             Box::new(freshen(left, parameters, bound, sorts)),
             Box::new(freshen(right, parameters, bound, sorts)),
+        ),
+        Sort::Applied(name, arguments) => Sort::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| freshen(argument, parameters, bound, sorts))
+                .collect(),
+        ),
+        Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| freshen(argument, parameters, bound, sorts))
+                .collect(),
+            terms.clone(),
         ),
         other => other.clone(),
     }
@@ -173,10 +217,26 @@ pub fn match_formal(
             }
             other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
         },
-        Sort::Indexed(left_name, formal_terms) => match found {
-            Sort::Indexed(right_name, actual_terms)
-                if *left_name == right_name && formal_terms.len() == actual_terms.len() =>
+        Sort::Applied(left_name, formal_args) => match found {
+            Sort::Applied(right_name, actual_args)
+                if *left_name == right_name && formal_args.len() == actual_args.len() =>
             {
+                for (formal_arg, actual_arg) in formal_args.iter().zip(&actual_args) {
+                    match_formal(formal_arg, actual_arg, parameters, bound, sorts)?;
+                }
+                Ok(())
+            }
+            other => sorts.unify(&substitute_sort(formal, bound, parameters), &other),
+        },
+        Sort::Indexed(left_name, formal_args, formal_terms) => match found {
+            Sort::Indexed(right_name, actual_args, actual_terms)
+                if *left_name == right_name
+                    && formal_args.len() == actual_args.len()
+                    && formal_terms.len() == actual_terms.len() =>
+            {
+                for (formal_arg, actual_arg) in formal_args.iter().zip(&actual_args) {
+                    match_formal(formal_arg, actual_arg, parameters, bound, sorts)?;
+                }
                 for (formal_term, actual_term) in formal_terms.iter().zip(&actual_terms) {
                     if let Term::Var(name) = formal_term
                         && !sorts.is_meta(name)
@@ -267,6 +327,7 @@ fn bind_written_parameters(sort: &SortName, parameters: &[Name], bound: &mut BTr
 pub fn match_written(
     formal: &SortName,
     found: &Sort,
+    datatypes: &Datatypes,
     parameters: &[Name],
     bound: &mut BTreeMap<Name, Sort>,
     sorts: &mut crate::sort::Sorts,
@@ -275,10 +336,10 @@ pub fn match_written(
         bind_written_parameters(formal, parameters, bound);
         let found = sorts.find(found);
         if matches!(found, Sort::Var(_)) {
-            return sorts.unify(&found, &sort_of_name(formal));
+            return sorts.unify(&found, &sort_of_name_with(formal, Some(datatypes)));
         }
         return match found {
-            Sort::Indexed(got, indices)
+            Sort::Indexed(got, _, indices)
                 if got == *name
                     && indices.len() == terms.len()
                     && terms.iter().zip(&indices).all(|(written, actual)| {
@@ -310,7 +371,13 @@ pub fn match_written(
             )),
         };
     }
-    match_formal(&sort_of_name(formal), found, parameters, bound, sorts)
+    match_formal(
+        &sort_of_name_with(formal, Some(datatypes)),
+        found,
+        parameters,
+        bound,
+        sorts,
+    )
 }
 
 fn unify_or_embed(left: &Sort, right: &Sort, sorts: &mut crate::sort::Sorts) -> Result<(), String> {
@@ -533,7 +600,7 @@ impl Functions {
             arguments.push(match param {
                 Param::Value {
                     sort: Some(sort), ..
-                } => Formal::Value(sort_of_name(sort)),
+                } => Formal::Value(sort_of_name_with(sort, Some(datatypes))),
                 Param::Predicate { arity, .. } => Formal::Predicate(*arity),
                 Param::Value { sort: None, .. } => {
                     unreachable!("every parameter's sort is read above")
@@ -550,7 +617,10 @@ impl Functions {
             Registered {
                 signature: Signature {
                     arguments,
-                    result: function.result.as_ref().map(sort_of_name),
+                    result: function
+                        .result
+                        .as_ref()
+                        .map(|sort| sort_of_name_with(sort, Some(datatypes))),
                     parameters: parameters.to_vec(),
                     names,
                 },
@@ -1292,7 +1362,8 @@ fn size_component(
              definition at a declared sort"
         ));
     };
-    if sort != shape.sort {
+    let mut probe = crate::sort::Sorts::default();
+    if !probe.compatible(&sort, &shape.sort) {
         return Err(format!(
             "{name}'s measure `{measure}` reads `{parameter}`, at {sort}, and `{cited}` is defined on \
              {}: a measure into a declared sort is a definition of the sort it measures",

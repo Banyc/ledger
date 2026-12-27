@@ -597,6 +597,11 @@ fn each_refusal_names_its_reason() {
              data container",
         ),
         (
+            "data_applied_field_arity",
+            "wrap's field writes Tree(Int, Rat) and Tree takes 1 parameter(s), which this field \
+             supplies 2",
+        ),
+        (
             "data_field_non_container",
             "bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, \
              and Pair is no declared container the elimination descends into: a nested field is the \
@@ -1008,6 +1013,7 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_unsorted", "A"),
         ("data_field_forward_sort", "A"),
         ("data_field_parameters", "Both"),
+        ("data_applied_field_arity", "Wrap"),
         ("data_parameter_arguments", "Box"),
         ("data_field_set", "Bad"),
         ("data_field_non_container", "Bad"),

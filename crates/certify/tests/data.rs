@@ -2333,3 +2333,76 @@ fn the_match_term_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// Concrete sort arguments are emitted at `Datatype.List2 ℤ`, `Datatype.Pair2 ℤ ℚ`, `Datatype.Tree ℤ`,
+/// `Datatype.Vec ℤ (Datatype.Nat.succ n)` and the concrete Wrap fields, with their matches.
+#[test]
+fn a_concrete_sort_argument_emits_its_instantiated_types_and_matches() {
+    let scratch = Scratch::new("concrete-sort-argument-emit");
+    let main = installed_as(
+        &scratch,
+        "concrete_sort_argument.ledger",
+        "concrete_sort_argument",
+    );
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the concrete-sort fixture emits");
+    let module = std::fs::read_to_string(out.join("concrete_sort_argument.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive List2 (A : Type) where\n",
+        "inductive Pair2 (A : Type) (B : Type) where\n",
+        "inductive Tree (A : Type) where\n",
+        "inductive Vec (A : Type) : Nat → Type where\n",
+        "inductive Wrap where\n",
+        "theorem Wrap_wrap_injective (f0 : List2 ℤ) (g0 : List2 ℤ)",
+        "inductive Wrap2 where\n",
+        "theorem Wrap2_w_injective (f0 : Pair2 ℤ ℚ) (g0 : Pair2 ℤ ℚ)",
+        "def Head (xs : Datatype.List2 ℤ) : ℤ :=",
+        "def Length (xs : Datatype.List2 ℤ) : ℤ :=",
+        "def Fst (p : Datatype.Pair2 ℤ ℚ) : ℤ :=",
+        "def Pay (t : Datatype.Tree ℤ) : ℤ :=",
+        "def HeadV {n : Datatype.Nat} (v : Datatype.Vec ℤ (Datatype.Nat.succ n)) : ℤ :=",
+        "def Nested (xs : Datatype.List2 ℤ) : ℤ :=",
+        "theorem List2_head_self",
+        "def Unwrap (w : Datatype.Wrap) : ℤ :=",
+        "def Unwrap2 (w : Datatype.Wrap2) : ℤ :=",
+        "theorem Wrap_cons",
+        "theorem Wrap2_mk",
+        "| Datatype.List2.cons a (Datatype.List2.cons b rest) => b",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The concrete-sort fixture builds under the pin: the instantiated definitions, nested patterns,
+/// induction and the ordinary applied-sort fields all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_concrete_sort_argument_fixture_builds_in_lean() {
+    let scratch = Scratch::new("concrete-sort-argument-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "concrete_sort_argument.ledger",
+        "concrete_sort_argument",
+    );
+    for line in [
+        "inductive List2 (A : Type) where",
+        "def Head (xs : Datatype.List2 ℤ) : ℤ",
+        "def Length",
+        "def Fst (p : Datatype.Pair2 ℤ ℚ)",
+        "def Pay (t : Datatype.Tree ℤ)",
+        "def HeadV",
+        "def Nested",
+        "theorem List2_head_self",
+        "inductive Wrap where",
+        "inductive Wrap2 where",
+        "def Unwrap",
+        "def Unwrap2",
+        "theorem Wrap_cons",
+        "theorem Wrap2_mk",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

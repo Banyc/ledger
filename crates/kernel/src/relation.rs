@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Atom, Bind, Formula, Name, Param, Relation, RelationClause, SortName, Term};
 
-use crate::env::{Signature, sort_of_name};
+use crate::env::Signature;
 use crate::scheme::Instantiation;
 use crate::sort::{Scope, Sort, Sorts};
 use crate::subst::{Fresh, substitute};
@@ -533,7 +533,7 @@ fn check_clause(
     }
     let mut scope = Scope::default();
     for (var, sort) in &variables {
-        scope.bind(var.clone(), sort_of_name(sort));
+        scope.bind(var.clone(), env.sort_of_name(sort));
     }
     let mut premises = Vec::with_capacity(clause.premises.len());
     let mut recursive = Vec::with_capacity(clause.premises.len());
@@ -562,7 +562,7 @@ fn check_clause(
                             )
                         })?;
                 let instantiated = crate::function::written_sort_with(written, &provided)?;
-                let wanted = sort_of_name(&instantiated);
+                let wanted = env.sort_of_name(&instantiated);
                 let found = sorts.find(&found);
                 sorts.unify(&found, &wanted).map_err(|_| {
                     format!(
@@ -611,7 +611,7 @@ fn check_clause(
             })?;
         let (column_name, written) = &held.columns[column];
         let instantiated = crate::function::written_sort_with(written, &column_arguments)?;
-        let wanted = sort_of_name(&instantiated);
+        let wanted = env.sort_of_name(&instantiated);
         let found = sorts.find(&found);
         sorts.unify(&found, &wanted).map_err(|_| {
             if matches!(written, SortName::Indexed(..)) {

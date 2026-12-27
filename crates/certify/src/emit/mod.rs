@@ -1503,7 +1503,7 @@ fn quotient_declaration(
     }
     for (name, params) in facts {
         let mut scope = Scope::default();
-        bind_params(&mut scope, &params, sorts);
+        bind_params(&mut scope, &params, env, sorts);
         let collected = Collected::default();
         signatures.record(&name, &params, &scope, &collected, sorts);
     }
@@ -5327,7 +5327,7 @@ fn function_body(
         .transpose()?;
     let mut collected = Collected::default();
     let mut parameters = Scope::default();
-    kernel::env::bind_params(&mut parameters, &function.params, sorts);
+    kernel::env::bind_params(&mut parameters, &function.params, env, sorts);
     let result_sort = function
         .result
         .as_ref()
@@ -5379,7 +5379,14 @@ fn function_body(
             arm.clone()
         };
         let saved = sorts.refinements().to_vec();
-        check::enter_arm_refinement(env, sorts, matched, clause, &arm.patterns);
+        let entered = check::enter_arm_refinement(env, sorts, matched, clause, &arm.patterns);
+        if entered
+            .as_ref()
+            .is_some_and(|(apartness, _, _)| apartness.is_some())
+        {
+            sorts.restore_refinements(saved);
+            continue;
+        }
         if !arm.binders.contains(&function.matched) {
             let pattern = kernel::env::pattern::arm_term(
                 env.datatypes(),
@@ -5793,7 +5800,7 @@ fn termination_text(
     };
     let mut recorded = Recorded::default();
     let mut scope = Scope::default();
-    kernel::env::bind_params(&mut scope, &function.params, sorts);
+    kernel::env::bind_params(&mut scope, &function.params, env, sorts);
     let mut components = Vec::with_capacity(measure.components.len());
     for component in &measure.components {
         kernel::env::sort_of(component, &scope, env, sorts, &mut recorded)?;

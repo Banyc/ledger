@@ -1,0 +1,4 @@
+# A field of another declared sort at concrete arguments is applied at one argument per parameter
+# that sort declares: `Tree` takes one and `wrap` writes `Tree(Int, Rat)` with two.
+data Tree(A) = leaf | node(Tree(A), A, Tree(A))
+data Wrap = wrap(Tree(Int, Rat))

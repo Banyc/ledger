@@ -1,0 +1,78 @@
+# A declared sort at concrete sort arguments carries those arguments into its fields, match arms,
+# nested pattern clause sorts and induction: `List2(Int)`, `Pair2(Int, Rat)`, `Tree(Int)` and
+# `Vec(Int, Nat_succ(n))` are matched and eliminated at their instantiations, and a field of another
+# declared parameterized sort at concrete arguments is an ordinary non-recursive field.
+# `docs/plan/expressiveness-next18.md` §1 states the form.
+data List2(A) = nil | cons(A, List2(A))
+data Pair2(A, B) = mk(A, B)
+data Tree(A) = leaf(A) | node(Tree(A), A, Tree(A))
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+def Head(xs : List2(Int)) : Int =
+  match xs with
+  | nil => 0
+  | cons(a, rest) => a
+
+def Length(xs : List2(Int)) : Int =
+  match xs with
+  | nil => 0
+  | cons(a, rest) => 1 + Length(rest)
+
+def Fst(p : Pair2(Int, Rat)) : Int =
+  match p with
+  | mk(a, b) => a
+
+def Pay(t : Tree(Int)) : Int =
+  match t with
+  | leaf(a) => a
+  | node(l, x, r) => x
+
+def HeadV(v : Vec(Int, Nat_succ(n))) : Int =
+  match v with
+  | vnil => 0
+  | vcons(x, xs) => x
+
+def Nested(xs : List2(Int)) : Int =
+  match xs with
+  | nil => 0
+  | cons(a, nil) => a
+  | cons(a, cons(b, rest)) => b
+
+lemma Head_cons:
+  prove: Head(List2_cons(4, List2_nil)) = 4
+  proof:
+    1. Head(List2_cons(4, List2_nil)) = 4 by eq_refl
+
+lemma Nested_cons:
+  prove: Nested(List2_cons(4, List2_cons(7, List2_nil))) = 7
+  proof:
+    1. Nested(List2_cons(4, List2_cons(7, List2_nil))) = 7 by eq_refl
+
+lemma List2_head_self:
+  given 1: Head(List2_nil) = Head(List2_nil)
+  given 2: all a in Z: all rest in List2(Z): Head(rest) = Head(rest) => Head(List2_cons(a, rest)) = Head(List2_cons(a, rest))
+  prove: all xs in List2(Int): Head(xs) = Head(xs)
+  proof:
+    3. all xs in List2(Int): Head(xs) = Head(xs) by data_induction(1, 2, P = Head(xs) = Head(xs))
+
+data Wrap = wrap(List2(Int))
+data Wrap2 = w(Pair2(Int, Rat))
+
+def Unwrap(w : Wrap) : Int =
+  match w with
+  | wrap(xs) => Head(xs)
+
+def Unwrap2(w : Wrap2) : Int =
+  match w with
+  | w(p) => Fst(p)
+
+lemma Wrap_cons:
+  prove: Unwrap(Wrap_wrap(List2_cons(3, List2_nil))) = 3
+  proof:
+    1. Unwrap(Wrap_wrap(List2_cons(3, List2_nil))) = 3 by eq_refl
+
+lemma Wrap2_mk:
+  prove: Unwrap2(Wrap2_w(Pair2_mk(5, 1))) = 5
+  proof:
+    1. Unwrap2(Wrap2_w(Pair2_mk(5, 1))) = 5 by eq_refl

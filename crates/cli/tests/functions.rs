@@ -237,7 +237,7 @@ fn a_measure_into_a_declared_sort_emits_termination_by_the_definition() {
         "the citing definition does not read the measure's own module: {module}"
     );
     assert!(
-        module.contains("def Count_set {α"),
+        module.contains("def Count_set (t : data.tree.Datatype.Tree (Set (Set ℤ))) : ℤ"),
         "the same measure at a second instantiation is not emitted: {module}"
     );
     assert!(

@@ -154,9 +154,15 @@ impl Datatypes {
     pub fn clauses(&self, sort: &SortName) -> Option<Clauses> {
         match sort {
             // A declared sort is written bare or at its parameters, and both are the declaration.
-            SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
-                self.sorts.get(name).map(Clauses::declared)
-            }
+            SortName::Opaque(name) => self.sorts.get(name).map(Clauses::declared),
+            SortName::Applied(name, arguments) => self
+                .sorts
+                .get(name)
+                .map(|data| Clauses::declared(&at(data, arguments))),
+            SortName::Indexed(name, arguments, _) => self
+                .sorts
+                .get(name)
+                .map(|data| Clauses::declared(&at(data, arguments))),
             SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
             SortName::Product(left, right) => {
                 Some(Clauses::product((**left).clone(), (**right).clone()))
@@ -288,9 +294,48 @@ impl Datatypes {
                 }
                 let sorts: Vec<SortName> = args[..data.params.len()]
                     .iter()
-                    .map(crate::datatype::sort_of_term)
+                    .map(|argument| self.sort_of_argument(argument))
                     .collect::<Option<_>>()?;
                 Some((at(data, &sorts), sorts))
+            }
+            _ => None,
+        }
+    }
+
+    /// The sort a term written as a sort argument names: a row, a carrier or parameter, or a
+    /// declared sort the registry knows applied to its arguments.
+    fn sort_of_argument(&self, term: &Term) -> Option<SortName> {
+        match term {
+            Term::Ints => Some(SortName::Int),
+            Term::Rats => Some(SortName::Rat),
+            Term::Reals => Some(SortName::Real),
+            Term::Complexes => Some(SortName::Complex),
+            Term::Any => Some(SortName::Any),
+            Term::Var(name) | Term::Opaque(name) => Some(
+                ast::sort::named(name)
+                    .map(|row| row.sort)
+                    .unwrap_or_else(|| SortName::Opaque(name.clone())),
+            ),
+            Term::Power(inner) => Some(SortName::Set(Box::new(self.sort_of_argument(inner)?))),
+            Term::Seq(sort) => Some(SortName::Seq(sort.clone())),
+            Term::Universe(inner) => Some(SortName::Set(Box::new(self.sort_of_argument(inner)?))),
+            Term::Call(name, args) => {
+                let data = self.sorts.get(name)?;
+                let leading = data.params.len();
+                let arguments: Vec<SortName> = args
+                    .get(..leading)?
+                    .iter()
+                    .map(|argument| self.sort_of_argument(argument))
+                    .collect::<Option<_>>()?;
+                if data.indexed() {
+                    Some(SortName::Indexed(
+                        name.clone(),
+                        arguments,
+                        args[leading..].to_vec(),
+                    ))
+                } else {
+                    Some(SortName::Applied(name.clone(), arguments))
+                }
             }
             _ => None,
         }
@@ -361,10 +406,7 @@ pub fn at(data: &Data, args: &[SortName]) -> Data {
         None => sort.clone(),
     };
     rewritten(data, &|field| {
-        (
-            substituted(&field.sort, &substitute),
-            field.arguments.clone(),
-        )
+        (substituted(&field.sort_name(), &substitute), Vec::new())
     })
 }
 
@@ -427,14 +469,32 @@ pub fn constructor_term(data: &Data, index: usize, fields: Vec<Term>) -> Term {
 /// name is, and every other sort its own constant. The declared sort and a parameter are both names,
 /// which is why the induction principle quantifies a field over `Tree` and `A` and not over a coding.
 pub fn field_set(field: &Field) -> Term {
-    match &field.sort {
-        SortName::Opaque(name) | SortName::Applied(name, _) => Term::Var(name.clone()),
-        SortName::Indexed(name, arguments, terms) => {
-            let mut written: Vec<Term> = arguments.iter().map(ast::sort::constant).collect();
-            written.extend(terms.iter().cloned());
-            Term::Call(name.clone(), written)
+    fn mentions_opaque(sort: &SortName) -> bool {
+        match sort {
+            SortName::Opaque(_) => true,
+            SortName::Applied(_, arguments) | SortName::Indexed(_, arguments, _) => {
+                arguments.iter().any(mentions_opaque)
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => mentions_opaque(inner),
+            SortName::Product(left, right) => mentions_opaque(left) || mentions_opaque(right),
+            _ => false,
         }
-        other => ast::sort::constant(other),
+    }
+    match &field.sort {
+        SortName::Opaque(name) => Term::Var(name.clone()),
+        SortName::Applied(name, arguments) if arguments.iter().any(mentions_opaque) => {
+            Term::Var(name.clone())
+        }
+        SortName::Applied(..)
+        | SortName::Indexed(..)
+        | SortName::Seq(_)
+        | SortName::Set(_)
+        | SortName::Product(..)
+        | SortName::Int
+        | SortName::Rat
+        | SortName::Real
+        | SortName::Complex
+        | SortName::Any => ast::sort::constant(&field.sort),
     }
 }
 
