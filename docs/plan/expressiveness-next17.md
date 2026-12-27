@@ -1,0 +1,148 @@
+# What is left of first-order expressiveness, after the dependent match and the parameterised set constant
+
+The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
+base of the definition form. The last plan closed the dependent match (Y1) and the set constant of a
+parameterised indexed sort, restoring the carrier-parameterised `Id(A, x : Nat, y : Nat)` (Y2), with
+the `Vec`/`Fin`/`Id` library in `std/data/` (at the baseline `7acd5a33`: **61 files, 1388
+declarations / 0 refused, 1159 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**). Probing
+the tip binary for this plan found four remaining first-order shapes, each measured:
+
+- **a product sort has no elimination** — `def First(p : A * B) : A = match p with | pair(a, b) =>
+  a` refuses `First matches on p, whose sort A * B is no declared inductive sort`, and
+  `first(pair(a, b))` refuses `first is not a set`: `pair(a, b)` is a term at `T * U` and
+  `pair_in`/`pair_out` state membership in `pair_set(A, B)`, but no pattern or projection reads a
+  pair's components back, so a definition cannot destructure a product and
+  `pair(a, b) = pair(c, d)` does not yield `a = c` (no injectivity law or projection). Already
+  checking: `all p in pair_set(A, B): p = p`, `pair(a, b) = pair(a, b)`, and `data PairBox(A) =
+  pb(A * A)`;
+- **no nested constructor pattern** — `match n with | zero => 0 | succ(zero) => 1 | succ(succ(k))
+  => 2` refuses at the parser (`a declaration was expected`): a match arm binds its fields as plain
+  names (or `_`), so a nested case must be a nested `match` term, and a `def`'s arms cannot inspect
+  a field's constructors;
+- **a declared container with more than one parameter cannot nest a field** — `data Two(A, B) =
+  two(A, B)` with `data Tree(A) = leaf | node(Two(Tree(A), A))` refuses `node's field writes
+  Two(Tree(A), A) and Two(Tree(A), A) is Two applied to the declared sort, and Two is no declared
+  container the elimination descends into: a nested field is the declared sort under `Seq` steps or
+  a declared one-parameter data container`: a nested recursive field is the declared sort under
+  `Seq` or a one-parameter container only, so a tree whose node holds a pair of subtrees and a
+  payload (or any container with a fixed parameter beside the recursive one) is unwritable;
+- **no value parameter or index at a declaration's carrier sort** — `data Tagged(A, x : A) =
+  tagged` refuses `Tagged's value parameter x is written at A, and a value parameter is an Int or a
+  declared data sort applied to the family's own parameters`, and `data Eq(A, x : A, y : A) = refl
+  at x = y` refuses `Eq's index x is written at A, and an indexed family's index is an Int: a sort
+  index (a family indexed by types) stays out of scope`. A carrier's elements are opaque
+  first-order values; the equality family at a carrier (`Eq(A, x, y)`) and a sort tagged by a
+  carrier value (`Tagged(A, x)`) are unwritable though `Id(A, x : Nat, y : Nat)` works at `Nat`.
+
+Already working at the baseline (so not gaps): `_` wildcard binders in match arms; a non-dependent
+match term on a compound scrutinee in a statement or a parenthesised def body (`(match Nat_succ(n)
+with | zero => 0 | succ(k) => 1)` checks); `all p in pair_set(A, B): p = p`; `data PairBox(A) =
+pb(A * A)`; and `data VecI(A, n : Int) = vnil at n = 0 | vcons(A, VecI(A, k)) at n = k + 1` with a
+structural `LenI`.
+
+## 1. A product sort is eliminated by its pair (`match`, projections)
+
+Let a product sort `T * U` be read by `match` with its one constructor `pair(a, b)`: an arm binds
+the pair's two components at `T` and `U`, in a definition's arms, in a match term and in a
+statement. Then `def First(p : A * B) : A = match p with | pair(a, b) => a` and `def Second(p : A
+* B) : B = match p with | pair(a, b) => b` check, `match p with | pair(a, b) => pair(b, a)` is an
+involution, and the projections can be library definitions with the definitional equations
+`First(pair(a, b)) = a` and `Second(pair(a, b)) = b`. `Pair_inj` (`pair(a, b) = pair(c, d)` gives
+`a = c && b = d`) and `Pair_eta` (`pair(First(p), Second(p)) = p`) check and build. The emitted
+Lean is Lean's own product: the pattern `match p with | (a, b) => …` (or `Prod.fst`/`Prod.snd` for
+a projection), with no new rule — `rules` stays **38**. An arm naming a constructor other than
+`pair`, an arm with the wrong binder count, and a projection applied to a non-product are refused
+with pinned messages. Fixture `tests/data/product_elimination.ledger`, pinned in the CLI and
+certify tests with a Lean build; the `Pair` laws land in `std/` (`std/set/terms.ledger` or a new
+`std/data/pair.ledger`, included from the library) with the counts updated.
+
+## 2. Nested constructor patterns in `match`
+
+Let a match arm's field position take a **pattern**, not only a binder: a name or `_` binds the
+field, and a constructor pattern `c(p…)` matches a field of a declared sort by its constructor with
+its own sub-patterns, nested arbitrarily (`match n with | zero => 0 | succ(zero) => 1 |
+succ(succ(k)) => 2`). A match may list several arms for the same outer constructor; the arm set
+must be exhaustive and non-overlapping, with `_` covering the remainder. A dependent match
+substitutes the whole nested pattern term for the scrutinee variable in the result sort
+(`succ(zero)` refines `n` to `Nat_succ(Nat_zero)`), a structural recursion descends a binder inside
+any nesting depth, and a definition's arm equations reduce by instantiating the pattern. The
+emitted Lean writes Lean's own nested patterns. Refusals pinned with exact messages: a nested arm
+set that leaves a constructor uncovered, overlapping patterns for one constructor, and a
+constructor pattern whose field sort is another sort. A pinned `dependent_match_pattern`-style
+refusal stays for a pattern that does not determine the result sort. Fixture
+`tests/data/nested_pattern.ledger` with a structural definition over `Nat`, a dependent match in a
+statement and in a definition whose result sort is refined by a nested pattern, and a lemma proved
+by nested-arm case analysis; pinned in the CLI and certify tests with a Lean build.
+
+## 3. A nested field under a declared container with more than one parameter
+
+Generalize a nested recursive field from `Seq` steps and one-parameter containers `C(Tree(A))` to a
+declared data container with any number of parameters, where exactly one parameter position carries
+the declared sort at the declaration's own parameters and the remaining positions carry the
+declaration's own sort parameters or built-in sorts:
+
+```
+data Two(A, B) = two(A, B)
+data Tree(A) = leaf | node(Two(Tree(A), A))
+```
+
+`node`'s field is `Two(Tree(A), A)`: the first `Two` parameter is the declared sort at `A` and the
+second is `A` (or another built-in sort). The container's own induction is the field's hypothesis:
+each `Two` constructor's recursive position satisfies the motive and the fixed parameters
+instantiate it, so `Tree`'s `data_induction` step assumes `all u in Tree(A): P(u) => …` at the
+`Two(Tree(A), A)` field. `data_inj` and `data_disjoint` work at `Tree` as at a plain declared sort,
+and the emitted Lean nested inductive with `Two` applied to the recursive sort and the payload sort
+builds under the pin with Lean's nested recursor. A field whose container has no parameter carrying
+the declared sort, a container carrying the declared sort at two parameters, or a parameter
+argument that is not a declaration parameter or built-in sort is refused with a pinned message.
+Fixture `tests/data/nested_multi_container.ledger` with `Two`, `Tree`, its principle, a definition
+and a `data_inj`/`data_disjoint` use; pinned in the CLI and certify tests with a Lean build. The
+`Seq` and one-parameter container fixtures stay unchanged.
+
+## 4. A value parameter or index at a declaration's carrier sort
+
+Let a declaration's own sort parameter be a value sort both in a value parameter (`data Tagged(A, x
+: A) = tagged`) and as an index sort (`data Eq(A, x : A, y : A) = refl at x = y`). The carrier is
+opaque: it has no constructors, no numeral reading and no apartness; an index at the carrier
+refines by an equality constraint (`x = y` for `Eq`'s diagonal), a constructor-introduced index
+variable at the carrier is typed at the carrier, `data_induction` binds the fresh `k : A` in its
+step, and `z_in` reads constructor membership at the parameterised bare sort. The emitted Lean is
+Lean's own polymorphic `inductive Tagged (A : Type) (x : A) : Type` and `inductive Eq (A : Type) :
+A → A → Type with | refl : {k : A} → Eq A k k`, with the four laws, and it builds under the pin.
+The boundary stays: an index written at a literal compound sort (`Seq Int`, `Set Int`) is still
+refused with its existing message — only a declaration's own carrier parameter `A` is accepted; a
+value parameter or index at a second carrier or compound sort is refused with a pinned message.
+Fixture `tests/data/carrier_parameter.ledger` with `Tagged(A, x)` and a reader, `Eq(A, x, y)` with
+`Eq_principle`, `Symm`, `Trans`, `Eq_subst`, diagonal membership and a dependent match at the
+carrier index; pinned in the CLI and certify tests with a Lean build. `std/data/id.ledger` keeps
+`Id(A, x : Nat, y : Nat)` unchanged; `std/data/eq.ledger` (or an addition to `std/data/id.ledger`
+beside it) declares the carrier equality `Eq(A, x : A, y : A)` with `Eq_principle`, `Eq_symm`,
+`Eq_trans`, `Eq_subst` and is included from `std/data/mod.ledger`, with the counts updated.
+
+## 5. The boundary and the record
+
+Unchanged and still refused with their fixtures: a function sort, lambdas, `funext`, a term-family
+parameter (`f/1`), quantification over a function or a relation; a sort/type index written at a
+compound sort; coinduction; a `Set` field of a recursive sort; a propositional index equality
+between sorts; a general termination prover; a decision beyond the five primitives. `ledger rules`
+stays **38**, `ledger primitives` **5**, no `axiom`, no `source: lean:`/`from: lean:`, no
+name-keyed branch; existing `std/` statements are unchanged and none is weakened.
+`docs/plan/expressiveness-next17.md` records each item's landed / reduced / kept outcome with its
+exact statement, refusal message and measured effect: the counts before (at `7acd5a33`: 61 files,
+1388 declarations, 1159 proved, 38 rules, 5 primitives, 0 unbacked) and after with the arithmetic,
+the fixtures and refusals, and the library map in `docs/shape.md`. Every count in `README.md`,
+`docs/` and `crates/cli/tests/tree.rs` equals the binary. The full certify profile
+(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
+is run to completion at the tip and recorded.
+
+## Order and acceptance
+
+**Z1** the product sort's `pair` elimination and projections → **Z2** nested constructor patterns →
+**Z3** a nested field under a multi-parameter declared container → **Z4** carrier-sorted value
+parameters and indices (the equality family at a carrier) → **Z5** the boundary, record and release
+gate. Z2 builds on Z1 for `pair` patterns; Z3 and Z4 are independent.
+
+Each item: `ledger check std/main.ledger` exits 0 with 0 refused and 0 attributed, the emitted Lean
+builds under the pin, existing statements are unchanged, and any law that resists is recorded with
+its exact statement and obstruction rather than weakened. `ledger rules` stays **38** and
+`primitives` **5** unless a fact becomes a definition, which is recorded with its arithmetic.
