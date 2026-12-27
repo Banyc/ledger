@@ -659,6 +659,8 @@ pub fn constructor_result_index(
 /// constructors: different constructors at a position, or the same constructor with an apart field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Apartness {
+    /// Two affine `Int` index terms whose linear equation has no integer solution.
+    Arithmetic { left: Term, right: Term },
     Disjoint {
         left: Name,
         left_fields: Vec<Term>,
@@ -791,7 +793,16 @@ pub fn refine_index_arm(
     for component in 0..components {
         let refined = sorts.refine_index(&index[component]);
         let expected = crate::sort::normalize_index(&constraint[component]);
-        let apart = index_apartness(datatypes, family, component, &refined, &expected);
+        let apart =
+            index_apartness(datatypes, family, component, &refined, &expected).or_else(|| {
+                let parameter = datatypes.all().get(family)?.indices.get(component)?;
+                (matches!(parameter.sort, SortName::Int)
+                    && crate::sort::affine_conflict(&refined, &expected))
+                .then(|| Apartness::Arithmetic {
+                    left: refined.clone(),
+                    right: expected.clone(),
+                })
+            });
         if apartness.is_none() {
             apartness = apart.clone();
         }

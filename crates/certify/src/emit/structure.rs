@@ -650,6 +650,9 @@ impl Walk<'_> {
         }
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
         ctx.qualify(self.named);
+        for name in self.scope.names() {
+            ctx.push_local(name.clone(), name);
+        }
         ctx.formula(held)
     }
 

@@ -281,6 +281,9 @@ impl Sorts {
         if index_equal(&left, &right) {
             return Ok(());
         }
+        if let Some(result) = self.affine_unify(&left, &right) {
+            return result;
+        }
         match (&left, &right) {
             (Term::Var(name), _) if self.metas.contains_key(name) => {
                 if self.meta_occurs(name, &right) {
@@ -316,6 +319,83 @@ impl Sorts {
             }
             _ => Err(format!("index {left} is not {right}")),
         }
+    }
+
+    /// Unify affine `Int` index terms by solving one term metavariable over the integers;
+    /// a coefficient that does not divide the rest has no integer solution, and a non-affine or
+    /// multi-metavariable equation falls through to the structural cases.
+    fn affine_unify(&mut self, left: &Term, right: &Term) -> Option<Result<(), String>> {
+        let left_affine = affine_term(left)?;
+        let right_affine = affine_term(right)?;
+        let difference = affine_subtract(left_affine, right_affine);
+        let metas: BTreeSet<Name> = difference
+            .coefficients
+            .keys()
+            .filter(|name| self.metas.contains_key(*name))
+            .cloned()
+            .collect();
+        if metas.is_empty() {
+            if difference.constant == 0 && difference.coefficients.is_empty() {
+                return Some(Ok(()));
+            }
+            return Some(Err(format!("index {left} is not {right}")));
+        }
+        if metas.len() != 1 {
+            return None;
+        }
+        let meta = metas.into_iter().next()?;
+        let coefficient = *difference.coefficients.get(&meta)?;
+        if coefficient == 0 {
+            return None;
+        }
+        if difference.constant % coefficient != 0 {
+            return Some(Err(format!("index {left} is not {right}")));
+        }
+        let mut solved: std::collections::BTreeMap<Name, i128> = std::collections::BTreeMap::new();
+        for (name, held) in &difference.coefficients {
+            if name == &meta {
+                continue;
+            }
+            if held % coefficient != 0 {
+                return Some(Err(format!("index {left} is not {right}")));
+            }
+            let value = -(held / coefficient);
+            if value != 0 {
+                solved.insert(name.clone(), value);
+            }
+        }
+        let Some(constant) = i64::try_from(-(difference.constant / coefficient)).ok() else {
+            return Some(Err(format!("index {left} is not {right}")));
+        };
+        let mut terms: Vec<Term> = Vec::new();
+        for (name, value) in &solved {
+            let Ok(value) = i64::try_from(*value) else {
+                return Some(Err(format!("index {left} is not {right}")));
+            };
+            terms.push(if value == 1 {
+                Term::Var(name.clone())
+            } else {
+                Term::Mul(
+                    Box::new(Term::Int(value)),
+                    Box::new(Term::Var(name.clone())),
+                )
+            });
+        }
+        if constant != 0 || terms.is_empty() {
+            terms.push(Term::Int(constant));
+        }
+        let mut held = terms.remove(0);
+        for term in terms {
+            held = Term::Add(Box::new(held), Box::new(term));
+        }
+        let held = normalize_index(&held);
+        if self.meta_occurs(&meta, &held) {
+            return Some(Err(format!(
+                "value parameter {meta} occurs in {held}, and no binding makes a term its own part"
+            )));
+        }
+        self.metas.insert(meta, Some(held));
+        Some(Ok(()))
     }
 
     /// Whether a term mentions one of this table's term metavariables.
@@ -586,7 +666,145 @@ impl Sorts {
 /// Whether two index terms are the same index: constant arithmetic over integer literals folds, so
 /// `0 + 1` and `1` are one index and a `match`-free constructor application unifies with a literal.
 pub fn index_equal(left: &Term, right: &Term) -> bool {
-    normalize_index(left) == normalize_index(right)
+    let left = normalize_index(left);
+    let right = normalize_index(right);
+    if left == right {
+        return true;
+    }
+    let (Some(left), Some(right)) = (affine_term(&left), affine_term(&right)) else {
+        return false;
+    };
+    if left.constant != right.constant {
+        return false;
+    }
+    let mut difference = left.coefficients;
+    for (name, coefficient) in right.coefficients {
+        *difference.entry(name).or_insert(0) -= coefficient;
+    }
+    difference.values().all(|coefficient| *coefficient == 0)
+}
+
+/// An affine reading of an `Int` index term: coefficients by variable and a constant.
+struct AffineTerm {
+    coefficients: std::collections::BTreeMap<Name, i128>,
+    constant: i128,
+}
+
+fn affine_term(term: &Term) -> Option<AffineTerm> {
+    Some(match term {
+        Term::Int(value) => AffineTerm {
+            coefficients: std::collections::BTreeMap::new(),
+            constant: i128::from(*value),
+        },
+        Term::Var(name) => AffineTerm {
+            coefficients: [(name.clone(), 1)].into_iter().collect(),
+            constant: 0,
+        },
+        Term::Add(a, b) => {
+            let a = affine_term(a)?;
+            let b = affine_term(b)?;
+            let mut coefficients = a.coefficients;
+            for (name, coefficient) in b.coefficients {
+                *coefficients.entry(name).or_insert(0) += coefficient;
+            }
+            AffineTerm {
+                coefficients,
+                constant: a.constant.checked_add(b.constant)?,
+            }
+        }
+        Term::Sub(a, b) => {
+            let a = affine_term(a)?;
+            let b = affine_term(b)?;
+            let mut coefficients = a.coefficients;
+            for (name, coefficient) in b.coefficients {
+                *coefficients.entry(name).or_insert(0) -= coefficient;
+            }
+            AffineTerm {
+                coefficients,
+                constant: a.constant.checked_sub(b.constant)?,
+            }
+        }
+        Term::Mul(a, b) => {
+            let a = affine_term(a)?;
+            let b = affine_term(b)?;
+            let a_variable = a.coefficients.values().any(|coefficient| *coefficient != 0);
+            let b_variable = b.coefficients.values().any(|coefficient| *coefficient != 0);
+            if a_variable && b_variable {
+                return None;
+            }
+            if a_variable {
+                AffineTerm {
+                    coefficients: a
+                        .coefficients
+                        .into_iter()
+                        .filter_map(|(name, coefficient)| {
+                            coefficient
+                                .checked_mul(b.constant)
+                                .map(|value| (name, value))
+                        })
+                        .collect(),
+                    constant: 0,
+                }
+            } else if b_variable {
+                AffineTerm {
+                    coefficients: b
+                        .coefficients
+                        .into_iter()
+                        .filter_map(|(name, coefficient)| {
+                            coefficient
+                                .checked_mul(a.constant)
+                                .map(|value| (name, value))
+                        })
+                        .collect(),
+                    constant: 0,
+                }
+            } else {
+                AffineTerm {
+                    coefficients: std::collections::BTreeMap::new(),
+                    constant: a.constant.checked_mul(b.constant)?,
+                }
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// The difference of two affine forms, the one place its coefficients and constant are written.
+fn affine_subtract(mut left: AffineTerm, right: AffineTerm) -> AffineTerm {
+    for (name, coefficient) in right.coefficients {
+        *left.coefficients.entry(name).or_insert(0) -= coefficient;
+    }
+    left.coefficients.retain(|_, coefficient| *coefficient != 0);
+    left.constant -= right.constant;
+    left
+}
+
+/// Whether two affine `Int` index terms have no integer solution: the linear Diophantine equation
+/// `left = right` is solvable exactly when the gcd of its variable coefficients divides its
+/// constant. A non-affine term is not decided here, so it stays reachable.
+pub fn affine_conflict(left: &Term, right: &Term) -> bool {
+    let (Some(left), Some(right)) = (affine_term(left), affine_term(right)) else {
+        return false;
+    };
+    let difference = affine_subtract(left, right);
+    let mut gcd = 0i128;
+    for coefficient in difference.coefficients.values() {
+        if *coefficient == 0 {
+            continue;
+        }
+        let mut a = gcd.abs();
+        let mut b = coefficient.abs();
+        while b != 0 {
+            let remainder = a % b;
+            a = b;
+            b = remainder;
+        }
+        gcd = a;
+    }
+    if gcd == 0 {
+        return difference.constant != 0;
+    }
+    difference.constant % gcd != 0
 }
 
 /// One variable in an index term replaced by a term, for an arm's refinement.

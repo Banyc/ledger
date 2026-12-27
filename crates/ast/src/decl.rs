@@ -827,15 +827,31 @@ impl Data {
                             &mut value_vars,
                         )?;
                     } else {
+                        let affine = int_index_affine(&constraint.value).map_err(|issue| match issue {
+                            IntAffineIssue::NonArithmetic(term) => format!(
+                                "{}'s constraint `{} = {}` writes {term}, and an Int index constraint \
+                                 is integer arithmetic over Int variables and numerals",
+                                constructor.name, constraint.name, constraint.value
+                            ),
+                            IntAffineIssue::NonAffine => format!(
+                                "{}'s constraint `{} = {}` is not affine, and an Int index constraint \
+                                 is affine over Int variables and numerals",
+                                constructor.name, constraint.name, constraint.value
+                            ),
+                        })?;
                         index_vars(&constraint.value, &mut value_vars);
                         for variable in &value_vars {
                             if !bound.contains(variable) && !named.contains(variable) {
-                                return Err(format!(
-                                    "{}'s constraint `{} = {}` mentions {variable}, which no field's \
-                                     index binds, so it does not determine the constructor's result \
-                                     index",
-                                    constructor.name, constraint.name, constraint.value
-                                ));
+                                let coefficient =
+                                    affine.coefficients.get(variable).copied().unwrap_or(0);
+                                if coefficient == 0 {
+                                    return Err(format!(
+                                        "{}'s constraint `{} = {}` mentions {variable}, which no field's \
+                                         index binds, so it does not determine the constructor's result \
+                                         index",
+                                        constructor.name, constraint.name, constraint.value
+                                    ));
+                                }
                             }
                         }
                     }
@@ -3755,7 +3771,11 @@ pub fn constructor_fresh_vars(
     let Some(index) = data.index() else {
         return Vec::new();
     };
-    if data.index_data(index, containers).is_none() && !data.carrier_parameter(&index.sort) {
+    let int_index = matches!(index.sort, SortName::Int);
+    if !int_index
+        && data.index_data(index, containers).is_none()
+        && !data.carrier_parameter(&index.sort)
+    {
         return Vec::new();
     }
     let bound = constructor_field_vars(data, constructor, containers);
@@ -4265,8 +4285,117 @@ fn index_vars(term: &Term, into: &mut BTreeSet<Name>) {
             index_vars(a, into);
             index_vars(b, into);
         }
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for argument in args {
+                index_vars(argument, into);
+            }
+        }
         _ => {}
     }
+}
+
+/// An affine reading of an `Int` index constraint: the coefficient of every variable and the
+/// constant term. A variable whose coefficient is zero is kept, so a constraint that cancels its
+/// fresh variable is refused rather than mistaken for one that introduces it.
+struct IntAffine {
+    coefficients: BTreeMap<Name, i128>,
+    constant: i128,
+}
+
+enum IntAffineIssue {
+    NonArithmetic(Term),
+    NonAffine,
+}
+
+fn int_index_affine(term: &Term) -> Result<IntAffine, IntAffineIssue> {
+    let affine = match term {
+        Term::Int(value) => IntAffine {
+            coefficients: BTreeMap::new(),
+            constant: i128::from(*value),
+        },
+        Term::Var(name) => IntAffine {
+            coefficients: [(name.clone(), 1)].into_iter().collect(),
+            constant: 0,
+        },
+        Term::Add(a, b) => {
+            let a = int_index_affine(a)?;
+            let b = int_index_affine(b)?;
+            let mut coefficients = a.coefficients;
+            for (name, coefficient) in b.coefficients {
+                *coefficients.entry(name).or_insert(0) += coefficient;
+            }
+            IntAffine {
+                coefficients,
+                constant: a
+                    .constant
+                    .checked_add(b.constant)
+                    .ok_or(IntAffineIssue::NonAffine)?,
+            }
+        }
+        Term::Sub(a, b) => {
+            let a = int_index_affine(a)?;
+            let b = int_index_affine(b)?;
+            let mut coefficients = a.coefficients;
+            for (name, coefficient) in b.coefficients {
+                *coefficients.entry(name).or_insert(0) -= coefficient;
+            }
+            IntAffine {
+                coefficients,
+                constant: a
+                    .constant
+                    .checked_sub(b.constant)
+                    .ok_or(IntAffineIssue::NonAffine)?,
+            }
+        }
+        Term::Mul(a, b) => {
+            let a = int_index_affine(a)?;
+            let b = int_index_affine(b)?;
+            let a_variable = a.coefficients.values().any(|coefficient| *coefficient != 0);
+            let b_variable = b.coefficients.values().any(|coefficient| *coefficient != 0);
+            if a_variable && b_variable {
+                return Err(IntAffineIssue::NonAffine);
+            }
+            if a_variable {
+                IntAffine {
+                    coefficients: a
+                        .coefficients
+                        .into_iter()
+                        .map(|(name, coefficient)| {
+                            coefficient
+                                .checked_mul(b.constant)
+                                .map(|value| (name, value))
+                                .ok_or(IntAffineIssue::NonAffine)
+                        })
+                        .collect::<Result<_, _>>()?,
+                    constant: 0,
+                }
+            } else if b_variable {
+                IntAffine {
+                    coefficients: b
+                        .coefficients
+                        .into_iter()
+                        .map(|(name, coefficient)| {
+                            coefficient
+                                .checked_mul(a.constant)
+                                .map(|value| (name, value))
+                                .ok_or(IntAffineIssue::NonAffine)
+                        })
+                        .collect::<Result<_, _>>()?,
+                    constant: 0,
+                }
+            } else {
+                IntAffine {
+                    coefficients: BTreeMap::new(),
+                    constant: a
+                        .constant
+                        .checked_mul(b.constant)
+                        .ok_or(IntAffineIssue::NonAffine)?,
+                }
+            }
+        }
+        other => return Err(IntAffineIssue::NonArithmetic(other.clone())),
+    };
+    Ok(affine)
 }
 
 /// Rewrite every applied sort whose head is a declared indexed family into `SortName::Indexed`, so

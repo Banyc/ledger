@@ -163,6 +163,28 @@ impl<'a> Ctx<'a> {
         self.in_function = true;
     }
 
+    /// Whether an index term solved for a constructor's fresh implicit variable is a closed Lean
+    /// term here: every name it mentions is a local or a declared sort, and no unsolved
+    /// metavariable remains. Only then is the implicit argument written explicitly.
+    fn fresh_term_ready(&self, sorts: &Sorts, term: &Term) -> bool {
+        match term {
+            Term::Var(name) => {
+                !sorts.is_meta(name)
+                    && (self.locals.iter().any(|(held, _)| held == name)
+                        || self.env.constructor(name).is_some()
+                        || self.env.datatype(name).is_some())
+            }
+            Term::Int(_) => true,
+            Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+                self.fresh_term_ready(sorts, a) && self.fresh_term_ready(sorts, b)
+            }
+            Term::Call(_, args) | Term::Apply(_, args) => {
+                args.iter().all(|arg| self.fresh_term_ready(sorts, arg))
+            }
+            _ => false,
+        }
+    }
+
     pub fn push_local(&mut self, name: Name, lean: String) {
         self.locals.push((name, lean));
     }
@@ -1230,16 +1252,16 @@ impl<'a> Ctx<'a> {
         fields: &[Term],
         expected: Option<&Sort>,
     ) -> Result<String, String> {
-        let (data_name, head, clause, declared, sort, fresh_nullary) = {
+        let (data_name, head, clause, declared, sort, fresh_nullary, fresh_arguments, index_sort) = {
             let (data, index) = self
                 .env
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
-            let fresh_nullary = data.indexed()
-                && constructor.fields.is_empty()
-                && !ast::constructor_fresh_vars(data, constructor, self.env.datatypes().all())
-                    .is_empty();
+            let fresh_vars =
+                ast::constructor_fresh_vars(data, constructor, self.env.datatypes().all());
+            let fresh_nullary =
+                data.indexed() && constructor.fields.is_empty() && !fresh_vars.is_empty();
             let expected_sort = expected.map(|sort| self.sorts.find(sort));
             let expected_sort_args = match &expected_sort {
                 Some(Sort::Indexed(family, arguments, _))
@@ -1264,6 +1286,47 @@ impl<'a> Ctx<'a> {
             };
             let sort_args = expected_sort_args
                 .unwrap_or_else(|| data.params.iter().cloned().map(Sort::Opaque).collect());
+            let index_sort = data.indices.first().map(|index| index.sort.clone());
+            let mut fresh_arguments: Vec<(Name, Term)> = Vec::new();
+            if !fresh_vars.is_empty()
+                && matches!(&index_sort, Some(SortName::Int))
+                && let Some(terms) = &expected_terms
+                && terms.len() == data.term_arity()
+            {
+                let mut temporary = self.sorts.clone();
+                let mut bindings = BTreeMap::new();
+                let mut metas = Vec::new();
+                for (variable, _) in &fresh_vars {
+                    let meta = temporary.fresh_term();
+                    bindings.insert(variable.clone(), meta.clone());
+                    metas.push((variable.clone(), meta));
+                }
+                let mut solved_all = true;
+                for (component, constraint) in constructor.constraints.iter().enumerate() {
+                    let Ok(term) = kernel::datatype::substitute_index(&constraint.value, &bindings)
+                    else {
+                        solved_all = false;
+                        break;
+                    };
+                    let Some(expected) = terms.get(data.value_params.len() + component) else {
+                        solved_all = false;
+                        break;
+                    };
+                    let expected = temporary.resolve_term(expected);
+                    if temporary.unify_term(&term, &expected).is_err() {
+                        solved_all = false;
+                        break;
+                    }
+                }
+                if solved_all {
+                    for (variable, meta) in metas {
+                        let resolved = temporary.resolve_term(&meta);
+                        if self.fresh_term_ready(&temporary, &resolved) {
+                            fresh_arguments.push((variable, resolved));
+                        }
+                    }
+                }
+            }
             let result = if data.parameterised() {
                 let value_terms = expected_terms
                     .as_ref()
@@ -1324,12 +1387,20 @@ impl<'a> Ctx<'a> {
                 constructor.fields.clone(),
                 result,
                 fresh_nullary,
+                fresh_arguments,
+                index_sort,
             )
         };
         let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
         for (field, argument) in declared.iter().zip(fields) {
             let at = sort_name(&field.sort)?;
             text.push_str(&self.argument(argument, &at)?);
+        }
+        if index_sort.is_some() {
+            for (variable, term) in &fresh_arguments {
+                let rendered = self.index_term_in(None, term);
+                text.push_str(&format!(" ({variable} := {rendered})"));
+            }
         }
         let sort = sort.map(|sort| self.close_meta_indices(sort, &data_name));
         match sort {

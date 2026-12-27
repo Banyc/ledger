@@ -1,0 +1,81 @@
+# A constructor whose `Int` index constraint introduces a fresh index variable: `here`'s constraint
+# `n = k * 2` names the fresh `k`, so `here` has sort `Step(k * 2)` for any `k`, and `win`'s
+# `n = k + k` has sort `Window(k + k)`. `next` binds the tail index in its recursive field. The form
+# is affine, and the kernel solves `k * 2` and `k + k` against the expected index. `docs/shape.md`
+# §2.4 states the Int fresh index form, its arithmetic and its emission.
+data Step(n : Int) = here at n = k * 2 | next(Step(k)) at n = k + 1
+data Window(n : Int) = win at n = k + k
+
+# Applications at symbolic fresh indices and at a concrete index.
+def Step_here_at(k : Int) : Step(k * 2) = Step_here
+def Step_here_six : Step(6) = Step_here
+def Window_win_at(k : Int) : Window(k + k) = Window_win
+def Window_win_double(k : Int) : Window(k * 2) = Window_win
+def Step_next_at(xs : Step(k)) : Step(k + 1) = Step_next(xs)
+
+lemma Step_here_six_at(x : Step(6)):
+  given 1: x = Step_here
+  prove: x = Step_here
+  proof:
+    2. x = Step_here by hypothesis(1)
+
+lemma Step_double_here_at(k : Int, x : Step(k * 2)):
+  given 1: x = Step_here
+  prove: x = Step_here
+  proof:
+    2. x = Step_here by hypothesis(1)
+
+lemma Window_double_win_at(k : Int, w : Window(k + k)):
+  given 1: w = Window_win
+  prove: w = Window_win
+  proof:
+    2. w = Window_win by hypothesis(1)
+
+lemma Window_six(w : Window(6)):
+  given 1: w = Window_win
+  prove: w = Window_win
+  proof:
+    2. w = Window_win by hypothesis(1)
+
+# The recursive constructor is injective at its index, and the two constructors are apart.
+lemma Step_next_inj(xs : Step(k), ys : Step(k)):
+  given 1: Step_next(xs) = Step_next(ys)
+  prove: xs = ys
+  proof:
+    2. xs = ys by data_inj(1)
+
+lemma Step_apart(xs : Step(1)):
+  given 1: Step_here = Step_next(xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# Match refinement: each arm refines the scrutinee index to the constructor's constraint.
+def Step_keep(s : Step(n)) : Step(n) =
+  match s with
+  | here => Step_here
+  | next(xs) => Step_next(xs)
+
+def Window_keep(w : Window(n)) : Window(n) =
+  match w with
+  | win => Window_win
+
+# A structural definition over `Step` and its recursive equation.
+def Step_code(s : Step(n)) : Int =
+  match s with
+  | here => 0
+  | next(xs) => Step_code(xs) + 1
+
+lemma Step_code_next(xs : Step(k)):
+  prove: Step_code(Step_next(xs)) = Step_code(xs) + 1
+  proof:
+    1. Step_code(Step_next(xs)) = Step_code(xs) + 1 by eq_refl
+
+# Fibre induction: the `here` step binds the fresh index variable `k` over `Int` and sits at
+# `k * 2`; the `next` step sits at its recursive field's index.
+lemma Step_fibre(n : Int):
+  given 1: all k in Z: Step_code(Step_here) = k * 2
+  given 2: all k in Z: all xs in Step(k): Step_code(xs) = k => Step_code(Step_next(xs)) = k + 1
+  prove: all s in Step(n): Step_code(s) = n
+  proof:
+    3. all s in Step(n): Step_code(s) = n by data_induction(1, 2, P = Step_code(s) = n)

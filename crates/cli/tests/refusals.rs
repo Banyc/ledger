@@ -360,8 +360,18 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_index_undetermined",
-            "c's constraint `n = k + 1` mentions k, which no field's index binds, so it does not \
+            "c's constraint `n = k - k` mentions k, which no field's index binds, so it does not \
              determine the constructor's result index",
+        ),
+        (
+            "data_index_fresh_non_affine",
+            "c's constraint `n = k * k` is not affine, and an Int index constraint is affine over \
+             Int variables and numerals",
+        ),
+        (
+            "data_index_fresh_outside",
+            "c's constraint `n = Box_box(k)` writes Box_box(k), and an Int index constraint is \
+             integer arithmetic over Int variables and numerals",
         ),
         (
             "data_index_field_outside",
@@ -953,6 +963,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_sort", "D"),
         ("data_indexed_family", "Pair"),
         ("data_index_undetermined", "Bad"),
+        ("data_index_fresh_non_affine", "Bad"),
+        ("data_index_fresh_outside", "Bad"),
         ("data_index_field_outside", "Bad"),
         ("data_index_sort", "Bad"),
         ("data_index_sort_parameters", "Bad"),

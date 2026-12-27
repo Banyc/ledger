@@ -663,8 +663,9 @@ k)`); a constraint naming a constructor of another sort, or applying a construct
 arity, is refused, and the index sort's own `data_inj`/`data_disjoint` discharge index equalities
 and apartnesses rather than integer arithmetic. A field may be named (`x : A`), which is the name
 the constraint uses; the constraint must still mention every recursive field's index variable.
-`tests/refusals/data_index_undetermined.ledger`, `data_index_field_outside.ledger`,
-`data_index_sort.ledger` and `data_index_malformed.ledger` pin the four Int messages;
+`tests/refusals/data_index_undetermined.ledger`, `data_index_fresh_non_affine.ledger`,
+`data_index_fresh_outside.ledger`, `data_index_field_outside.ledger`,
+`data_index_sort.ledger` and `data_index_malformed.ledger` pin the Int messages;
 `data_index_sort_parameters.ledger` (`Bag B`) and `data_index_sort_sequence.ledger` (`Seq A`) pin the
 applied-sort refusals; `data_index_constraint_constructor.ledger` pins a constructor of another sort
 and `data_index_constraint_constructor_applied.ledger` the same at an applied index sort;
@@ -726,7 +727,7 @@ is refused (`sort Bad's right-hand side is Box_box, and Box_box is a constructor
 sort`) and a right-hand side that is no sort expression is a parser refusal (`a declaration was
 expected`).
 
-#### A constructor's result index introduces a fresh index variable (the `Fin` form)
+#### A constructor's result index introduces a fresh index variable (the `Fin` and `Int` forms)
 
 A variable in a declared-sort index constraint that **no field binds** is a constructor-introduced
 (implicitly quantified) index variable: `data Nat = zero | succ(Nat)`, `data Fin(A, n : Nat) =
@@ -736,18 +737,24 @@ recursive field `Fin(A, k)` binds `k` as before and its constraint determines `N
 freshness is structural (`ast::constructor_fresh_vars` is the variables of the constraint no field's
 index binds, typed at the index sort) and the constraint's constructors type each fresh variable at
 its position: `Bag_badd(Bag_bempty, k)` refuses `k` at the payload sort `A` rather than the index
-sort `Bag A`, `Bag_badd(k, k)` refuses one variable at two sorts, and an `Int` constraint variable
-no field binds stays the existing `data_index_undetermined` refusal. A constructor application
-allocates a fresh term metavariable for each constructor-introduced variable and unifies it with the
-expected result index, so `Fin_fzero` applies at any `Nat_succ(k)`; `Fin_fsucc(xs)` infers
-`Nat_succ(k)` from `xs : Fin(A, k)`. A `match` over `Fin` refines the index, and an `absurd` arm
-closes an impossible one (`Fin_empty(v : Fin(A, Nat_zero))` emits `nomatch v`). Fibre
-`data_induction` binds the fresh variable in the constructor's step hypothesis (`all k in Nat: …` for
-`fzero`, the recursive field's index for `fsucc`). `tests/data/fin.ledger` checks `12 checked, 0
-refused`, pinned by `crates/cli/tests/data.rs::a_fin_fresh_index_checks_with_its_laws_and_structural_definition`
-and emitted/built by
-`crates/certify/tests/data.rs::a_fin_fresh_index_emits_its_indexed_inductive_and_laws` and
-`the_fin_fresh_index_builds_in_lean`.
+sort `Bag A`, and `Bag_badd(k, k)` refuses one variable at two sorts.
+
+At an `Int` index the same variable is introduced when the constraint is affine over `Int` variables
+and numerals: `data Step(n : Int) = here at n = k * 2 | next(Step(k)) at n = k + 1` and
+`data Window(n : Int) = win at n = k + k` introduce `k` at `Int`, so `Step_here` has sort
+`Step(k * 2)` and `Window_win` has sort `Window(k + k)`. A constraint whose fresh variable cancels
+(coefficient zero) keeps `data_index_undetermined`, a non-affine constraint (or product of
+variables) is refused as `... is not affine, and an Int index constraint is affine over Int
+variables and numerals`, and a term outside integer arithmetic is refused as `... writes <term>,
+and an Int index constraint is integer arithmetic over Int variables and numerals`. A constructor
+application allocates a fresh term metavariable for each constructor-introduced variable and unifies
+it with the expected result index; the affine solver solves `k * 2 = 6` as `k = 3` and `k * 2 =
+j * 2` as `k = j`, and compares affine indices up to ring equality (`k * 2` and `k + k`).
+`data_inj`, `data_disjoint`, match refinement works by the same refinement, `absurd` accepts an arm
+whose affine index equation has no integer solution (`affine_conflict`), and fibre `data_induction`
+binds the fresh variable over `Int` in each constructor's step. The emitted Lean builds the
+implicit index arguments explicitly when the solved term is a closed or local Lean term, so
+`Step_here` at `Step(6)` writes `(Step.here (k := 3) : Step 6)`.
 
 Lean emission writes `inductive Fin (A : Type) : Nat → Type where | fzero : {k : Nat} → Fin A
 (Nat.succ k) | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)`, with `Fin_fzero_injective`
@@ -756,7 +763,19 @@ Lean emission writes `inductive Fin (A : Type) : Nat → Type where | fzero : {k
 `fsucc` disjunct), and `Fin_principle` at the fibre motive with
 `(h_fzero : ∀ {k : Nat}, P (Nat.succ k) (Fin.fzero : Fin A (Nat.succ k)))` and the recursor minor
 `(fun {k} => h_fzero)`. A structural definition `Fin_to_nat` and the impossible-arm `Fin_empty`
-build under the pin.
+build under the pin. The `Int` form writes `inductive Step : ℤ → Type where | here : {k : ℤ} → Step
+(k * 2) | next : {k : ℤ} → Step k → Step (k + 1)` and `inductive Window : ℤ → Type where | win : {k
+: ℤ} → Window (k + k)` with their laws, principles and fibre recursion. `tests/data/fin.ledger`
+checks `12 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_fin_fresh_index_checks_with_its_laws_and_structural_definition`
+and emitted/built by
+`crates/certify/tests/data.rs::a_fin_fresh_index_emits_its_indexed_inductive_and_laws` and
+`the_fin_fresh_index_builds_in_lean`. `tests/data/int_fresh_index.ledger` checks `18 checked, 0
+refused`, pinned by
+`crates/cli/tests/data.rs::an_int_fresh_index_checks_with_its_applications_laws_and_fibre` and
+emitted/built by
+`crates/certify/tests/data.rs::an_int_fresh_index_emits_its_indexed_inductives_and_laws` and
+`the_int_fresh_index_builds_in_lean`.
 
 A constructor application infers its result index from its recursive fields: `vcons(x, xs)` has
 sort `Vec(A, k + 1)` when `xs : Vec(A, k)`, and a term whose index does not match a constructor's
@@ -2698,7 +2717,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`, `data_index_set`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
 | a `data` index written at a second carrier (`data_index_carrier`) | `<X>'s index <n> is written at <B>, and an indexed family's index is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope` |
 | an applied index sort that is not a declared data sort applied to the family's own parameters (`data_index_sort_parameters`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to the family's own parameters: a sort index (a family indexed by types) stays out of scope` |
-| an index constraint mentioning a variable no field's index binds at an `Int` index (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| an `Int` index constraint whose fresh variable cancels with zero coefficient (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
+| a non-affine constructor-introduced `Int` index constraint (`data_index_fresh_non_affine`) | `<c>'s constraint `<n> = <term>` is not affine, and an Int index constraint is affine over Int variables and numerals` |
+| a constructor-introduced `Int` index term outside integer arithmetic (`data_index_fresh_outside`) | `<c>'s constraint `<n> = <term>` writes <term>, and an Int index constraint is integer arithmetic over Int variables and numerals` |
 | a constructor-introduced index variable at a sort other than the index sort (`data_index_fresh_sort`) | `<X>'s constraint `<n> = <term>` introduces <v> at sort <S>, and the index sort is <I>: a constructor-introduced index variable is typed at the index sort` |
 | a constructor-introduced index variable used at two sorts in one constraint (`data_index_fresh_inconsistent`) | `<X>'s constraint `<n> = <term>` uses <v> at both <S> and <T>: a constructor-introduced index variable has one sort` |
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |

@@ -4609,6 +4609,28 @@ fn apart_proof(
         } else {
             None
         }
+    } else if left_vars.len() == 1 && right_vars.len() == 1 && left_vars[0] == right_vars[0] {
+        let variable = &left_vars[0];
+        let (left_coeff, left_const) = linear_form(
+            left.as_ref()
+                .expect("an indexed constructor has a constraint"),
+            variable,
+        )
+        .unwrap_or((0, 0));
+        let (right_coeff, right_const) = linear_form(
+            right
+                .as_ref()
+                .expect("an indexed constructor has a constraint"),
+            variable,
+        )
+        .unwrap_or((0, 0));
+        let coeff = left_coeff - right_coeff;
+        let constant = right_const - left_const;
+        if coeff != 0 && constant % coeff == 0 {
+            Some((variable.clone(), constant / coeff))
+        } else {
+            None
+        }
     } else {
         None
     };

@@ -1340,6 +1340,80 @@ fn the_sort_alias_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A constructor-introduced fresh `Int` index variable emits `inductive Step : ℤ → Type` and
+/// `inductive Window : ℤ → Type` with fresh implicit index arguments, their laws and principles,
+/// explicit solved arguments at concrete indices, match refinement and fibre induction.
+#[test]
+fn an_int_fresh_index_emits_its_indexed_inductives_and_laws() {
+    let scratch = Scratch::new("int-fresh-index-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/int_fresh_index.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the int fresh index fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("int_fresh_index.lean")).expect("the module is written");
+    for line in [
+        "inductive Step : ℤ → Type where\n",
+        "  | here : {k : ℤ} → Step (k * 2)\n",
+        "  | next : {k : ℤ} → Step k → Step (k + 1)\n",
+        "inductive Window : ℤ → Type where\n",
+        "  | win : {k : ℤ} → Window (k + k)\n",
+        "theorem Step_here_injective",
+        "theorem Step_next_injective",
+        "theorem Step_here_next_apart",
+        "theorem Step_cases",
+        "theorem Step_principle",
+        "(h_here : ∀ {k : ℤ}, P (k * 2) (Step.here : Step (k * 2)))",
+        "theorem Window_win_injective",
+        "theorem Window_cases",
+        "theorem Window_principle",
+        "(h_win : ∀ {k : ℤ}, P (k + k) (Window.win : Window (k + k)))",
+        "Datatype.Step.here (k := 3)",
+        "Datatype.Step.here (k := k)",
+        "Datatype.Window.win (k := 3)",
+        "def Step_keep",
+        "def Window_keep",
+        "def Step_code",
+        "theorem Step_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The fresh-`Int`-index fixture builds under the pin: indexed inductives with fresh implicit
+/// index arguments, their laws and principles, solved implicit arguments, match refinement and
+/// fibre induction.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_int_fresh_index_builds_in_lean() {
+    let scratch = Scratch::new("int-fresh-index-lean");
+    let (_, module) = certified_direct(&scratch, "int_fresh_index.ledger", "int_fresh_index");
+    for line in [
+        "inductive Step : ℤ → Type where",
+        "| here : {k : ℤ} → Step (k * 2)",
+        "| next : {k : ℤ} → Step k → Step (k + 1)",
+        "inductive Window : ℤ → Type where",
+        "| win : {k : ℤ} → Window (k + k)",
+        "theorem Step_here_injective",
+        "theorem Step_next_injective",
+        "theorem Step_here_next_apart",
+        "theorem Step_cases",
+        "theorem Step_principle",
+        "theorem Window_cases",
+        "theorem Window_principle",
+        "Datatype.Step.here (k := 3)",
+        "Datatype.Step.here (k := k)",
+        "def Step_keep",
+        "def Window_keep",
+        "def Step_code",
+        "theorem Step_fibre",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The fresh-index-variable `Fin` family builds under the pin: its indexed inductive with the
 /// implicit `{k : Nat}` constructor binder, its laws, recursor principle, structural definition,
 /// impossible-arm `nomatch` and fibre induction all typecheck.

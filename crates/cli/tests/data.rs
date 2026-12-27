@@ -782,6 +782,39 @@ fn a_fin_fresh_index_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A constructor-introduced fresh `Int` index variable: `Step` and `Window` applications,
+/// `data_inj`/`data_disjoint`, match refinement, a structural definition and fibre induction
+/// binding the fresh variable over `Int`.
+#[test]
+fn an_int_fresh_index_checks_with_its_applications_laws_and_fibre() {
+    let file = tree("data/int_fresh_index.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Step",
+        "ok   data   Window",
+        "ok   def   Step_here_at",
+        "ok   def   Step_here_six",
+        "ok   def   Window_win_at",
+        "ok   def   Window_win_double",
+        "ok   def   Step_next_at",
+        "ok   lemma Step_here_six_at",
+        "ok   lemma Step_double_here_at",
+        "ok   lemma Window_double_win_at",
+        "ok   lemma Window_six",
+        "ok   lemma Step_next_inj",
+        "ok   lemma Step_apart",
+        "ok   fun    Step_keep",
+        "ok   fun    Window_keep",
+        "ok   fun    Step_code",
+        "ok   lemma Step_code_next",
+        "ok   lemma Step_fibre",
+        "18 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A numeral at a declared-sort index reads the index sort's constructor chain in every position:
 /// a `data` field sort, a constructor constraint, a lemma statement, a definition signature and an
 /// indexed-family term application.

@@ -1,0 +1,4 @@
+# A constructor-introduced Int index variable inside a term outside integer arithmetic:
+# `Box_box(k)` is a constructor application, not an Int arithmetic term.
+data Box = box | wrap(Box)
+data Bad(A, n : Int) = c at n = Box_box(k)

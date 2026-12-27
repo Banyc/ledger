@@ -305,3 +305,73 @@ rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`
 skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
 `ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — the ignored Lean build of
 `container_multi_occurrence.ledger` passes under the pin.
+
+## W4 measured
+
+**Landed (affine `Int` fresh index).** A constructor whose `Int` index constraint names a variable
+that no field's index binds introduces it at `Int` when the constraint is affine over `Int`
+variables and numerals. `data Step(n : Int) = here at n = k * 2 | next(Step(k)) at n = k + 1` and
+`data Window(n : Int) = win at n = k + k` check, with `here : Step(k * 2)`, `next : Step(k) →
+Step(k + 1)` and `win : Window(k + k)` at their fresh implicit index variables. The declaration check
+reads the constraint as an affine form (`ast::decl::int_index_affine`), the kernel constructor
+application allocates a fresh term metavariable per introduced variable, and `Sorts::unify_term`
+solves one term metavariable over the integers (`k * 2 = 6` binds `k = 3`, `k * 2 = j * 2` binds
+`k = j`); `index_equal` also compares affine forms up to ring equality, so `k * 2` and `k + k` are one
+index. `data_inj`, `data_disjoint`, match refinement, fibre `data_induction` (binding the fresh
+variable over `Int` in each step) and a structural definition all read the declaration as before.
+The emitter writes the fresh implicit constructor arguments explicitly when the solved term is closed
+or in a local Lean scope (`Datatype.Step.here (k := 3) : Step 6`), and its apartness proof solves a
+shared-variable `Int` index equation with `omega` before closing the heterogeneous equality.
+
+`tests/data/int_fresh_index.ledger` checks **18 declarations, 0 refused**: `Step` and `Window`;
+applications `Step_here_at(k) : Step(k * 2)`, `Step_here_six : Step(6)`, `Window_win_at(k) :
+Window(k + k)`, `Window_win_double(k) : Window(k * 2)` and `Step_next_at`; concrete and symbolic
+application lemmas `Step_here_six_at`, `Step_double_here_at`, `Window_double_win_at` and
+`Window_six`; `Step_next_inj` by `data_inj`; `Step_apart` by `data_disjoint`; match refinement
+`Step_keep` and `Window_keep`; structural `Step_code` with `Step_code_next`; and fibre induction
+`Step_fibre`. It is pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with
+emission assertions (`inductive Step : ℤ → Type`, `inductive Window : ℤ → Type`, fresh `{k : ℤ}`
+binders, `Step_here_injective`/`Step_next_injective`/`Step_here_next_apart`/`Step_cases`/
+`Step_principle`, `Window_win_injective`/`Window_cases`/`Window_principle`, explicit `(k := 3)` and
+`(k := k)`) and an ignored Lean build (`the_int_fresh_index_builds_in_lean`, passing under the pin).
+
+**Refusals pinned.** The old `tests/refusals/data_index_undetermined.ledger` constraint
+`at n = k + 1` is now a legal affine fresh constraint, so the fixture pins a fresh variable whose
+coefficient cancels (`data Bad(A, n : Int) = c(A) at n = k - k`), keeping the exact message:
+
+```text
+c's constraint `n = k - k` mentions k, which no field's index binds, so it does not determine the
+constructor's result index
+```
+
+A non-affine fresh constraint (`tests/refusals/data_index_fresh_non_affine.ledger`, `k * k`) and a
+variable used outside the index arithmetic (`tests/refusals/data_index_fresh_outside.ledger`,
+`Box_box(k)`) are pinned in `crates/cli/tests/refusals.rs`:
+
+```text
+c's constraint `n = k * k` is not affine, and an Int index constraint is affine over Int variables
+and numerals
+c's constraint `n = Box_box(k)` writes Box_box(k), and an Int index constraint is integer
+arithmetic over Int variables and numerals
+```
+
+`data_index_fresh_sort` and `data_index_fresh_inconsistent` at declared-sort indices stay pinned and
+unchanged, as do the other index-sort, recursive-index and arithmetic refusals.
+
+**Reduced / boundary.** Match refinement and fibre induction are landed for the affine form, but an
+`absurd` arm whose `Int` affine constraint has no integer solution (`2k = 1` at `Step(1)`) is accepted
+by the kernel (`kernel::sort::affine_conflict`, the gcd divisibility test) and skipped by the
+emitter; Lean cannot prove that parity-impossible coverage obligation by its own unification
+(`Dependent elimination failed: Failed to solve equation ...`), so such a file is not in the Lean
+fixture and that `absurd` form is kernel-side only. A constructor application whose expected index is
+not solvable by the affine integer equation (for example `here` at an odd `Step(1)`, or `win` at a
+symbolic `Window(k)` whose doubled form does not syntactically unify in Lean) stays refused at sort
+unification or Lean elaboration; the fixture uses the symbolic doubled index Lean accepts.
+
+**Measured.** No `std/` change and no emitted library change: still **63 files, 1404 declarations /
+0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**; `ledger check
+std/main.ledger`, `ledger check --audit std/main.ledger`, `ledger report std/main.ledger`, `ledger
+rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`: 611 passed, 85
+skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
+`ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — `the_int_fresh_index_builds_in_lean`
+passes under the pin.

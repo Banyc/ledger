@@ -1,0 +1,3 @@
+# A constructor-introduced Int index variable in a non-affine constraint (`k * k`): only the affine
+# form is introduced.
+data Bad(A, n : Int) = c at n = k * k
