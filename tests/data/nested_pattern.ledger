@@ -1,0 +1,87 @@
+# Nested constructor patterns in `match`: several arms per outer constructor, binders at any
+# nesting depth, wildcards, a structural recursion on a nested binder, a dependent match in a
+# statement and in a definition, and arm equations that reduce by instantiating the nested pattern.
+data Nat = zero | succ(Nat)
+
+data Fin(A, n : Nat) = fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)
+
+data Pair = pair2(Nat, Nat)
+
+def Alt(n : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(zero) => Nat_succ(Nat_zero)
+  | succ(succ(k)) => Nat_succ(Alt(k))
+
+def Is_zero(n : Nat) : Nat =
+  match n with
+  | zero => Nat_succ(Nat_zero)
+  | succ(_) => Nat_zero
+
+def Pair_first(p : Pair) : Nat =
+  match p with
+  | pair2(zero, _) => Nat_zero
+  | pair2(succ(k), _) => k
+
+def Pair_merge(p : Pair) : Pair =
+  match p with
+  | pair2(zero, zero) => Pair_pair2(Nat_zero, Nat_zero)
+  | pair2(zero, succ(k)) => Pair_pair2(Nat_zero, k)
+  | pair2(succ(j), zero) => Pair_pair2(j, Nat_zero)
+  | pair2(succ(j), succ(k)) => Pair_pair2(j, k)
+
+def Fin_of_nat_nested(n : Nat) : Fin(A, Nat_succ(n)) =
+  match n with
+  | zero => Fin_fzero
+  | succ(zero) => Fin_fsucc(Fin_fzero)
+  | succ(succ(k)) => Fin_fsucc(Fin_fsucc(Fin_of_nat_nested(k)))
+
+lemma Alt_two:
+  prove: Alt(Nat_succ(Nat_succ(Nat_zero))) = Nat_succ(Nat_zero)
+  proof:
+    1. Alt(Nat_succ(Nat_succ(Nat_zero))) = Nat_succ(Nat_zero) by eq_refl
+
+lemma Is_zero_succ(k : Nat):
+  prove: Is_zero(Nat_succ(k)) = Nat_zero
+  proof:
+    1. Is_zero(Nat_succ(k)) = Nat_zero by eq_refl
+
+lemma Pair_merge_eq:
+  prove: Pair_merge(Pair_pair2(Nat_succ(Nat_zero), Nat_succ(Nat_zero))) = Pair_pair2(Nat_zero, Nat_zero)
+  proof:
+    1. Pair_merge(Pair_pair2(Nat_succ(Nat_zero), Nat_succ(Nat_zero))) = Pair_pair2(Nat_zero, Nat_zero) by eq_refl
+
+lemma Match_nested_statement(n : Nat, f : Fin(A, Nat_succ(n))):
+  prove: (match n with
+      | zero => f
+      | succ(zero) => f
+      | succ(succ(k)) => f) =
+    (match n with
+      | zero => f
+      | succ(zero) => f
+      | succ(succ(k)) => f)
+  proof:
+    1. (match n with
+        | zero => f
+        | succ(zero) => f
+        | succ(succ(k)) => f) =
+       (match n with
+        | zero => f
+        | succ(zero) => f
+        | succ(succ(k)) => f) by eq_refl
+
+lemma Match_nested_case:
+  prove: (match Nat_succ(Nat_zero) with
+      | zero => Nat_zero
+      | succ(zero) => Nat_succ(Nat_zero)
+      | succ(succ(k)) => Nat_zero) = Nat_succ(Nat_zero)
+  proof:
+    1. (match Nat_succ(Nat_zero) with
+        | zero => Nat_zero
+        | succ(zero) => Nat_succ(Nat_zero)
+        | succ(succ(k)) => Nat_zero) = Nat_succ(Nat_zero) by eq_refl
+
+lemma Fin_of_nat_nested_succ(n : Nat):
+  prove: Fin_of_nat_nested(Nat_succ(Nat_succ(n))) = Fin_fsucc(Fin_fsucc(Fin_of_nat_nested(n)))
+  proof:
+    1. Fin_of_nat_nested(Nat_succ(Nat_succ(n))) = Fin_fsucc(Fin_fsucc(Fin_of_nat_nested(n))) by eq_refl

@@ -1,0 +1,9 @@
+# A constructor pattern at a field of another declared sort: `succ` is Nat's, not Flag's.
+data Nat = zero | succ(Nat)
+data Flag = on | off
+data Wrap = wrap(Flag)
+
+lemma Nested_wrong_sort(w : Wrap):
+  prove: (match w with | wrap(succ(k)) => 0 | wrap(off) => 1) = 0
+  proof:
+    1. (match w with | wrap(succ(k)) => 0 | wrap(off) => 1) = 0 by eq_refl

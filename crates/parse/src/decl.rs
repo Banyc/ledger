@@ -8,7 +8,9 @@ use ast::{
 use winnow::combinator::{opt, repeat};
 use winnow::{ModalResult, Parser};
 
-use crate::formula::{comma_list, formula, formula_without_union, term, term_without_union};
+use crate::formula::{
+    comma_list, formula, formula_without_union, pattern, term, term_without_union,
+};
 use crate::lexeme::{
     component, consumed, decimal, ident, keyword, qualified, refuse, source, symbol, word, ws,
 };
@@ -677,18 +679,14 @@ fn arms(input: &mut &str, predicate: bool) -> ModalResult<Vec<Arm>> {
     let mut all = Vec::new();
     while symbol(input, "|").is_ok() {
         let constructor = word(input)?;
-        let mut binders = Vec::new();
+        let mut patterns = Vec::new();
         if symbol(input, "(").is_ok() {
-            binders = comma_list(ident)(input)?;
+            patterns = comma_list(pattern)(input)?;
             symbol(input, ")")?;
         }
         symbol(input, "=>")?;
         let body = arm_body(input, predicate)?;
-        all.push(Arm {
-            constructor,
-            binders,
-            body,
-        });
+        all.push(Arm::new(constructor, patterns, body));
     }
     if all.is_empty() {
         return crate::lexeme::refuse();

@@ -66,6 +66,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => None,
         })
         .collect();
+    resolve_arm_patterns(&mut declarations, &declared_data);
     let data_groups = mutual_data_groups(&declarations);
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
@@ -990,4 +991,530 @@ fn reaches(uses: &[BTreeSet<usize>], start: usize) -> bool {
         stack.extend(uses[index].iter().copied());
     }
     false
+}
+
+/// The clauses a field sort names, from the file's own and imported declarations.
+fn clauses_for_sort(data: &BTreeMap<Name, Data>, sort: &SortName) -> Option<ast::Clauses> {
+    match sort {
+        SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
+            data.get(name).map(ast::Clauses::declared)
+        }
+        SortName::Seq(element) => Some(ast::Clauses::sequence((**element).clone())),
+        SortName::Product(left, right) => {
+            Some(ast::Clauses::product((**left).clone(), (**right).clone()))
+        }
+        SortName::Int => Some(ast::Clauses::Integer),
+        SortName::Set(_) | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+            None
+        }
+    }
+}
+
+fn is_nullary_constructor(name: &str, data: &BTreeMap<Name, Data>) -> bool {
+    data.values().any(|declared| {
+        declared
+            .constructors
+            .iter()
+            .any(|constructor| constructor.name == name && constructor.fields.is_empty())
+    })
+}
+
+fn resolve_pattern(
+    pattern: &ast::decl::Pattern,
+    sort: &SortName,
+    data: &BTreeMap<Name, Data>,
+) -> ast::decl::Pattern {
+    use ast::decl::Pattern;
+    match pattern {
+        Pattern::Wild => Pattern::Wild,
+        Pattern::Name(name) => {
+            if let Some(clauses) = clauses_for_sort(data, sort)
+                && let Some(index) = clauses.position(name)
+                && clauses.clause(index).fields.is_empty()
+            {
+                return Pattern::Ctor(name.clone(), Vec::new());
+            }
+            if is_nullary_constructor(name, data) {
+                Pattern::Ctor(name.clone(), Vec::new())
+            } else {
+                Pattern::Name(name.clone())
+            }
+        }
+        Pattern::Ctor(name, fields) => {
+            let resolved = if let Some(clauses) = clauses_for_sort(data, sort)
+                && let Some(index) = clauses.position(name)
+            {
+                let clause = clauses.clause(index);
+                fields
+                    .iter()
+                    .zip(&clause.fields)
+                    .map(|(field, written)| resolve_pattern(field, &written.sort, data))
+                    .collect()
+            } else {
+                fields.clone()
+            };
+            Pattern::Ctor(name.clone(), resolved)
+        }
+    }
+}
+
+fn resolve_arm_fields(
+    patterns: &mut [ast::decl::Pattern],
+    constructor: &str,
+    clauses: &ast::Clauses,
+    data: &BTreeMap<Name, Data>,
+) {
+    let Some(index) = clauses.position(constructor) else {
+        return;
+    };
+    let clause = clauses.clause(index);
+    for (pattern, field) in patterns.iter_mut().zip(&clause.fields) {
+        *pattern = resolve_pattern(pattern, &field.sort, data);
+    }
+}
+
+fn update_arm_fields(arm: &mut ast::Arm, clauses: &ast::Clauses, data: &BTreeMap<Name, Data>) {
+    resolve_arm_fields(&mut arm.patterns, &arm.constructor, clauses, data);
+    arm.binders = ast::decl::Pattern::field_binders(&arm.patterns);
+}
+
+fn update_match_arm_fields(
+    arm: &mut ast::MatchArm,
+    clauses: &ast::Clauses,
+    data: &BTreeMap<Name, Data>,
+) {
+    resolve_arm_fields(&mut arm.patterns, &arm.constructor, clauses, data);
+    arm.binders = ast::decl::Pattern::field_binders(&arm.patterns);
+}
+
+fn bindings_of_pattern(
+    pattern: &ast::decl::Pattern,
+    sort: &SortName,
+    data: &BTreeMap<Name, Data>,
+    scope: &mut BTreeMap<Name, SortName>,
+) {
+    use ast::decl::Pattern;
+    match pattern {
+        Pattern::Wild => {}
+        Pattern::Name(name) => {
+            scope.insert(name.clone(), sort.clone());
+        }
+        Pattern::Ctor(name, fields) => {
+            let Some(clauses) = clauses_for_sort(data, sort) else {
+                return;
+            };
+            let Some(index) = clauses.position(name) else {
+                return;
+            };
+            let clause = clauses.clause(index);
+            for (field, written) in fields.iter().zip(&clause.fields) {
+                bindings_of_pattern(field, &written.sort, data, scope);
+            }
+        }
+    }
+}
+
+fn arm_scope(
+    base: &BTreeMap<Name, SortName>,
+    arm: &ast::Arm,
+    clauses: &ast::Clauses,
+    data: &BTreeMap<Name, Data>,
+) -> BTreeMap<Name, SortName> {
+    let mut scope = base.clone();
+    let Some(index) = clauses.position(&arm.constructor) else {
+        return scope;
+    };
+    let clause = clauses.clause(index);
+    for (pattern, field) in arm.patterns.iter().zip(&clause.fields) {
+        bindings_of_pattern(pattern, &field.sort, data, &mut scope);
+    }
+    scope
+}
+
+fn match_clauses_for(
+    scrutinee: &Term,
+    arms: &[ast::MatchArm],
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) -> Option<ast::Clauses> {
+    if let Term::Var(name) = scrutinee
+        && let Some(sort) = scope.get(name)
+        && let Some(clauses) = clauses_for_sort(data, sort)
+    {
+        return Some(clauses);
+    }
+    let constructors: Vec<&str> = arms.iter().map(|arm| arm.constructor.as_str()).collect();
+    for declared in data.values() {
+        if constructors
+            .iter()
+            .all(|name| declared.constructors.iter().any(|ctor| ctor.name == *name))
+        {
+            return Some(ast::Clauses::declared(declared));
+        }
+    }
+    if !constructors.is_empty()
+        && constructors
+            .iter()
+            .all(|name| matches!(*name, "nil" | "cons"))
+    {
+        return Some(ast::Clauses::sequence(SortName::Any));
+    }
+    if !constructors.is_empty() && constructors.iter().all(|name| *name == "pair") {
+        return Some(ast::Clauses::product(SortName::Any, SortName::Any));
+    }
+    if !constructors.is_empty()
+        && constructors
+            .iter()
+            .all(|name| matches!(*name, "nonpos" | "succ"))
+    {
+        return Some(ast::Clauses::Integer);
+    }
+    None
+}
+
+fn remove_binder(scope: &mut BTreeMap<Name, SortName>, name: &str) {
+    scope.remove(name);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_term_patterns(
+    term: &mut Term,
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) {
+    match term {
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Absurd => {}
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            for argument in args {
+                resolve_term_patterns(argument, scope, data);
+            }
+        }
+        Term::Add(a, b)
+        | Term::Sub(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b)
+        | Term::Cons(a, b)
+        | Term::Nth(a, b)
+        | Term::Append(a, b)
+        | Term::Repeat(a, b) => {
+            resolve_term_patterns(a, scope, data);
+            resolve_term_patterns(b, scope, data);
+        }
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => resolve_term_patterns(inner, scope, data),
+        Term::Gfold(a, b, c, d) => {
+            for held in [a, b, c, d] {
+                resolve_term_patterns(held, scope, data);
+            }
+        }
+        Term::Powers(a, b, c, d, e) => {
+            for held in [a, b, c, d, e] {
+                resolve_term_patterns(held, scope, data);
+            }
+        }
+        Term::Comprehend(bind) => {
+            resolve_term_patterns(&mut bind.set, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &bind.var);
+            resolve_formula_patterns(&mut bind.body, &inner, data);
+        }
+        Term::OfFn(count, index) => {
+            resolve_term_patterns(count, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &index.var);
+            resolve_term_patterns(&mut index.body, &inner, data);
+        }
+        Term::Filter(sequence, entry) => {
+            resolve_term_patterns(sequence, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &entry.var);
+            resolve_formula_patterns(&mut entry.body, &inner, data);
+        }
+        Term::The(described) => {
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &described.var);
+            resolve_formula_patterns(&mut described.body, &inner, data);
+        }
+        Term::Cond(condition, first, second) => {
+            resolve_formula_patterns(condition, scope, data);
+            resolve_term_patterns(first, scope, data);
+            resolve_term_patterns(second, scope, data);
+        }
+        Term::Fold(sequence, identity, bind) => {
+            resolve_term_patterns(sequence, scope, data);
+            resolve_term_patterns(identity, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &bind.entry);
+            remove_binder(&mut inner, &bind.acc);
+            resolve_term_patterns(&mut bind.body, &inner, data);
+        }
+        Term::Match(scrutinee, arms) => {
+            resolve_term_patterns(scrutinee, scope, data);
+            let clauses = match_clauses_for(scrutinee, arms, scope, data);
+            if let Some(clauses) = &clauses {
+                for arm in arms.iter_mut() {
+                    update_match_arm_fields(arm, clauses, data);
+                }
+            }
+            for arm in arms.iter_mut() {
+                let inner = match &clauses {
+                    Some(clauses) => {
+                        let synthetic = ast::Arm::new(
+                            arm.constructor.clone(),
+                            arm.patterns.clone(),
+                            ast::Body::Term((*arm.term).clone()),
+                        );
+                        arm_scope(scope, &synthetic, clauses, data)
+                    }
+                    None => scope.clone(),
+                };
+                resolve_term_patterns(&mut arm.term, &inner, data);
+            }
+        }
+        Term::Let(bind) => {
+            resolve_term_patterns(&mut bind.value, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &bind.var);
+            resolve_term_patterns(&mut bind.body, &inner, data);
+        }
+    }
+}
+
+fn resolve_formula_patterns(
+    formula: &mut Formula,
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) {
+    match formula {
+        Formula::Atom(atom) => match atom {
+            Atom::Eq(a, b) | Atom::Lt(a, b) | Atom::In(a, b) => {
+                resolve_term_patterns(a, scope, data);
+                resolve_term_patterns(b, scope, data);
+            }
+            Atom::Call(_, args) => {
+                for argument in args {
+                    resolve_term_patterns(argument, scope, data);
+                }
+            }
+            Atom::Falsum => {}
+        },
+        Formula::Not(inner) => resolve_formula_patterns(inner, scope, data),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            resolve_formula_patterns(a, scope, data);
+            resolve_formula_patterns(b, scope, data);
+        }
+        Formula::All(bind) | Formula::Some(bind) => {
+            resolve_term_patterns(&mut bind.set, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &bind.var);
+            resolve_formula_patterns(&mut bind.body, &inner, data);
+        }
+        Formula::Let(bind) => {
+            resolve_term_patterns(&mut bind.value, scope, data);
+            let mut inner = scope.clone();
+            remove_binder(&mut inner, &bind.var);
+            resolve_formula_patterns(&mut bind.body, &inner, data);
+        }
+    }
+}
+
+fn resolve_argument_patterns(
+    argument: &mut ast::Argument,
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) {
+    match &mut argument.value {
+        Value::Term(term) => resolve_term_patterns(term, scope, data),
+        Value::Formula(formula) => resolve_formula_patterns(formula, scope, data),
+    }
+}
+
+fn resolve_proof_patterns(
+    proof: &mut ast::Proof,
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) {
+    for local in &mut proof.locals {
+        let mut inner = scope.clone();
+        for param in &local.params {
+            if let ast::Param::Value {
+                name,
+                sort: Some(sort),
+            } = param
+            {
+                inner.insert(name.clone(), sort.clone());
+            } else {
+                remove_binder(&mut inner, param.name());
+            }
+        }
+        match &mut local.body {
+            Body::Term(term) => resolve_term_patterns(term, &inner, data),
+            Body::Formula(formula) => resolve_formula_patterns(formula, &inner, data),
+        }
+    }
+    for step in &mut proof.steps {
+        resolve_formula_patterns(&mut step.statement, scope, data);
+        match &mut step.justification {
+            Justification::Rule {
+                terms, arguments, ..
+            } => {
+                for term in terms {
+                    resolve_term_patterns(term, scope, data);
+                }
+                for argument in arguments {
+                    resolve_argument_patterns(argument, scope, data);
+                }
+            }
+            Justification::Cite { arguments, .. } => {
+                for argument in arguments {
+                    resolve_argument_patterns(argument, scope, data);
+                }
+            }
+            Justification::Invoked { .. } => {}
+            Justification::Block {
+                blocks, arguments, ..
+            } => {
+                for argument in arguments.iter_mut() {
+                    resolve_argument_patterns(argument, scope, data);
+                }
+                for block in blocks.iter_mut() {
+                    resolve_proof_patterns(block, scope, data);
+                }
+            }
+        }
+    }
+}
+
+fn param_scope(params: &[ast::Param]) -> BTreeMap<Name, SortName> {
+    let mut scope = BTreeMap::new();
+    for param in params {
+        if let ast::Param::Value {
+            name,
+            sort: Some(sort),
+        } = param
+        {
+            scope.insert(name.clone(), sort.clone());
+        }
+    }
+    scope
+}
+
+fn resolve_arm_patterns(declarations: &mut [Decl], data: &BTreeMap<Name, Data>) {
+    for declaration in declarations {
+        match declaration {
+            Decl::Def(def) => {
+                let scope = param_scope(&def.params);
+                match &mut def.body {
+                    Body::Term(term) => resolve_term_patterns(term, &scope, data),
+                    Body::Formula(formula) => resolve_formula_patterns(formula, &scope, data),
+                }
+            }
+            Decl::Lemma(lemma) => {
+                let scope = param_scope(&lemma.params);
+                for given in &mut lemma.given {
+                    resolve_formula_patterns(&mut given.formula, &scope, data);
+                }
+                resolve_formula_patterns(&mut lemma.prove, &scope, data);
+                match &mut lemma.body {
+                    LemmaBody::Proof(proof) | LemmaBody::Both { proof, .. } => {
+                        resolve_proof_patterns(proof, &scope, data);
+                    }
+                    LemmaBody::Import(_) | LemmaBody::Axiom => {}
+                }
+            }
+            Decl::Function(function) => {
+                let scope = param_scope(&function.params);
+                let matched_sort = function
+                    .matched_position()
+                    .and_then(|position| match function.params.get(position) {
+                        Some(ast::Param::Value {
+                            sort: Some(sort), ..
+                        }) => Some(sort.clone()),
+                        _ => None,
+                    });
+                let matched_clauses = matched_sort
+                    .as_ref()
+                    .and_then(|sort| clauses_for_sort(data, sort));
+                if let Some(clauses) = &matched_clauses {
+                    for arm in &mut function.arms {
+                        update_arm_fields(arm, clauses, data);
+                    }
+                }
+                for arm in &mut function.arms {
+                    let inner = match &matched_clauses {
+                        Some(clauses) => arm_scope(&scope, arm, clauses, data),
+                        None => scope.clone(),
+                    };
+                    match &mut arm.body {
+                        Body::Term(term) => resolve_term_patterns(term, &inner, data),
+                        Body::Formula(formula) => resolve_formula_patterns(formula, &inner, data),
+                    }
+                }
+                if let Some(decreasing) = &mut function.decreasing {
+                    match decreasing {
+                        ast::Decreasing::Measure(measure) => {
+                            for component in &mut measure.components {
+                                resolve_term_patterns(component, &scope, data);
+                            }
+                        }
+                        ast::Decreasing::Relation(_) => {}
+                    }
+                }
+            }
+            Decl::Data(declared) => {
+                for constructor in &mut declared.constructors {
+                    for constraint in &mut constructor.constraints {
+                        resolve_term_patterns(&mut constraint.value, &BTreeMap::new(), data);
+                    }
+                }
+            }
+            Decl::Relation(relation) => {
+                let scope = param_scope(&relation.params);
+                for clause in &mut relation.clauses {
+                    for premise in &mut clause.premises {
+                        resolve_formula_patterns(premise, &scope, data);
+                    }
+                    for argument in &mut clause.args {
+                        resolve_term_patterns(argument, &scope, data);
+                    }
+                }
+            }
+            Decl::Quotient(quotient) => {
+                for obligation in [&mut quotient.refl, &mut quotient.symm, &mut quotient.trans] {
+                    resolve_formula_patterns(&mut obligation.statement, &BTreeMap::new(), data);
+                }
+                if let Some(canon) = &mut quotient.canon {
+                    for obligation in [&mut canon.exists, &mut canon.unique] {
+                        resolve_formula_patterns(&mut obligation.statement, &BTreeMap::new(), data);
+                    }
+                }
+            }
+            Decl::Symbol(_)
+            | Decl::Predicate(_)
+            | Decl::Opaque(_)
+            | Decl::Carrier(_)
+            | Decl::Alias(_)
+            | Decl::Module(_)
+            | Decl::Use(_) => {}
+        }
+    }
 }

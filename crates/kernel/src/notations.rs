@@ -298,6 +298,7 @@ pub fn term(
                 .map(|arm| {
                     Ok(MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns: arm.patterns.clone(),
                         binders: arm.binders.clone(),
                         term: term(&arm.term, env, sorts, recorded)?.boxed(),
                     })
@@ -490,6 +491,7 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
             arms.iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: shorthand_term(&arm.term, env).boxed(),
                 })

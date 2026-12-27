@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ast::{Clauses, Constructor, Data, Field, Name, SortName, Term};
 
 /// Every declared inductive sort, and the datatype each constructor term belongs to.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Datatypes {
     sorts: BTreeMap<Name, Data>,
     /// Each constructor's term name, and the sort it constructs and the clause that writes it.

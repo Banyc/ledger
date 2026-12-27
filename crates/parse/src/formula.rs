@@ -6,6 +6,7 @@ use winnow::{ModalResult, Parser};
 
 use crate::decl::sort_name;
 use crate::lexeme::{ident, integer, keyword, qualified, ratio, refuse, symbol, word};
+use ast::decl::Pattern;
 
 /// A statement: `=>` is the loosest connective and right-associative.
 pub fn formula(input: &mut &str) -> ModalResult<Formula> {
@@ -425,24 +426,36 @@ fn atom(input: &mut &str, union: bool) -> ModalResult<Term> {
     })
 }
 
-/// One arm per line, each `| constructor(binders…) => term`. `|` separates arms, so an arm's body
+/// One field pattern: `_`, a bare name, or a constructor applied to nested patterns. A bare name
+/// is a nullary constructor or a binder where the field sort is known.
+pub(crate) fn pattern(input: &mut &str) -> ModalResult<Pattern> {
+    let name = word(input)?;
+    if name == "_" {
+        return Ok(Pattern::Wild);
+    }
+    if symbol(input, "(").is_ok() {
+        let fields = comma_list(pattern)(input)?;
+        symbol(input, ")")?;
+        Ok(Pattern::Ctor(name, fields))
+    } else {
+        Ok(Pattern::Name(name))
+    }
+}
+
+/// One arm per line, each `| constructor(patterns…) => term`. `|` separates arms, so an arm's body
 /// is a term below the union level, and a nested match in an arm is parenthesised to end its arms.
 fn match_arms(input: &mut &str) -> ModalResult<Vec<MatchArm>> {
     let mut all = Vec::new();
     while symbol(input, "|").is_ok() {
         let constructor = word(input)?;
-        let mut binders = Vec::new();
+        let mut patterns = Vec::new();
         if symbol(input, "(").is_ok() {
-            binders = comma_list(ident)(input)?;
+            patterns = comma_list(pattern)(input)?;
             symbol(input, ")")?;
         }
         symbol(input, "=>")?;
         let body = term_without_union(input)?;
-        all.push(MatchArm {
-            constructor,
-            binders,
-            term: body.boxed(),
-        });
+        all.push(MatchArm::new(constructor, patterns, body.boxed()));
     }
     if all.is_empty() {
         return refuse();

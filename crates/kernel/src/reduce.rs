@@ -120,6 +120,7 @@ pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Te
                 .iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: term(&arm.term).boxed(),
                 })
@@ -554,6 +555,7 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
             arms.iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: repeat_guarded(&arm.term, premises).boxed(),
                 })

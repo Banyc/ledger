@@ -1416,6 +1416,57 @@ fn the_product_elimination_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// Nested constructor patterns emit Lean's own nested patterns for definitions and match terms.
+#[test]
+fn nested_constructor_patterns_emit_lean_nested_patterns() {
+    let scratch = Scratch::new("nested-pattern-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/nested_pattern.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the nested pattern fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("nested_pattern.lean")).expect("the module is written");
+    for line in [
+        "def Alt (n : Datatype.Nat)",
+        "  | Datatype.Nat.succ (Datatype.Nat.succ k) => Datatype.Nat.succ (Alt k)",
+        "def Is_zero (n : Datatype.Nat)",
+        "  | Datatype.Nat.succ _ => Datatype.Nat.zero",
+        "def Pair_merge (p : Datatype.Pair)",
+        "  | Datatype.Pair.pair2 (Datatype.Nat.succ j) (Datatype.Nat.succ k) => Datatype.Pair.pair2 j k",
+        "def Fin_of_nat_nested",
+        "  | Datatype.Nat.succ (Datatype.Nat.succ k) => Datatype.Fin.fsucc (Datatype.Fin.fsucc",
+        "theorem Match_nested_statement",
+        "| Datatype.Nat.succ Datatype.Nat.zero => f | Datatype.Nat.succ (Datatype.Nat.succ «match.0») => f",
+        "theorem Match_nested_case",
+        "theorem Pair_merge_eq",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The nested pattern fixture builds under the pin: Lean's own nested patterns elaborate and
+/// reduce, and the dependent match at the nested pattern typechecks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_nested_pattern_builds_in_lean() {
+    let scratch = Scratch::new("nested-pattern-lean");
+    let (_, module) = certified_direct(&scratch, "nested_pattern.ledger", "nested_pattern");
+    for line in [
+        "def Alt",
+        "def Is_zero",
+        "def Pair_merge",
+        "def Fin_of_nat_nested",
+        "theorem Alt_two",
+        "theorem Match_nested_statement",
+        "theorem Match_nested_case",
+        "theorem Fin_of_nat_nested_succ",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter emits
 /// Lean's indexed `inductive` over that sort applied to the parameter, its constructor laws, the
 /// recursor principle, and the structural definitions and fibre lemma.

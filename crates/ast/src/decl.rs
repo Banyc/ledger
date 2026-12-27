@@ -1319,16 +1319,28 @@ pub struct Function {
     pub arms: Vec<Arm>,
 }
 
-/// One arm of a `match`: the constructor it is written for, one binder per field of that clause in
-/// the declaration's order, and the term or statement the arm yields.
+/// One arm of a `match`: the constructor it is written for, one field pattern per field of that
+/// clause in the declaration's order, the flat leaf binders the patterns introduce, and the term
+/// or statement the arm yields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arm {
     pub constructor: Name,
+    pub patterns: Vec<Pattern>,
     pub binders: Vec<Name>,
     pub body: Body,
 }
 
 impl Arm {
+    pub fn new(constructor: Name, patterns: Vec<Pattern>, body: Body) -> Arm {
+        let binders = Pattern::field_binders(&patterns);
+        Arm {
+            constructor,
+            patterns,
+            binders,
+            body,
+        }
+    }
+
     /// Replace the term or statement this arm yields, keeping the owner of the field in one module.
     pub fn set_body(&mut self, body: Body) {
         self.body = body;
@@ -1610,6 +1622,49 @@ impl Clauses {
     }
 }
 
+/// The clauses a field sort names from the clauses in hand: the same declared sort, the sequence,
+/// the product or the integer. Another declared sort resolves in the kernel's full table.
+fn field_clauses(clauses: &Clauses, sort: &SortName) -> Option<Clauses> {
+    match (clauses, sort) {
+        (Clauses::Declared(data), SortName::Opaque(name))
+        | (Clauses::Declared(data), SortName::Applied(name, _))
+        | (Clauses::Declared(data), SortName::Indexed(name, _, _))
+            if name == &data.name =>
+        {
+            Some(Clauses::declared(data))
+        }
+        (_, SortName::Seq(element)) => Some(Clauses::sequence((**element).clone())),
+        (_, SortName::Product(left, right)) => {
+            Some(Clauses::product((**left).clone(), (**right).clone()))
+        }
+        (_, SortName::Int) => Some(Clauses::Integer),
+        _ => None,
+    }
+}
+
+fn pattern_term_in(clauses: &Clauses, pattern: &Pattern) -> Term {
+    match pattern {
+        Pattern::Wild => Term::Var("_".to_owned()),
+        Pattern::Name(name) => Term::Var(name.clone()),
+        Pattern::Ctor(name, fields) => {
+            let Some(index) = clauses.position(name) else {
+                return Term::Var(name.clone());
+            };
+            let clause = clauses.clause(index);
+            let terms: Vec<Term> = fields
+                .iter()
+                .zip(&clause.fields)
+                .map(|(field, written)| {
+                    let sub =
+                        field_clauses(clauses, &written.sort).unwrap_or_else(|| clauses.clone());
+                    pattern_term_in(&sub, field)
+                })
+                .collect();
+            clauses.applied(index, terms)
+        }
+    }
+}
+
 impl Function {
     /// The equations this definition states, read against the clauses of the sort its `match` reads:
     /// one per arm, in the order written, and none for an arm no clause of the sort writes. The
@@ -1620,7 +1675,11 @@ impl Function {
             let Some(constructor) = clauses.position(&arm.constructor) else {
                 continue;
             };
-            let fields = arm.binders.into_iter().map(Term::Var).collect();
+            let fields: Vec<Term> = arm
+                .patterns
+                .iter()
+                .map(|pattern| pattern_term_in(clauses, pattern))
+                .collect();
             let left = clauses.applied(constructor, fields);
             equations.push(Equation {
                 constructor,
@@ -1668,10 +1727,14 @@ impl Display for Function {
         }
         writeln!(f, "  match {} with", self.matched)?;
         for arm in &self.arms {
-            let head = if arm.binders.is_empty() {
+            let head = if arm.patterns.is_empty() {
                 arm.constructor.clone()
             } else {
-                format!("{}({})", arm.constructor, arm.binders.join(", "))
+                format!(
+                    "{}({})",
+                    arm.constructor,
+                    Pattern::fields_text(&arm.patterns)
+                )
             };
             let body = match &arm.body {
                 Body::Term(term) if matches!(term, Term::Match(..)) => format!("({term})"),
@@ -4234,4 +4297,106 @@ pub fn render(declarations: &[Decl]) -> String {
         text.push('\n');
     }
     text
+}
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Pattern {
+    Wild,
+    Name(Name),
+    Ctor(Name, Vec<Pattern>),
+}
+
+impl Pattern {
+    /// Every dotted path text: `_`, a name, or a constructor applied to its nested patterns.
+    pub fn text(&self) -> String {
+        match self {
+            Pattern::Wild => "_".to_owned(),
+            Pattern::Name(name) => name.clone(),
+            Pattern::Ctor(name, fields) => {
+                if fields.is_empty() {
+                    name.clone()
+                } else {
+                    let fields: Vec<String> = fields.iter().map(Pattern::text).collect();
+                    format!("{name}({})", fields.join(", "))
+                }
+            }
+        }
+    }
+
+    /// Every binder name in this pattern, left to right; a wildcard binds nothing.
+    pub fn binders(&self) -> Vec<Name> {
+        let mut into = Vec::new();
+        self.collect_binders(&mut into);
+        into
+    }
+
+    pub fn collect_binders(&self, into: &mut Vec<Name>) {
+        match self {
+            Pattern::Wild => {}
+            Pattern::Name(name) => into.push(name.clone()),
+            Pattern::Ctor(_, fields) => {
+                for field in fields {
+                    field.collect_binders(into);
+                }
+            }
+        }
+    }
+
+    pub fn contains_binder(&self, name: &str) -> bool {
+        match self {
+            Pattern::Wild => false,
+            Pattern::Name(held) => held == name,
+            Pattern::Ctor(_, fields) => fields.iter().any(|field| field.contains_binder(name)),
+        }
+    }
+
+    pub fn rename(&self, name: &str, to: &Name) -> Pattern {
+        match self {
+            Pattern::Wild => Pattern::Wild,
+            Pattern::Name(held) if held == name => Pattern::Name(to.clone()),
+            Pattern::Name(held) => Pattern::Name(held.clone()),
+            Pattern::Ctor(constructor, fields) => Pattern::Ctor(
+                constructor.clone(),
+                fields.iter().map(|field| field.rename(name, to)).collect(),
+            ),
+        }
+    }
+
+    pub fn names(&self, into: &mut BTreeSet<Name>) {
+        match self {
+            Pattern::Wild => {}
+            Pattern::Name(name) => {
+                into.insert(name.clone());
+            }
+            Pattern::Ctor(name, fields) => {
+                into.insert(name.clone());
+                for field in fields {
+                    field.names(into);
+                }
+            }
+        }
+    }
+
+    /// Whether this pattern binds a field directly (or ignores it) rather than naming a
+    /// constructor: a flat field is the shape the old arm set wrote.
+    pub fn is_flat(&self) -> bool {
+        matches!(self, Pattern::Wild | Pattern::Name(_))
+    }
+
+    /// Every binder name in a list of field patterns, left to right.
+    pub fn field_binders(fields: &[Pattern]) -> Vec<Name> {
+        let mut into = Vec::new();
+        for field in fields {
+            field.collect_binders(&mut into);
+        }
+        into
+    }
+
+    /// The text of a list of field patterns as an arm writes them, `zero`, `succ(k)` or empty.
+    pub fn fields_text(fields: &[Pattern]) -> String {
+        fields
+            .iter()
+            .map(Pattern::text)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }

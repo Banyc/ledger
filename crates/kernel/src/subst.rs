@@ -497,8 +497,13 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
                 .map(|arm| {
                     let binders: Vec<Name> =
                         arm.binders.iter().map(|_| canonical_name(next)).collect();
+                    let mut patterns = arm.patterns.clone();
                     let mut held = Vec::new();
                     for (old, fresh) in arm.binders.iter().zip(&binders) {
+                        patterns = patterns
+                            .iter()
+                            .map(|pattern| pattern.rename(old, fresh))
+                            .collect();
                         held.push((old.clone(), bound.insert(old.clone(), fresh.clone())));
                     }
                     let body = rename_binders(&arm.term, bound, next).boxed();
@@ -514,6 +519,7 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
                     }
                     MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns,
                         binders,
                         term: body,
                     }
@@ -1022,16 +1028,22 @@ fn subst_match_arm(
         return arm.clone();
     }
     let mut binders = arm.binders.clone();
+    let mut patterns = arm.patterns.clone();
     let mut body = arm.term.clone();
     for binder in binders.iter_mut() {
         if term_vars(to).contains(binder) {
             let renamed = fresh.next(binder);
             body = body.rename(binder, &renamed).boxed();
+            patterns = patterns
+                .iter()
+                .map(|pattern| pattern.rename(binder, &renamed))
+                .collect();
             *binder = renamed;
         }
     }
     MatchArm {
         constructor: arm.constructor.clone(),
+        patterns,
         binders,
         term: walk(&body, hole, to, fresh).boxed(),
     }
@@ -1565,6 +1577,7 @@ fn walk_predicate_term(
                 .map(|arm| {
                     Ok(MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns: arm.patterns.clone(),
                         binders: arm.binders.clone(),
                         term: walk_predicate_term(&arm.term, name, written, hole, body, fresh)?
                             .boxed(),
@@ -1768,16 +1781,22 @@ fn replace_in_match_arm(arm: &MatchArm, from: &Term, to: &Term, fresh: &mut Fres
         return arm.clone();
     }
     let mut binders = arm.binders.clone();
+    let mut patterns = arm.patterns.clone();
     let mut body = arm.term.clone();
     for binder in binders.iter_mut() {
         if term_vars(to).contains(binder) {
             let renamed = fresh.next(binder);
             body = body.rename(binder, &renamed).boxed();
+            patterns = patterns
+                .iter()
+                .map(|pattern| pattern.rename(binder, &renamed))
+                .collect();
             *binder = renamed;
         }
     }
     MatchArm {
         constructor: arm.constructor.clone(),
+        patterns,
         binders,
         term: replace_in_term(&body, from, to, fresh).boxed(),
     }
@@ -2385,16 +2404,22 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 .iter()
                 .map(|arm| {
                     let mut binders = arm.binders.clone();
+                    let mut patterns = arm.patterns.clone();
                     let mut inner = arm.term.clone();
                     for binder in binders.iter_mut() {
                         if free_vars(body).contains(binder) {
                             let renamed = fresh.next(binder);
                             inner = inner.rename(binder, &renamed).boxed();
+                            patterns = patterns
+                                .iter()
+                                .map(|pattern| pattern.rename(binder, &renamed))
+                                .collect();
                             *binder = renamed;
                         }
                     }
                     MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns,
                         binders,
                         term: walk_atom_term(&inner, name, body, fresh).boxed(),
                     }
@@ -2640,6 +2665,7 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
             arms.iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: substitute_relation_term(&arm.term, formal, actual).boxed(),
                 })

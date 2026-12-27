@@ -34,6 +34,13 @@ impl Collected {
         &self.types
     }
 
+    /// The next fresh fold or match index, one authority for the counter.
+    fn next_fold(&mut self) -> usize {
+        let index = self.folds;
+        self.folds += 1;
+        index
+    }
+
     /// The Lean type variable a sort name stands for, minted once per declaration and remembered, so
     /// two occurrences of one name are one type.
     pub fn opaque_type(&mut self, sorts: &mut Sorts, name: &Name) -> u32 {
@@ -185,6 +192,126 @@ impl<'a> Ctx<'a> {
             Some(named) => crate::emit::datatype_block(named, name),
             None => crate::emit::DATATYPES.to_owned(),
         }
+    }
+
+    /// The Lean pattern a field pattern writes, binding each leaf name to a fresh local the arm's
+    /// body reads.
+    fn bind_pattern(
+        &mut self,
+        sort: &SortName,
+        pattern: &ast::decl::Pattern,
+    ) -> Result<String, String> {
+        match pattern {
+            ast::decl::Pattern::Wild => Ok("_".to_owned()),
+            ast::decl::Pattern::Name(binder) => {
+                let lean = format!("«match.{}»", self.collected.next_fold());
+                self.locals.push((binder.clone(), lean.clone()));
+                Ok(lean)
+            }
+            ast::decl::Pattern::Ctor(name, fields) => {
+                let clauses = kernel::env::pattern::clauses_of(self.env.datatypes(), sort)
+                    .ok_or_else(|| format!("{name} is a constructor pattern at {sort}"))?;
+                let Some(index) = clauses.position(name) else {
+                    return Err(format!(
+                        "{name} is no constructor of {sort}, and a pattern is written for one"
+                    ));
+                };
+                let clause = clauses.clause(index);
+                let mut parts = Vec::with_capacity(fields.len());
+                for (written, field) in fields.iter().zip(&clause.fields) {
+                    let text = self.bind_pattern(&field.sort, written)?;
+                    let text = match written {
+                        ast::decl::Pattern::Ctor(_, nested) if !nested.is_empty() => {
+                            format!("({text})")
+                        }
+                        _ => text,
+                    };
+                    parts.push(text);
+                }
+                self.pattern_head(&clauses, name, parts)
+            }
+        }
+    }
+
+    /// The Lean constructor application a pattern's head writes, with its field patterns as Lean
+    /// arguments: Lean's nested constructor forms for a datatype, `List.nil`/`List.cons`, and a
+    /// tuple for a product.
+    fn pattern_head(
+        &self,
+        clauses: &ast::Clauses,
+        constructor: &str,
+        parts: Vec<String>,
+    ) -> Result<String, String> {
+        match clauses {
+            ast::Clauses::Declared(data) => {
+                let Some(ctor) = data
+                    .constructors
+                    .iter()
+                    .find(|ctor| ctor.name == constructor)
+                else {
+                    return Err(format!(
+                        "{constructor} is no constructor of {}, and a match arm is written for one",
+                        data.name
+                    ));
+                };
+                let base = format!(
+                    "{}.{}.{}",
+                    self.datatypes(&data.name),
+                    data.emitted_name(),
+                    ctor.name
+                );
+                if parts.is_empty() {
+                    Ok(base)
+                } else {
+                    Ok(format!("{base} {}", parts.join(" ")))
+                }
+            }
+            ast::Clauses::Sequence(_) => match constructor {
+                "nil" => Ok("List.nil".to_owned()),
+                "cons" if parts.len() == 2 => Ok(format!("List.cons {} {}", parts[0], parts[1])),
+                "cons" => Ok("List.cons".to_owned()),
+                other => Err(format!(
+                    "{other} is no constructor of the sequence, and a match arm is written for one"
+                )),
+            },
+            ast::Clauses::Product(..) => Ok(format!("({})", parts.join(", "))),
+            ast::Clauses::Integer => Ok(constructor.to_owned()),
+        }
+    }
+
+    /// The Lean pattern of one arm's top-level constructor and nested field patterns, with a
+    /// synthetic indexed field bound to the scrutinee's own index text and written `_`.
+    fn arm_pattern(
+        &mut self,
+        clauses: &ast::Clauses,
+        constructor: &str,
+        patterns: &[ast::decl::Pattern],
+        synthetic: &[Option<String>],
+    ) -> Result<String, String> {
+        let Some(index) = clauses.position(constructor) else {
+            return Err(format!(
+                "{constructor} is no constructor of {}, and a match arm is written for one",
+                clauses.name()
+            ));
+        };
+        let clause = clauses.clause(index);
+        let mut parts = Vec::with_capacity(patterns.len());
+        for (position, (written, field)) in patterns.iter().zip(&clause.fields).enumerate() {
+            if let ast::decl::Pattern::Name(binder) = written
+                && let Some(lean) = synthetic.get(position).and_then(Clone::clone)
+            {
+                self.locals.push((binder.clone(), lean));
+                parts.push("_".to_owned());
+                continue;
+            }
+            let text = self.bind_pattern(&field.sort, written)?;
+            let text = match written {
+                ast::decl::Pattern::Ctor(_, nested) if !nested.is_empty() => format!("({text})"),
+                _ => text,
+            };
+            parts.push(text);
+        }
+        self.pattern_head(clauses, constructor, parts)
     }
 
     /// An index term of an indexed family as Lean's expression at its index sort: arithmetic over
@@ -854,109 +981,57 @@ impl<'a> Ctx<'a> {
                     if matches!(&*arm.term, Term::Absurd) {
                         continue;
                     }
-                    let clause_fields = match &found {
-                        Sort::Indexed(family, _) => self.env.datatype(family).and_then(|data| {
-                            data.constructors
+                    let before = self.locals.len();
+                    let mut synthetic = vec![None; arm.patterns.len()];
+                    if let Sort::Indexed(family, _) = &found
+                        && let Some(data) = self.env.datatype(family)
+                        && let Some(constructor) = data
+                            .constructors
+                            .iter()
+                            .find(|constructor| constructor.name == arm.constructor)
+                    {
+                        for (position, (pattern, field)) in
+                            arm.patterns.iter().zip(&constructor.fields).enumerate()
+                        {
+                            if !matches!(pattern, ast::decl::Pattern::Name(_)) {
+                                continue;
+                            }
+                            let Some(variable) = &field.index_var else {
+                                continue;
+                            };
+                            let component = constructor
+                                .constraints
                                 .iter()
-                                .find(|constructor| constructor.name == arm.constructor)
-                                .map(|constructor| (data.clone(), constructor.fields.clone()))
-                        }),
-                        _ => None,
-                    };
-                    let mut names = Vec::with_capacity(arm.binders.len());
-                    let mut pushed = 0usize;
-                    for (position, binder) in arm.binders.iter().enumerate() {
-                        let synthetic = clause_fields.as_ref().and_then(|(data, fields)| {
-                            let field = fields.get(position)?;
-                            let variable = field.index_var.as_ref()?;
-                            let component = data
-                                .constructors
-                                .iter()
-                                .find(|constructor| constructor.name == arm.constructor)
-                                .and_then(|constructor| {
-                                    constructor.constraints.iter().position(|constraint| {
-                                        term_contains_var(&constraint.value, variable)
-                                    })
+                                .position(|constraint| {
+                                    term_contains_var(&constraint.value, variable)
                                 })
                                 .unwrap_or(0);
-                            Some(index_texts.get(component).cloned().unwrap_or_default())
-                        });
-                        if let Some(lean) = synthetic {
-                            self.locals.push((binder.clone(), lean));
-                            pushed += 1;
-                            names.push("_".to_owned());
-                            continue;
+                            synthetic[position] =
+                                Some(index_texts.get(component).cloned().unwrap_or_default());
                         }
-                        let lean = format!("«match.{}»", self.collected.folds);
-                        self.collected.folds += 1;
-                        self.locals.push((binder.clone(), lean.clone()));
-                        pushed += 1;
-                        names.push(lean);
                     }
+                    let pattern =
+                        self.arm_pattern(&clauses, &arm.constructor, &arm.patterns, &synthetic);
                     let saved = self.sorts.refinements().to_vec();
                     if let Some(var) = &scrutinee_var
                         && !arm.binders.contains(var)
-                        && let Some(position) = clauses.position(&arm.constructor)
                     {
-                        let pattern = clauses.applied(
-                            position,
-                            arm.binders.iter().cloned().map(Term::Var).collect(),
-                        );
+                        let pattern = kernel::env::pattern::arm_term(
+                            self.env.datatypes(),
+                            &clauses,
+                            &arm.constructor,
+                            &arm.patterns,
+                        )?;
                         self.sorts.refine(var.clone(), pattern);
                     }
                     let arm_at = self.env.normalize_sort_indices(self.sorts, &at);
                     let body = self.term(&arm.term, &arm_at);
                     self.sorts.restore_refinements(saved);
-                    for _ in 0..pushed {
+                    while self.locals.len() > before {
                         self.locals.pop();
                     }
                     let body = body?;
-                    let pattern = match &found {
-                        Sort::Seq(_) => match arm.constructor.as_str() {
-                            "nil" => "List.nil".to_owned(),
-                            "cons" => format!("List.cons {}", names.join(" ")),
-                            other => {
-                                return Err(format!(
-                                    "{other} is no constructor of the sequence, and a match arm is \
-                                     written for one"
-                                ));
-                            }
-                        },
-                        Sort::Product(..) => format!("({})", names.join(", ")),
-                        Sort::Opaque(name) | Sort::Indexed(name, _) => {
-                            let data = self.env.datatype(name).ok_or_else(|| {
-                                format!("match reads {found}, and {found} is no declared sort")
-                            })?;
-                            let constructor = data
-                                .constructors
-                                .iter()
-                                .find(|constructor| constructor.name == arm.constructor)
-                                .ok_or_else(|| {
-                                    format!(
-                                        "{} is no constructor of {}, and a match arm is written \
-                                         for one",
-                                        arm.constructor, data.name
-                                    )
-                                })?;
-                            let base = format!(
-                                "{}.{}.{}",
-                                self.datatypes(&data.name),
-                                data.emitted_name(),
-                                constructor.name
-                            );
-                            if names.is_empty() {
-                                base
-                            } else {
-                                format!("{base} {}", names.join(" "))
-                            }
-                        }
-                        other => {
-                            return Err(format!(
-                                "match reads {other}, and {other} is no declared sort"
-                            ));
-                        }
-                    };
-                    patterns.push(format!("| {pattern} => {body}"));
+                    patterns.push(format!("| {} => {body}", pattern?));
                 }
                 if !self.in_function || self.sort_bound(&at) {
                     let at_text = self.sort(&at)?;
@@ -972,10 +1047,8 @@ impl<'a> Ctx<'a> {
                 let container = self.own(sequence)?;
                 let container = self.sorts.find(&container);
                 let identity = self.term(identity, &at)?;
-                let entry = format!("«fold.{}»", self.collected.folds);
-                self.collected.folds += 1;
-                let acc = format!("«fold.{}»", self.collected.folds);
-                self.collected.folds += 1;
+                let entry = format!("«fold.{}»", self.collected.next_fold());
+                let acc = format!("«fold.{}»", self.collected.next_fold());
                 match container {
                     Sort::Seq(ref element) => {
                         let helper = self.seq_helper(element)?;
@@ -987,8 +1060,7 @@ impl<'a> Ctx<'a> {
                             .ok_or_else(|| {
                                 "a sequence container field has no declared family".to_owned()
                             })?;
-                            let tag = self.collected.folds;
-                            self.collected.folds += 1;
+                            let tag = self.collected.next_fold();
                             let k_names: Vec<String> = (0..data.indices.len())
                                 .map(|component| format!("«fold.{tag}.k{component}»"))
                                 .collect();
@@ -1072,8 +1144,7 @@ impl<'a> Ctx<'a> {
                         if self.in_function && !indexed {
                             let container_type = self.sort(&container)?;
                             let result = self.sort(&at)?;
-                            let tag = self.collected.folds;
-                            self.collected.folds += 1;
+                            let tag = self.collected.next_fold();
                             let go = format!("«fold.{tag}.go»");
                             let names: Vec<String> = (0..constructor.fields.len())
                                 .map(|position| format!("«fold.{tag}.f{position}»"))
@@ -1098,10 +1169,8 @@ impl<'a> Ctx<'a> {
                                  {go} {sequence})"
                             )
                         } else {
-                            let payload = format!("«fold.{}»", self.collected.folds);
-                            self.collected.folds += 1;
-                            let acc = format!("«fold.{}»", self.collected.folds);
-                            self.collected.folds += 1;
+                            let payload = format!("«fold.{}»", self.collected.next_fold());
+                            let acc = format!("«fold.{}»", self.collected.next_fold());
                             self.locals.push((bind.entry.clone(), payload.clone()));
                             self.locals.push((bind.acc.clone(), acc.clone()));
                             let step = self.term(&bind.body, &at);

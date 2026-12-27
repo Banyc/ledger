@@ -1,0 +1,7 @@
+# A nested arm set that leaves a constructor at depth two uncovered.
+data Nat = zero | succ(Nat)
+
+lemma Nested_missing(n : Nat):
+  prove: (match n with | zero => 0 | succ(zero) => 1) = 0
+  proof:
+    1. (match n with | zero => 0 | succ(zero) => 1) = 0 by eq_refl

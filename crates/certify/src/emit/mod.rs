@@ -5138,22 +5138,20 @@ fn matched_index_texts(matched: &ast::SortName) -> Vec<String> {
 /// A match arm's synthetic index-field binders and the matched index expression each is read at:
 /// Lean makes a constructor argument forced by the result index inaccessible in a pattern, so the
 /// arm reads the scrutinee's own index component instead.
-fn synthetic_binder_map(
+fn synthetic_pattern_map(
     data: &ast::Data,
     constructor: usize,
-    binders: &[Name],
+    patterns: &[ast::decl::Pattern],
     index_texts: &[String],
-) -> (Vec<(Name, String)>, Vec<bool>) {
+) -> (Vec<(Name, String)>, std::collections::BTreeSet<Name>) {
     let declared = &data.constructors[constructor];
     let mut mappings = Vec::new();
-    let mut synthetic = Vec::new();
-    for (position, binder) in binders.iter().enumerate() {
-        let Some(field) = declared.fields.get(position) else {
-            synthetic.push(false);
+    let mut synthetic = std::collections::BTreeSet::new();
+    for (pattern, field) in patterns.iter().zip(&declared.fields) {
+        let ast::decl::Pattern::Name(binder) = pattern else {
             continue;
         };
         let Some(variable) = &field.index_var else {
-            synthetic.push(false);
             continue;
         };
         let component = declared
@@ -5189,9 +5187,119 @@ fn synthetic_binder_map(
             .cloned()
             .unwrap_or_else(|| binder.clone());
         mappings.push((binder.clone(), lean));
-        synthetic.push(true);
+        synthetic.insert(binder.clone());
     }
     (mappings, synthetic)
+}
+
+fn function_head_pattern(
+    named: &BTreeMap<Name, String>,
+    clauses: &ast::Clauses,
+    constructor: &str,
+    parts: Vec<String>,
+) -> Result<String, String> {
+    match clauses {
+        ast::Clauses::Declared(data) => {
+            if !data
+                .constructors
+                .iter()
+                .any(|ctor| ctor.name == constructor)
+            {
+                return Err(format!(
+                    "{constructor} is no constructor of {}, and an arm is written for one",
+                    data.name
+                ));
+            }
+            let base = format!(
+                "{}.{}.{constructor}",
+                datatype_block(named, &data.name),
+                data.emitted_name()
+            );
+            if parts.is_empty() {
+                Ok(base)
+            } else {
+                Ok(format!("{base} {}", parts.join(" ")))
+            }
+        }
+        ast::Clauses::Sequence(_) => match constructor {
+            "nil" => Ok("List.nil".to_owned()),
+            "cons" if parts.len() == 2 => Ok(format!("List.cons {} {}", parts[0], parts[1])),
+            "cons" => Ok("List.cons".to_owned()),
+            other => Err(format!(
+                "{other} is no constructor of the sequence, and an arm is written for one"
+            )),
+        },
+        ast::Clauses::Product(..) => Ok(format!("({})", parts.join(", "))),
+        ast::Clauses::Integer => Ok(constructor.to_owned()),
+    }
+}
+
+fn function_field_pattern(
+    env: &Env,
+    named: &BTreeMap<Name, String>,
+    sort: &ast::SortName,
+    pattern: &ast::decl::Pattern,
+    synthetic: &std::collections::BTreeSet<Name>,
+) -> Result<String, String> {
+    match pattern {
+        ast::decl::Pattern::Wild => Ok("_".to_owned()),
+        ast::decl::Pattern::Name(binder) => {
+            if synthetic.contains(binder) {
+                Ok("_".to_owned())
+            } else {
+                Ok(binder.clone())
+            }
+        }
+        ast::decl::Pattern::Ctor(name, fields) => {
+            let clauses = kernel::env::pattern::clauses_of(env.datatypes(), sort)
+                .ok_or_else(|| format!("{name} is a constructor pattern at {sort}"))?;
+            let Some(index) = clauses.position(name) else {
+                return Err(format!(
+                    "{name} is no constructor of {sort}, and a pattern is written for one"
+                ));
+            };
+            let clause = clauses.clause(index);
+            let mut parts = Vec::with_capacity(fields.len());
+            for (written, field) in fields.iter().zip(&clause.fields) {
+                let text = function_field_pattern(env, named, &field.sort, written, synthetic)?;
+                let text = match written {
+                    ast::decl::Pattern::Ctor(_, nested) if !nested.is_empty() => {
+                        format!("({text})")
+                    }
+                    _ => text,
+                };
+                parts.push(text);
+            }
+            function_head_pattern(named, &clauses, name, parts)
+        }
+    }
+}
+
+fn function_arm_pattern(
+    env: &Env,
+    named: &BTreeMap<Name, String>,
+    clauses: &ast::Clauses,
+    constructor: &str,
+    patterns: &[ast::decl::Pattern],
+    synthetic: &std::collections::BTreeSet<Name>,
+) -> Result<String, String> {
+    let Some(index) = clauses.position(constructor) else {
+        return Err(format!(
+            "{constructor} is no constructor of {}, and an arm is written for one",
+            clauses.name()
+        ));
+    };
+    let clause = clauses.clause(index);
+    let mut parts = Vec::with_capacity(patterns.len());
+    for (written, field) in patterns.iter().zip(&clause.fields) {
+        let text = function_field_pattern(env, named, &field.sort, written, synthetic)?;
+        let text = match written {
+            ast::decl::Pattern::Ctor(_, nested) if !nested.is_empty() => format!("({text})"),
+            _ => text,
+        };
+        parts.push(text);
+    }
+    function_head_pattern(named, clauses, constructor, parts)
 }
 
 fn function_body(
@@ -5240,8 +5348,13 @@ fn function_body(
             continue;
         }
         let mut scope = parameters.clone();
-        for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
-            scope.bind(binder.clone(), translate::sort_name(&field.sort)?);
+        for (binder, sort_name) in kernel::env::pattern::bindings_of_arm(
+            env.datatypes(),
+            &clauses,
+            &arm.constructor,
+            &arm.patterns,
+        )? {
+            scope.bind(binder, translate::sort_name(&sort_name)?);
         }
         let body_arm = if clauses.integer() && !arm.binders.is_empty() {
             let matched = ast::Term::Var(function.matched.clone());
@@ -5260,6 +5373,7 @@ fn function_body(
             )?;
             ast::Arm {
                 constructor: arm.constructor.clone(),
+                patterns: Vec::new(),
                 binders: Vec::new(),
                 body: ast::Body::Term(replaced),
             }
@@ -5267,12 +5381,14 @@ fn function_body(
             arm.clone()
         };
         let saved = sorts.refinements().to_vec();
-        check::enter_arm_refinement(env, sorts, matched, clause, &arm.binders);
+        check::enter_arm_refinement(env, sorts, matched, clause, &arm.patterns);
         if !arm.binders.contains(&function.matched) {
-            let pattern = clauses.applied(
-                clause,
-                arm.binders.iter().cloned().map(ast::Term::Var).collect(),
-            );
+            let pattern = kernel::env::pattern::arm_term(
+                env.datatypes(),
+                &clauses,
+                &arm.constructor,
+                &arm.patterns,
+            )?;
             sorts.refine(function.matched.clone(), pattern);
         }
         let arm_result = result_sort
@@ -5280,23 +5396,10 @@ fn function_body(
             .map(|sort| env.normalize_sort_indices(sorts, sort));
         let (local_mappings, synthetic) = match &clauses {
             ast::Clauses::Declared(data) => {
-                synthetic_binder_map(data, clause, &arm.binders, &index_texts)
+                synthetic_pattern_map(data, clause, &arm.patterns, &index_texts)
             }
-            _ => (Vec::new(), vec![false; arm.binders.len()]),
+            _ => (Vec::new(), std::collections::BTreeSet::new()),
         };
-        let _ = (&local_mappings, &synthetic);
-        let pattern_binders: Vec<Name> = arm
-            .binders
-            .iter()
-            .zip(&synthetic)
-            .map(|(binder, is_synthetic)| {
-                if *is_synthetic {
-                    "_".to_owned()
-                } else {
-                    binder.clone()
-                }
-            })
-            .collect();
         let body = (|| -> Result<String, String> {
             match (&body_arm.body, &arm_result) {
                 (ast::Body::Term(term), Some(result)) => {
@@ -5312,9 +5415,9 @@ fn function_body(
                         ctx.push_local(held.clone(), held);
                         pushed += 1;
                     }
-                    for (binder, lean) in arm.binders.iter().zip(&pattern_binders) {
-                        if lean != "_" {
-                            ctx.push_local(binder.clone(), lean.clone());
+                    for binder in &arm.binders {
+                        if !synthetic.contains(binder) {
+                            ctx.push_local(binder.clone(), binder.clone());
                             pushed += 1;
                         }
                     }
@@ -5341,9 +5444,9 @@ fn function_body(
                         ctx.push_local(held.clone(), held);
                         pushed += 1;
                     }
-                    for (binder, lean) in arm.binders.iter().zip(&pattern_binders) {
-                        if lean != "_" {
-                            ctx.push_local(binder.clone(), lean.clone());
+                    for binder in &arm.binders {
+                        if !synthetic.contains(binder) {
+                            ctx.push_local(binder.clone(), binder.clone());
                             pushed += 1;
                         }
                     }
@@ -5425,31 +5528,6 @@ fn function_body(
             clause_bodies.push((arm.binders.is_empty(), body.clone()));
         }
         let pattern = match &clauses {
-            ast::Clauses::Declared(data) => {
-                let applied = if pattern_binders.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", pattern_binders.join(" "))
-                };
-                format!(
-                    "{}.{}.{}{applied}",
-                    datatype_block(named, &data.name),
-                    data.emitted_name(),
-                    arm.constructor,
-                )
-            }
-            // The built-in sequence is Lean's `List`.
-            ast::Clauses::Sequence(_) => {
-                if arm.binders.is_empty() {
-                    "List.nil".to_owned()
-                } else {
-                    format!("List.cons {}", arm.binders.join(" "))
-                }
-            }
-            ast::Clauses::Product(..) => {
-                format!("({})", pattern_binders.join(", "))
-            }
-            // The integer's: `nonpos` is `k ≤ 0`, and `succ` is the `else`.
             ast::Clauses::Integer => {
                 if arm.binders.is_empty() {
                     arms.push(format!("  if {} ≤ 0 then {body} else", function.matched));
@@ -5458,6 +5536,14 @@ fn function_body(
                 }
                 continue;
             }
+            _ => function_arm_pattern(
+                env,
+                named,
+                &clauses,
+                &arm.constructor,
+                &arm.patterns,
+                &synthetic,
+            )?,
         };
         arms.push(format!("  | {pattern} => {body}"));
     }

@@ -1,6 +1,7 @@
 //! Definitions by recursion: the equations a `def` with a `match` states, the check that every
 //! recursive call is on a field or below the declaration's measure, and the rewrite they are.
 
+use ast::decl::Pattern;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -337,8 +338,9 @@ pub struct SizeShape {
 #[derive(Default)]
 pub struct Functions {
     registered: BTreeMap<Name, Registered>,
-    /// Whether the equations of a definition that states a measure are left unwritten: the emitted
-    /// statements are the tree's written form, and Lean reaches a reduced form through the theorems.
+    /// The datatypes in scope when a definition registered, for nested pattern sub-sorts.
+    datatypes: Datatypes,
+    /// Whether a measure's equations are left unwritten, as the written-form pass reads them.
     stable: bool,
 }
 
@@ -486,41 +488,43 @@ impl Functions {
                 function.matched
             ));
         };
+        self.datatypes = datatypes.clone();
+        let shapes: Vec<crate::env::pattern::ArmShape> = function
+            .arms
+            .iter()
+            .map(|arm| crate::env::pattern::ArmShape {
+                constructor: &arm.constructor,
+                fields: &arm.patterns,
+            })
+            .collect();
+        crate::env::pattern::check_arms(datatypes, &clauses, &shapes).map_err(|error| match error {
+            crate::env::pattern::ArmError::Refused(reason) => reason,
+            crate::env::pattern::ArmError::Missing {
+                witness,
+                flat,
+                arms,
+            } => {
+                if flat {
+                    format!(
+                        "{name} matches on {} and writes {arms} arm(s), and the declaration has {} clause(s)",
+                        clauses.name(),
+                        clauses.count()
+                    )
+                } else {
+                    format!(
+                        "match on {} leaves a case uncovered: {witness}",
+                        clauses.name()
+                    )
+                }
+            }
+        })?;
         let mut arms: Vec<(usize, Arm)> = Vec::with_capacity(function.arms.len());
         for arm in &function.arms {
-            let Some(constructor) = clauses.position(&arm.constructor) else {
-                return Err(format!(
-                    "{} is no constructor of {}, and an arm is written for one",
-                    arm.constructor,
-                    clauses.name()
-                ));
-            };
-            if arms.iter().any(|(held, _)| *held == constructor) {
-                return Err(format!(
-                    "{} is written twice, and one constructor of {} is one arm",
-                    arm.constructor,
-                    clauses.name()
-                ));
-            }
-            let clause = clauses.clause(constructor);
-            if clause.fields.len() != arm.binders.len() {
-                return Err(format!(
-                    "{} carries {} field(s), and this arm binds {}",
-                    arm.constructor,
-                    clause.fields.len(),
-                    arm.binders.len()
-                ));
-            }
+            let constructor = clauses
+                .position(&arm.constructor)
+                .expect("the arm set was validated");
             check_arm(function, &clauses, constructor, arm, self, datatypes, peers)?;
             arms.push((constructor, arm.clone()));
-        }
-        if arms.len() != clauses.count() {
-            return Err(format!(
-                "{name} matches on {} and writes {} arm(s), and the declaration has {} clause(s)",
-                clauses.name(),
-                arms.len(),
-                clauses.count()
-            ));
         }
         let mut arguments = Vec::with_capacity(function.params.len());
         let mut params = Vec::with_capacity(function.params.len());
@@ -670,7 +674,9 @@ impl Functions {
                 "{name} is a defined predicate, and its application is a statement, not a set"
             ));
         }
-        let Some((arm, fields)) = registered.matching(&args[registered.matched], premises) else {
+        let Some((arm, fields)) =
+            registered.matching(&self.datatypes, &args[registered.matched], premises)
+        else {
             return Ok(held.clone());
         };
         let mut formals: Vec<(&str, &Term)> = Vec::with_capacity(registered.params.len());
@@ -702,7 +708,9 @@ impl Functions {
         if self.stable && registered.measured {
             return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
         }
-        let Some((arm, fields)) = registered.matching(&args[registered.matched], premises) else {
+        let Some((arm, fields)) =
+            registered.matching(&self.datatypes, &args[registered.matched], premises)
+        else {
             return Ok(Formula::Atom(Atom::Call(name.to_owned(), args.to_vec())));
         };
         let (names, instantiations) = registered.instantiations(args, arm, &fields)?;
@@ -769,6 +777,7 @@ impl Registered {
     /// The arm the argument picks and its fields, or `None` when its guard is undecided.
     fn matching<'a>(
         &'a self,
+        datatypes: &Datatypes,
         argument: &Term,
         premises: &[Formula],
     ) -> Option<(&'a Arm, Vec<Term>)> {
@@ -780,8 +789,24 @@ impl Registered {
         if !guards.iter().all(|guard| holds(premises, guard)) {
             return self.decided(argument, premises);
         }
-        let (_, arm) = self.arms.iter().find(|(index, _)| *index == constructor)?;
-        Some((arm, fields))
+        for (index, arm) in &self.arms {
+            if *index != constructor {
+                continue;
+            }
+            let (matched, leaf_values) = crate::env::pattern::match_arm_values(
+                datatypes,
+                &self.clauses,
+                &arm.constructor,
+                &arm.patterns,
+                &fields,
+            );
+            match matched {
+                crate::env::pattern::Matched::No => continue,
+                crate::env::pattern::Matched::Unknown => return None,
+                crate::env::pattern::Matched::Yes => return Some((arm, leaf_values)),
+            }
+        }
+        None
     }
 
     /// The clause the premises decide, for an argument no clause of the sort builds: the integer's
@@ -2310,7 +2335,10 @@ fn validate_size_term(
                     "its call `{term}` is no call on one of the arm's fields"
                 ));
             };
-            let position = arm.binders.iter().position(|held| held == binder);
+            let position = arm
+                .patterns
+                .iter()
+                .position(|pattern| pattern.contains_binder(binder));
             if position.is_none_or(|position| !clauses.recurs(constructor, position)) {
                 return Err(format!(
                     "its call `{term}` is on `{binder}`, which is no recursive field of the arm"
@@ -2395,9 +2423,12 @@ fn split_fields(
 fn recursion(clauses: &Clauses, datatypes: &Datatypes, constructor: usize, arm: &Arm) -> String {
     let clause = clauses.clause(constructor);
     let (recursive, _) = split_fields(clauses, datatypes, constructor);
-    let names: Vec<Name> = recursive
+    let names: Vec<String> = recursive
         .iter()
-        .map(|position| arm.binders[*position].clone())
+        .map(|position| match &arm.patterns[*position] {
+            Pattern::Name(name) => name.clone(),
+            other => other.text(),
+        })
         .collect();
     match names.len() {
         0 => format!("{} has no recursive field", clause.name),
@@ -2426,14 +2457,9 @@ fn check_arm(
         .matched_position()
         .expect("a definition the caller matched a parameter of positions that parameter");
     let clause = clauses.clause(constructor);
-    let (recursive, _) = split_fields(clauses, datatypes, constructor);
-    let recursed = |binder: &str| {
-        arm.binders
-            .iter()
-            .enumerate()
-            .position(|(position, held)| held == binder && recursive.contains(&position))
-    };
-    let nested: BTreeSet<&str> = match clauses {
+    let recursive_binders = recursive_binders(clauses, datatypes, constructor, &arm.patterns);
+    let recursed = |binder: &str| recursive_binders.contains(binder);
+    let nested: BTreeSet<Name> = match clauses {
         Clauses::Declared(data) => data.constructors[constructor]
             .fields
             .iter()
@@ -2441,32 +2467,44 @@ fn check_arm(
             .filter_map(|(position, field)| {
                 field
                     .container_occurrence(data, datatypes.all())
-                    .map(|_| arm.binders[position].as_str())
+                    .and_then(|_| {
+                        arm.patterns
+                            .get(position)
+                            .and_then(|pattern| match pattern {
+                                Pattern::Name(name) => Some(name.clone()),
+                                _ => None,
+                            })
+                    })
             })
             .collect(),
         _ => BTreeSet::new(),
     };
+    let nested_refs: BTreeSet<&str> = nested.iter().map(String::as_str).collect();
     let mut entries = BTreeSet::new();
     match &arm.body {
         Body::Term(body) => {
-            collect_fold_entries(body, &nested, &mut entries);
+            collect_fold_entries(body, &nested_refs, &mut entries);
             let mut known = BTreeMap::new();
             known.insert(function.matched.clone(), clauses.clone());
-            for (position, binder) in arm.binders.iter().enumerate() {
-                if recurses(clauses, datatypes, constructor, position)
-                    && let Some(field) = clause.fields.get(position)
+            let bindings = crate::env::pattern::bindings_of_arm(
+                datatypes,
+                clauses,
+                &arm.constructor,
+                &arm.patterns,
+            )
+            .unwrap_or_default();
+            for (binder, sort_name) in bindings {
+                if recursive_binders.contains(&binder)
+                    && let Some(held) = datatypes.clauses(&sort_name)
                 {
-                    let held = datatypes
-                        .clauses(&field.sort)
-                        .unwrap_or_else(|| clauses.clone());
-                    known.insert(binder.clone(), held);
+                    known.insert(binder, held);
                 }
             }
             collect_match_binders(body, &known, &mut entries, datatypes);
         }
         Body::Formula(_) => {}
     };
-    let recursed = |binder: &str| recursed(binder).is_some() || entries.contains(binder);
+    let recursed = |binder: &str| recursed(binder) || entries.contains(binder);
     let mut visit = |held: &Term| -> Result<Term, String> {
         match held {
             Term::Call(called, args) if called == name => {
@@ -2488,7 +2526,12 @@ fn check_arm(
                     return Ok(held.clone());
                 }
                 let what = match argument {
-                    Term::Var(binder) => match arm.binders.iter().position(|held| held == binder) {
+                    Term::Var(binder) => match arm
+                        .patterns
+                        .iter()
+                        .zip(&clause.fields)
+                        .position(|(pattern, _)| pattern.contains_binder(binder))
+                    {
                         Some(position) => format!(
                             "`{binder}` is {}'s field of sort {}, and",
                             clause.name,
@@ -2717,6 +2760,7 @@ fn rebuild(
                 .map(|arm| {
                     Ok(MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns: arm.patterns.clone(),
                         binders: arm.binders.clone(),
                         term: rebuild(&arm.term, transform)?.boxed(),
                     })
@@ -2751,6 +2795,24 @@ fn rebuild(
 /// The arm binders a nested `match` introduces over a recursive field of the arm: a recursive call
 /// on one of them descends that field, as a call on the outer arm's recursive binder does. A match
 /// on any other scrutinee introduces no recursive binder.
+fn recursive_binders(
+    clauses: &Clauses,
+    datatypes: &Datatypes,
+    constructor: usize,
+    patterns: &[Pattern],
+) -> BTreeSet<Name> {
+    let (recursive, _) = split_fields(clauses, datatypes, constructor);
+    let mut into = BTreeSet::new();
+    for position in recursive {
+        if let Some(pattern) = patterns.get(position) {
+            for binder in pattern.binders() {
+                into.insert(binder);
+            }
+        }
+    }
+    into
+}
+
 fn collect_match_binders(
     term: &Term,
     known: &BTreeMap<Name, Clauses>,
@@ -2766,16 +2828,20 @@ fn collect_match_binders(
             for arm in arms {
                 let mut deeper = known.clone();
                 if let Some(constructor) = clauses.position(&arm.constructor) {
-                    let clause = clauses.clause(constructor);
-                    let recursive = split_fields(&clauses, datatypes, constructor).0;
-                    for (position, binder) in arm.binders.iter().enumerate() {
-                        if recursive.contains(&position) {
+                    let recursive =
+                        recursive_binders(&clauses, datatypes, constructor, &arm.patterns);
+                    let bindings = crate::env::pattern::bindings_of_arm(
+                        datatypes,
+                        &clauses,
+                        &arm.constructor,
+                        &arm.patterns,
+                    )
+                    .unwrap_or_default();
+                    for (binder, sort_name) in bindings {
+                        if recursive.contains(&binder) {
                             into.insert(binder.clone());
-                            if let Some(field) = clause.fields.get(position) {
-                                let held = datatypes
-                                    .clauses(&field.sort)
-                                    .unwrap_or_else(|| clauses.clone());
-                                deeper.insert(binder.clone(), held);
+                            if let Some(held) = datatypes.clauses(&sort_name) {
+                                deeper.insert(binder, held);
                             }
                         }
                     }

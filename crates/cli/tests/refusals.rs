@@ -825,6 +825,18 @@ fn each_refusal_names_its_reason() {
             "product_projection",
             "definition First argument 1 has sort A, and its signature says A * B",
         ),
+        (
+            "nested_pattern_incomplete",
+            "match on Nat leaves a case uncovered: succ(succ(_))",
+        ),
+        (
+            "nested_pattern_overlap",
+            "match on Nat has overlapping patterns: succ(k) and succ(zero)",
+        ),
+        (
+            "nested_pattern_wrong_sort",
+            "succ is no constructor of Flag, and a constructor pattern at Flag is written for one",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

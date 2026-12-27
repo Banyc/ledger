@@ -185,3 +185,45 @@ A, and its signature says A * B`).
 `docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` (adding `std/data/pairs.ledger:
 6 checked`). **Certify: run** at the Z1 tree for the fixture (`ledger certify
 tests/data/product_elimination.ledger`, exit 0); the full certify profile runs at the Z5 tip.
+
+## Z2 measured
+
+**Measured at the Z2 tree (the Z1 tree plus this change).**
+
+**Landed.** A match arm's field position is now an `ast::decl::Pattern` (`Wild`, `Name`, or `Ctor` with
+nested patterns), parsed in both arm grammars (`crates/parse/src/formula.rs::match_arms` and
+`crates/parse/src/decl.rs::arms`), printed by `Term`/`Function` text, and resolved against the
+declared sorts in `kernel::schedule::build_with` (a bare nullary constructor short name becomes a
+constructor pattern; every other bare name stays a binder). The flat leaf binder list
+(`Arm.binders`/`MatchArm.binders`) is kept beside the field patterns for substitution, renaming and
+shadowing. A general pattern check over `Clauses` (`crates/kernel/src/pattern.rs`, declared from `env` so the crate root file stays untouched) validates nested
+constructors against their field sorts, refuses overlapping arms, and finds an uncovered pattern
+witness; the old flat-arm messages are kept for a nullary constructor written twice and a flat arm
+set with a missing constructor. `env::sort_of`, `env::match_step`, `function::{declare_with,
+check_arm,matching,collect_match_binders}` and the emitter (`certify/src/translate.rs`,
+`certify/src/emit/mod.rs`) read the nested patterns: the dependent match substitutes the whole
+nested pattern term (`Nat_succ(Nat_succ(k))`) into the result sort, a recursive call on a binder at
+any pattern depth is structural, arm equations reduce by matching the pattern and instantiating its
+leaf binders, and emitted Lean writes nested constructor patterns
+(`Datatype.Nat.succ (Datatype.Nat.succ k)`). No rule was added or retired: `ledger rules` stays
+**38**, `ledger primitives` stays **5**, no `axiom`, no `source: lean:`/`from: lean:`.
+
+**The fixture and refusals.** `tests/data/nested_pattern.ledger` checks a structural `Alt` over
+`Nat` with three arms (`zero`, `succ(zero)`, `succ(succ(k))`), a wildcard `Is_zero`, `Pair_first`
+and `Pair_merge` over two nested binder positions, the dependent definition `Fin_of_nat_nested`,
+and lemmas whose equations and dependent statement reduce by instantiating nested patterns:
+**14 checked / 0 refused**. Pinned in `crates/cli/tests/data.rs::nested_constructor_patterns_check`
+and `crates/certify/tests/data.rs::{nested_constructor_patterns_emit_lean_nested_patterns,
+the_nested_pattern_builds_in_lean}`; the emitted module builds under the pin. Refusals pinned in
+`crates/cli/tests/refusals.rs` with exact messages: `nested_pattern_incomplete` (`match on Nat
+leaves a case uncovered: succ(succ(_))`), `nested_pattern_overlap` (`match on Nat has overlapping
+patterns: succ(k) and succ(zero)`) and `nested_pattern_wrong_sort` (`succ is no constructor of Flag,
+and a constructor pattern at Flag is written for one`). The previous refusals, including
+`match_duplicate_arm` (`on is written twice, and one constructor of Flag is one arm`) and
+`match_incomplete_arms` (`match on Flag writes 1 arm(s), and the declaration has 2 clause(s)`),
+still hold.
+
+**Counts.** No `std/` file changed and no fixture in `std/` was added: `std/main.ledger` stays
+**62 files**, **1394 checked**, **1161 proved**, 0 refused, 0 attributed, 0 unbacked. **Certify:
+run** for the fixture (`the_nested_pattern_builds_in_lean` under the pin); the full certify profile
+runs at the Z5 tip.

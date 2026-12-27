@@ -1,3 +1,6 @@
+#[path = "pattern.rs"]
+pub mod pattern;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
@@ -1596,6 +1599,7 @@ impl Env {
                     }
                     rebuilt.push(MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns: arm.patterns.clone(),
                         binders: arm.binders.clone(),
                         term: self.normalize_term_at(&arm.term, false, &premises)?.boxed(),
                     });
@@ -1620,15 +1624,26 @@ impl Env {
     /// One `match` term's equation: a constructor at the scrutinee picks its arm and substitutes the
     /// fields for the arm's binders. No other scrutinee reduces.
     fn match_step(&self, scrutinee: &Term, arms: &[MatchArm]) -> Option<Term> {
-        let (clause, fields) = match scrutinee {
-            Term::Nil => ("nil".to_owned(), Vec::new()),
-            Term::Cons(head, tail) => ("cons".to_owned(), vec![(**head).clone(), (**tail).clone()]),
-            Term::Pair(left, right) => {
-                ("pair".to_owned(), vec![(**left).clone(), (**right).clone()])
-            }
+        let (clauses, clause, fields) = match scrutinee {
+            Term::Nil => (
+                Clauses::sequence(SortName::Any),
+                "nil".to_owned(),
+                Vec::new(),
+            ),
+            Term::Cons(head, tail) => (
+                Clauses::sequence(SortName::Any),
+                "cons".to_owned(),
+                vec![(**head).clone(), (**tail).clone()],
+            ),
+            Term::Pair(left, right) => (
+                Clauses::product(SortName::Any, SortName::Any),
+                "pair".to_owned(),
+                vec![(**left).clone(), (**right).clone()],
+            ),
             Term::Var(name) | Term::Call(name, _) if self.constructor(name).is_some() => {
                 let (data, index) = self.constructor(name)?;
                 (
+                    Clauses::declared(data),
                     data.constructors[index].name.clone(),
                     match scrutinee {
                         Term::Call(_, args) => args.clone(),
@@ -1638,17 +1653,29 @@ impl Env {
             }
             _ => return None,
         };
-        let arm = arms.iter().find(|arm| arm.constructor == clause)?;
-        if arm.binders.len() != fields.len() {
-            return None;
+        for arm in arms.iter().filter(|arm| arm.constructor == clause) {
+            let (matched, leaf_values) = crate::env::pattern::match_arm_values(
+                self.datatypes(),
+                &clauses,
+                &arm.constructor,
+                &arm.patterns,
+                &fields,
+            );
+            match matched {
+                crate::env::pattern::Matched::No => continue,
+                crate::env::pattern::Matched::Unknown => return None,
+                crate::env::pattern::Matched::Yes => {
+                    let bindings: Vec<(&str, &Term)> = arm
+                        .binders
+                        .iter()
+                        .map(String::as_str)
+                        .zip(leaf_values.iter())
+                        .collect();
+                    return instantiate_term(&arm.term, &bindings, &mut Fresh::default()).ok();
+                }
+            }
         }
-        let bindings: Vec<(&str, &Term)> = arm
-            .binders
-            .iter()
-            .map(String::as_str)
-            .zip(fields.iter())
-            .collect();
-        instantiate_term(&arm.term, &bindings, &mut Fresh::default()).ok()
+        None
     }
 
     /// Unfold every definition in a binder, leaving the sequence operations to `reduce`.
@@ -2794,35 +2821,54 @@ fn sort_of_unrecorded(
                 Term::Var(name) => Some(name.clone()),
                 _ => None,
             };
-            let mut seen = BTreeSet::new();
+            let shapes: Vec<crate::env::pattern::ArmShape> = arms
+                .iter()
+                .map(|arm| crate::env::pattern::ArmShape {
+                    constructor: &arm.constructor,
+                    fields: &arm.patterns,
+                })
+                .collect();
+            crate::env::pattern::check_arms(env.datatypes(), &clauses, &shapes).map_err(|error| {
+                match error {
+                    crate::env::pattern::ArmError::Refused(reason) => reason,
+                    crate::env::pattern::ArmError::Missing {
+                        witness,
+                        flat,
+                        arms: count,
+                    } => {
+                        if flat {
+                            format!(
+                                "match on {} writes {} arm(s), and the declaration has {} clause(s)",
+                                clauses.name(),
+                                count,
+                                clauses.count()
+                            )
+                        } else {
+                            format!(
+                                "match on {} leaves a case uncovered: {witness}",
+                                clauses.name()
+                            )
+                        }
+                    }
+                }
+            })?;
             let mut fixed: Option<Sort> = None;
             let mut fibre: Option<(Name, Vec<Term>)> = None;
             let mut dependent = false;
             let mut templates: Vec<(Name, Sort)> = Vec::new();
             for arm in arms {
-                let Some(constructor) = clauses.position(&arm.constructor) else {
-                    return Err(format!(
-                        "{} is no constructor of {}, and an arm is written for one",
-                        arm.constructor,
-                        clauses.name()
-                    ));
-                };
-                if !seen.insert(constructor) {
-                    return Err(format!(
-                        "{} is written twice, and one constructor of {} is one arm",
-                        arm.constructor,
-                        clauses.name()
-                    ));
-                }
+                let constructor = clauses
+                    .position(&arm.constructor)
+                    .expect("the arm set was validated");
                 let clause = clauses.clause(constructor);
-                if clause.fields.len() != arm.binders.len() {
-                    return Err(format!(
-                        "{} carries {} field(s), and this arm binds {}",
-                        arm.constructor,
-                        clause.fields.len(),
-                        arm.binders.len()
-                    ));
-                }
+                let field_terms: Vec<Term> = arm
+                    .patterns
+                    .iter()
+                    .zip(&clause.fields)
+                    .map(|(pattern, field)| {
+                        crate::env::pattern::term_with_sort(env.datatypes(), &field.sort, pattern)
+                    })
+                    .collect::<Result<_, _>>()?;
                 let saved = sorts.refinements().to_vec();
                 let mut constraint = None;
                 let mut apartness = None;
@@ -2836,12 +2882,12 @@ fn sort_of_unrecorded(
                     && let Some(data) = env.datatype(family)
                 {
                     let mut bindings = BTreeMap::new();
-                    for (binder, field) in arm.binders.iter().zip(&clause.fields) {
+                    for (term, field) in field_terms.iter().zip(&clause.fields) {
                         if let Some(variable) = &field.index_var {
-                            bindings.insert(variable.clone(), Term::Var(binder.clone()));
+                            bindings.insert(variable.clone(), term.clone());
                         }
                         if let Some(name) = &field.name {
-                            bindings.insert(name.clone(), Term::Var(binder.clone()));
+                            bindings.insert(name.clone(), term.clone());
                         }
                     }
                     let value: Vec<Term> = data.constructors[constructor]
@@ -2867,20 +2913,22 @@ fn sort_of_unrecorded(
                 let mut inner = scope.clone();
                 let mut deeper = shadow.clone();
                 let mut bound = BTreeSet::new();
-                for (binder, field) in arm.binders.iter().zip(&clause.fields) {
+                for (binder, sort_name) in crate::env::pattern::bindings_of_arm(
+                    env.datatypes(),
+                    &clauses,
+                    &arm.constructor,
+                    &arm.patterns,
+                )? {
                     if !bound.insert(binder.clone()) {
                         return Err(format!(
                             "{binder} is bound twice in the {} arm, and a binder is one name",
                             arm.constructor
                         ));
                     }
-                    inner.bind(binder.clone(), sort_of_name(&field.sort));
-                    deeper.insert(binder.clone());
+                    inner.bind(binder.clone(), sort_of_name(&sort_name));
+                    deeper.insert(binder);
                 }
-                let pattern = clauses.applied(
-                    constructor,
-                    arm.binders.iter().cloned().map(Term::Var).collect(),
-                );
+                let pattern = clauses.applied(constructor, field_terms);
                 if let Some(var) = &scrutinee_var
                     && !arm.binders.contains(var)
                 {
@@ -3017,14 +3065,6 @@ fn sort_of_unrecorded(
                     }
                 }
                 sorts.restore_refinements(saved);
-            }
-            if seen.len() != clauses.count() {
-                return Err(format!(
-                    "match on {} writes {} arm(s), and the declaration has {} clause(s)",
-                    clauses.name(),
-                    seen.len(),
-                    clauses.count()
-                ));
             }
             if let Some((family, index)) = fibre {
                 Sort::Indexed(family, index)
@@ -3340,6 +3380,7 @@ fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Ter
                 .map(|arm| {
                     Ok(MatchArm {
                         constructor: arm.constructor.clone(),
+                        patterns: arm.patterns.clone(),
                         binders: arm.binders.clone(),
                         term: default_term(&arm.term, sorts, recorded)?.boxed(),
                     })
@@ -3557,6 +3598,7 @@ fn canonical_witness(term: &Term) -> Term {
             arms.iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: canonical_witness(&arm.term).boxed(),
                 })

@@ -1224,3 +1224,29 @@ fn a_dependent_match_refines_the_result_sort() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Nested constructor patterns check in structural definitions, multiple arms per outer
+/// constructor, multiple binder positions, wildcards, a dependent match in a statement and in a
+/// definition, and arm equations that reduce by instantiating the nested pattern.
+#[test]
+fn nested_constructor_patterns_check() {
+    let file = tree("data/nested_pattern.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    Alt",
+        "ok   fun    Is_zero",
+        "ok   fun    Pair_first",
+        "ok   fun    Pair_merge",
+        "ok   fun    Fin_of_nat_nested",
+        "ok   lemma Alt_two",
+        "ok   lemma Is_zero_succ",
+        "ok   lemma Pair_merge_eq",
+        "ok   lemma Match_nested_statement",
+        "ok   lemma Match_nested_case",
+        "ok   lemma Fin_of_nat_nested_succ",
+        "14 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

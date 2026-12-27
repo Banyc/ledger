@@ -571,7 +571,7 @@ pub fn enter_arm_refinement(
     sorts: &mut Sorts,
     matched: &ast::SortName,
     clause: usize,
-    binders: &[Name],
+    patterns: &[ast::decl::Pattern],
 ) -> Option<(Option<crate::datatype::Apartness>, Vec<Term>, Vec<Term>)> {
     let matched_sort = sorts.find(&sort_of_name(matched));
     let crate::sort::Sort::Indexed(family, index) = &matched_sort else {
@@ -580,12 +580,14 @@ pub fn enter_arm_refinement(
     let data = env.datatype(family)?;
     let clause_fields = &data.constructors[clause].fields;
     let mut bindings = BTreeMap::new();
-    for (binder, field) in binders.iter().zip(clause_fields) {
+    for (pattern, field) in patterns.iter().zip(clause_fields) {
+        let term =
+            crate::env::pattern::term_with_sort(env.datatypes(), &field.sort, pattern).ok()?;
         if let Some(variable) = &field.index_var {
-            bindings.insert(variable.clone(), Term::Var(binder.clone()));
+            bindings.insert(variable.clone(), term.clone());
         }
         if let Some(name) = &field.name {
-            bindings.insert(name.clone(), Term::Var(binder.clone()));
+            bindings.insert(name.clone(), term);
         }
     }
     let value: Vec<Term> = data.constructors[clause]
@@ -638,7 +640,7 @@ fn arms_at_the_result(
         };
         let saved = sorts.refinements().to_vec();
         let (apartness, refined, constraint) =
-            match enter_arm_refinement(env, sorts, matched, clause, &arm.binders) {
+            match enter_arm_refinement(env, sorts, matched, clause, &arm.patterns) {
                 Some((apartness, refined, constraint)) => {
                     (apartness, Some(refined), Some(constraint))
                 }
@@ -654,12 +656,21 @@ fn arms_at_the_result(
                 ),
             };
         let mut scope = parameters.clone();
-        for (binder, field) in arm.binders.iter().zip(&clauses.clause(clause).fields) {
-            scope.bind(binder.clone(), sort_of_name(&field.sort));
+        for (binder, sort_name) in crate::env::pattern::bindings_of_arm(
+            env.datatypes(),
+            &clauses,
+            &arm.constructor,
+            &arm.patterns,
+        )? {
+            scope.bind(binder, sort_of_name(&sort_name));
         }
         if !arm.binders.contains(&function.matched) {
-            let pattern =
-                clauses.applied(clause, arm.binders.iter().cloned().map(Term::Var).collect());
+            let pattern = crate::env::pattern::arm_term(
+                env.datatypes(),
+                &clauses,
+                &arm.constructor,
+                &arm.patterns,
+            )?;
             sorts.refine(function.matched.clone(), pattern);
         }
         let checked = (|| -> Result<(), String> {
@@ -1856,13 +1867,17 @@ impl Checker {
                 let sort = sort_of(scrutinee, scope, &self.env, &mut self.sorts, &mut Quiet)?;
                 let clauses = self.env.match_clauses(&sort, &mut self.sorts)?;
                 for arm in arms {
-                    let Some(position) = clauses.position(&arm.constructor) else {
+                    if clauses.position(&arm.constructor).is_none() {
                         continue;
-                    };
-                    let clause = clauses.clause(position);
+                    }
                     let mut inner = scope.clone();
-                    for (binder, field) in arm.binders.iter().zip(&clause.fields) {
-                        inner.bind(binder.clone(), sort_of_name(&field.sort));
+                    for (binder, sort_name) in crate::env::pattern::bindings_of_arm(
+                        self.env.datatypes(),
+                        &clauses,
+                        &arm.constructor,
+                        &arm.patterns,
+                    )? {
+                        inner.bind(binder, sort_of_name(&sort_name));
                     }
                     self.read_term(name, declared, &arm.term, &inner)?;
                 }

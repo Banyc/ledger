@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::fmt::{self, Display, Formatter};
 
 use crate::Name;
-use crate::decl::SortName;
+use crate::decl::{Pattern, SortName};
 use crate::formula::{Atom, Bind, Formula};
 
 /// A rational literal: `num/den`, reduced, with a positive denominator. The one form a `Rat`
@@ -156,16 +156,28 @@ pub struct FormulaLet {
     pub body: Box<Formula>,
 }
 
-/// One arm of a `match` term: the constructor it is written for, one binder per field of that
-/// constructor in the declaration's order, and the term the arm yields.
+/// One arm of a `match` term: the constructor it is written for, one field pattern per field of
+/// that constructor in the declaration's order, the flat leaf binders the patterns introduce, and
+/// the term the arm yields.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MatchArm {
     pub constructor: Name,
+    pub patterns: Vec<Pattern>,
     pub binders: Vec<Name>,
     pub term: Box<Term>,
 }
 
 impl MatchArm {
+    pub fn new(constructor: Name, patterns: Vec<Pattern>, term: Box<Term>) -> MatchArm {
+        let binders = Pattern::field_binders(&patterns);
+        MatchArm {
+            constructor,
+            patterns,
+            binders,
+            term,
+        }
+    }
+
     /// The arm with `name` renamed to `to`, skipping a binder that shadows `name` and one that is
     /// `to` itself, as a comprehension's binder does.
     pub(crate) fn rename(&self, name: &str, to: &Name) -> MatchArm {
@@ -178,7 +190,22 @@ impl MatchArm {
         } else {
             MatchArm {
                 constructor: self.constructor.clone(),
-                binders: self.binders.clone(),
+                patterns: self
+                    .patterns
+                    .iter()
+                    .map(|pattern| pattern.rename(name, to))
+                    .collect(),
+                binders: self
+                    .binders
+                    .iter()
+                    .map(|binder| {
+                        if binder == name {
+                            to.clone()
+                        } else {
+                            binder.clone()
+                        }
+                    })
+                    .collect(),
                 term: self.term.rename(name, to).boxed(),
             }
         }
@@ -528,13 +555,13 @@ impl Term {
                     } else {
                         arm.term.text()
                     };
-                    if arm.binders.is_empty() {
+                    if arm.patterns.is_empty() {
                         text.push_str(&format!(" | {} => {yielded}", arm.constructor));
                     } else {
                         text.push_str(&format!(
                             " | {}({}) => {yielded}",
                             arm.constructor,
-                            arm.binders.join(", ")
+                            Pattern::fields_text(&arm.patterns)
                         ));
                     }
                 }

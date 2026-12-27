@@ -252,6 +252,7 @@ pub fn read_term(
             arms.iter()
                 .map(|arm| MatchArm {
                     constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
                     binders: arm.binders.clone(),
                     term: read_term(&arm.term, parameters, bound, declared).boxed(),
                 })
