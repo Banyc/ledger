@@ -159,6 +159,8 @@ its exact statement and obstruction rather than weakened. `ledger rules` stays *
 
 ## W1 measured
 
+**Measured at `4277c585`.**
+
 **Landed.** A declared sort now carries its sort arguments through the kernel `Sort` (an applied
 non-indexed sort as `Sort::Applied(name, args)`, an indexed family as
 `Sort::Indexed(name, args, terms)`), and every read of a declaration's fields, match-arm binders,
@@ -198,6 +200,8 @@ exit 0. The CLI and certify fixtures pin the emission, and the ignored Lean buil
 `concrete_sort_argument.ledger` builds under the pin.
 
 ## W2 measured
+
+**Measured at `7fdf22e9`.**
 
 **Landed.** A value parameter may be written at any first-order sort: `Rat`, `Real`, `Complex`,
 `Any`, any declared carrier (the declaration's own or a second `carrier B`), `Set T`, `Seq T`,
@@ -244,6 +248,8 @@ skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .
 `value_parameter_sorts.ledger` passes under the pin.
 
 ## W3 measured
+
+**Measured at `c53cb895`.**
 
 **Landed.** A field under a declared container may carry the declared sort at any nonempty set of
 the container's parameter positions at the declaration's own parameters; every other position is a
@@ -307,6 +313,8 @@ skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .
 `container_multi_occurrence.ledger` passes under the pin.
 
 ## W4 measured
+
+**Measured at `9a2c1f7b`.**
 
 **Landed (affine `Int` fresh index).** A constructor whose `Int` index constraint names a variable
 that no field's index binds introduces it at `Int` when the constraint is affine over `Int`
@@ -375,3 +383,39 @@ rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`
 skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
 `ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — `the_int_fresh_index_builds_in_lean`
 passes under the pin.
+
+## Final tally
+
+**Measured at the W5 tree (the tree of `9a2c1f7b` plus this record).** `ledger rules` prints
+**38** rules — the same 38 before and after: no rule was added or retired in W1–W4; `ledger
+primitives` prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
+std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
+std/main.ledger` ends `tree: 1168 proved, 0 attributed`, and `ledger check --audit
+std/main.ledger` exits 0 with **0 `unbacked`** lines; no `axiom`, no `source: lean:`/`from: lean:`,
+and no `opaque` in `std/`.
+
+Stage measurements: **W1 at `4277c585`** measured 63 files, 1404 declarations / 0 refused, 1168
+proved / 0 attributed; **W2 at `7fdf22e9`** measured the same 63 files, 1404 / 0, 1168 / 0;
+**W3 at `c53cb895`** measured the same 63 files, 1404 / 0, 1168 / 0; **W4 at `9a2c1f7b`** measured
+the same 63 files, 1404 / 0, 1168 / 0. Baseline at **`4450fc47`**: 63 files, 1404 declarations,
+1168 proved, 38 rules, 5 primitives, 0 unbacked. Arithmetic: files **63 → 63** (no `std/` file
+changed or added in W1–W4); declarations **1404 → 1404** and proved **1168 → 1168** (the four
+items add kernel/emitter forms, fixtures and refusals, not library declarations). Every stage kept
+`ledger rules` **38**, `primitives` **5**, 0 refused, 0 attributed and 0 unbacked.
+
+**W5 — the boundary.** All boundary fixtures still exit 1 with their pinned messages:
+`boundary_term_family` (`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a
+statement`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_funext`
+(`funext is not a lemma`), `data_field_set`, `data_field_non_container`, `data_index_sort`,
+`data_index_sort_sequence`, `data_index_set`, `data_indexed_family`, `data_index_sort_parameters`
+and the inline `the_first_order_boundary_has_no_surface_form` test (parser exit 2, `a declaration
+was expected`); coinduction and a propositional index equality between sorts have no surface form,
+and no decision beyond the five primitives was added. Every W1–W4 refusal fixture also still exits
+1 with its pinned message. Nothing became writable, no `std/` statement was weakened, and
+`docs/shape.md` carries the library map and the W1–W4 forms and refusal rows. Every count in
+`README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` equals the binary.
+
+**The release gate at the tip.** Pending: the full certify profile
+(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
+is run to completion at the tip after this record and its tally is appended below.
