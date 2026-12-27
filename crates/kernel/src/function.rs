@@ -1,7 +1,7 @@
 //! Definitions by recursion: the equations a `def` with a `match` states, the check that every
 //! recursive call is on a field or below the declaration's measure, and the rewrite they are.
 
-use ast::decl::Pattern;
+use ast::decl::{Nest, Pattern};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -2884,15 +2884,9 @@ fn recursive_binders(
             let field = &data.constructors[constructor].fields[position];
             if let Some(nesting) = field
                 .recursion_with(data, datatypes.all())
-                .filter(|nesting| !nesting.containers.is_empty())
+                .filter(|nesting| nesting.has_container())
             {
-                occurrence_pattern_binders(
-                    datatypes,
-                    pattern,
-                    &nesting.containers,
-                    &nesting.positions,
-                    &mut into,
-                );
+                occurrence_pattern_binders(datatypes, pattern, &nesting.root, &mut into);
                 continue;
             }
         }
@@ -2909,28 +2903,31 @@ fn recursive_binders(
 fn occurrence_pattern_binders(
     datatypes: &Datatypes,
     pattern: &Pattern,
-    containers: &[SortName],
-    positions: &[usize],
+    node: &Nest,
     into: &mut BTreeSet<Name>,
 ) {
-    let Some((container, rest)) = containers.split_first() else {
-        for binder in pattern.binders() {
-            into.insert(binder);
-        }
-        return;
-    };
-    let rest_positions = positions.get(1..).unwrap_or(&[]);
-    let Pattern::Ctor(name, fields) = pattern else {
-        return;
-    };
-    match container {
-        SortName::Seq(_) => {
-            if name == "cons" && fields.len() == 2 {
-                occurrence_pattern_binders(datatypes, &fields[0], rest, rest_positions, into);
-                occurrence_pattern_binders(datatypes, &fields[1], containers, positions, into);
+    match node {
+        Nest::Leaf { .. } => {
+            for binder in pattern.binders() {
+                into.insert(binder);
             }
         }
-        SortName::Applied(container_name, _) => {
+        Nest::Seq { inner, .. } => {
+            if let Pattern::Ctor(name, fields) = pattern
+                && name == "cons"
+                && fields.len() == 2
+            {
+                occurrence_pattern_binders(datatypes, &fields[0], inner, into);
+                occurrence_pattern_binders(datatypes, &fields[1], node, into);
+            }
+        }
+        Nest::Container {
+            sort: SortName::Applied(container_name, _),
+            positions,
+        } => {
+            let Pattern::Ctor(name, fields) = pattern else {
+                return;
+            };
             let Some(declaration) = datatypes.sort(container_name) else {
                 return;
             };
@@ -2941,16 +2938,17 @@ fn occurrence_pattern_binders(
             else {
                 return;
             };
-            let recursive_position = positions.first().copied().unwrap_or(0);
-            for (index, field) in constructor.fields.iter().enumerate() {
-                if field.payload(declaration) == Some(recursive_position)
-                    && let Some(subpattern) = fields.get(index)
-                {
-                    occurrence_pattern_binders(datatypes, subpattern, rest, rest_positions, into);
+            for (recursive_position, child) in positions {
+                for (index, field) in constructor.fields.iter().enumerate() {
+                    if field.payload(declaration) == Some(*recursive_position)
+                        && let Some(subpattern) = fields.get(index)
+                    {
+                        occurrence_pattern_binders(datatypes, subpattern, child, into);
+                    }
                 }
             }
         }
-        _ => {}
+        Nest::Container { .. } => {}
     }
 }
 

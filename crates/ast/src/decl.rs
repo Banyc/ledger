@@ -164,23 +164,17 @@ impl Field {
         data: &Data,
         containers_in_scope: &BTreeMap<Name, Data>,
     ) -> Result<Option<Recursion>, String> {
-        let mut containers = Vec::new();
-        let mut positions = Vec::new();
-        let Some(found) = occurrence(
-            &self.sort,
-            data,
-            &mut containers,
-            &mut positions,
-            containers_in_scope,
-        )?
-        else {
+        let Some(root) = occurrence(&self.sort, data, containers_in_scope)? else {
             return Ok(None);
         };
+        let (arguments, terms) = root
+            .first_leaf()
+            .map(|(arguments, terms)| (arguments.to_vec(), terms.to_vec()))
+            .unwrap_or_default();
         Ok(Some(Recursion {
-            containers,
-            positions,
-            arguments: found.arguments,
-            terms: found.terms,
+            root,
+            arguments,
+            terms,
         }))
     }
 
@@ -197,7 +191,7 @@ impl Field {
             return Some(terms.clone());
         }
         let nesting = self.recursion_with(data, containers)?;
-        (!nesting.containers.is_empty()).then_some(nesting.terms)
+        nesting.has_container().then_some(nesting.terms)
     }
 
     /// A field carrying the declared sort or a mutual sibling under container steps: the declaration
@@ -209,7 +203,7 @@ impl Field {
         containers: &BTreeMap<Name, Data>,
     ) -> Option<(Name, Recursion)> {
         if let Some(nesting) = self.recursion_with(data, containers)
-            && !nesting.containers.is_empty()
+            && nesting.has_container()
         {
             return Some((data.name.clone(), nesting));
         }
@@ -224,7 +218,7 @@ impl Field {
                 continue;
             }
             if let Some(nesting) = self.recursion_with(peer, containers)
-                && !nesting.containers.is_empty()
+                && nesting.has_container()
             {
                 return Some((name, nesting));
             }
@@ -739,7 +733,7 @@ impl Data {
                         }
                         let under_container = field
                             .recursion_with(target, containers)
-                            .is_some_and(|nesting| !nesting.containers.is_empty());
+                            .is_some_and(|nesting| nesting.has_container());
                         for term in trailing {
                             if let Term::Var(variable) = term {
                                 if index_constructor(containers, variable).is_none()
@@ -987,10 +981,10 @@ impl Data {
                         ));
                     }
                     Ok(None) => {}
-                    Ok(Some(nested)) if !nested.containers.is_empty() => {
+                    Ok(Some(nested)) if nested.has_container() => {
                         let written: Vec<SortName> =
                             self.params.iter().cloned().map(SortName::Opaque).collect();
-                        if nested.arguments != written {
+                        if nested.arguments != written || !nested.arguments_consistent() {
                             return Err(format!(
                                 "{}'s field writes {} and the declared sort is {}, so a nested field \
                                  is the declared sort at the declaration's own parameters",
@@ -1242,15 +1236,81 @@ pub(crate) fn same_index_sort(left: &SortName, right: &SortName) -> bool {
     }
 }
 
-/// Where a field names the declared sort: the containers it sits under, outermost first, the
-/// parameter position of each declared container that carries the occurrence, and the sort that
-/// sort is written at — the declaration's own parameters, or another reading the refusal names.
+/// Where a field names the declared sort: the container steps from the field inward, and at a
+/// declared container every parameter position carrying a nested occurrence, with its subtree. The
+/// occurrence is a leaf carrying the declaration's sort arguments and index terms.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Nest {
+    Leaf {
+        arguments: Vec<SortName>,
+        terms: Vec<Term>,
+    },
+    Seq {
+        sort: SortName,
+        inner: Box<Nest>,
+    },
+    Container {
+        sort: SortName,
+        positions: Vec<(usize, Nest)>,
+    },
+}
+
+impl Nest {
+    fn first_leaf(&self) -> Option<(&[SortName], &[Term])> {
+        match self {
+            Nest::Leaf { arguments, terms } => Some((arguments, terms)),
+            Nest::Seq { inner, .. } => inner.first_leaf(),
+            Nest::Container { positions, .. } => {
+                positions.iter().find_map(|(_, child)| child.first_leaf())
+            }
+        }
+    }
+
+    fn leaves<'a>(&'a self, into: &mut Vec<(&'a [SortName], &'a [Term])>) {
+        match self {
+            Nest::Leaf { arguments, terms } => into.push((arguments, terms)),
+            Nest::Seq { inner, .. } => inner.leaves(into),
+            Nest::Container { positions, .. } => {
+                for (_, child) in positions {
+                    child.leaves(into);
+                }
+            }
+        }
+    }
+}
+
+/// A field carrying the declared sort under containers or another declared sort.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recursion {
-    pub containers: Vec<SortName>,
-    pub positions: Vec<usize>,
+    pub root: Nest,
     pub arguments: Vec<SortName>,
     pub terms: Vec<Term>,
+}
+
+impl Recursion {
+    /// Whether the occurrence sits under at least one container step.
+    pub fn has_container(&self) -> bool {
+        !matches!(self.root, Nest::Leaf { .. })
+    }
+
+    /// Whether every occurrence the field reaches writes the same declaration arguments and terms.
+    pub fn arguments_consistent(&self) -> bool {
+        let mut leaves = Vec::new();
+        self.root.leaves(&mut leaves);
+        leaves.first().is_none_or(|(arguments, terms)| {
+            leaves
+                .iter()
+                .all(|(other, other_terms)| other == arguments && other_terms == terms)
+        })
+    }
+
+    /// The outermost container sort, when the occurrence sits under one.
+    pub fn first_container_sort(&self) -> Option<&SortName> {
+        match &self.root {
+            Nest::Seq { sort, .. } | Nest::Container { sort, .. } => Some(sort),
+            Nest::Leaf { .. } => None,
+        }
+    }
 }
 
 /// The five sorts a built-in word names, which a container parameter beside the occurrence may
@@ -1260,6 +1320,59 @@ fn builtin_sort(sort: &SortName) -> bool {
         sort,
         SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any
     )
+}
+
+/// A container's other parameter carries a first-order sort: a declaration parameter, a built-in
+/// sort, or another declared sort applied to its arguments (including no argument for a nullary
+/// sort).
+fn fixed_argument(
+    sort: &SortName,
+    data: &Data,
+    containers: &BTreeMap<Name, Data>,
+) -> Result<(), String> {
+    let malformed = || {
+        format!(
+            "{sort} is no parameter of the declaration and no built-in sort, so a container's other \
+             parameter carries a declaration parameter, a built-in sort, or a declared sort applied \
+             to its arguments"
+        )
+    };
+    match sort {
+        SortName::Opaque(name) if data.params.contains(name) => Ok(()),
+        SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+            Ok(())
+        }
+        SortName::Opaque(name) => match containers.get(name) {
+            Some(declaration) if !declaration.builtin() => {
+                if declaration.params.is_empty() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{sort} is {name} applied to 0 argument(s), and {name} takes {} parameter(s)",
+                        declaration.params.len()
+                    ))
+                }
+            }
+            _ => Err(malformed()),
+        },
+        SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+            let Some(declaration) = containers.get(name).filter(|held| !held.builtin()) else {
+                return Err(malformed());
+            };
+            if arguments.len() != declaration.params.len() {
+                return Err(format!(
+                    "{sort} supplies {} argument(s) to {name}, and {name} takes {} parameter(s)",
+                    arguments.len(),
+                    declaration.params.len()
+                ));
+            }
+            for argument in arguments {
+                fixed_argument(argument, data, containers)?;
+            }
+            Ok(())
+        }
+        _ => Err(malformed()),
+    }
 }
 
 /// Every `Indexed` sort written in a sort tree, outermost first: a field's own indexed application
@@ -1286,41 +1399,33 @@ fn indexed_sorts<'a>(sort: &'a SortName, into: &mut Vec<(&'a Name, &'a [SortName
     }
 }
 
-/// The occurrence arguments and index terms the walk reads at the declared sort.
-struct Occurrence {
-    arguments: Vec<SortName>,
-    terms: Vec<Term>,
-}
-
-/// The sort tree a field writes, read inward: a `Seq` step or a declared container at any number of
-/// parameters with one position holding the occurrence is a container, every other former stops the
-/// walk, and `mentions` is what the refusal reads for a sort no container descends into.
+/// The sort tree a field writes, read inward: a `Seq` step, or a declared container at any number
+/// of parameters with any nonempty set of positions holding an occurrence, is a container; every
+/// other former stops the walk, what `mentions` reads when no container descends into it.
 fn occurrence(
     sort: &SortName,
     data: &Data,
-    containers: &mut Vec<SortName>,
-    positions: &mut Vec<usize>,
     containers_in_scope: &BTreeMap<Name, Data>,
-) -> Result<Option<Occurrence>, String> {
+) -> Result<Option<Nest>, String> {
     match sort {
         SortName::Seq(inner) => {
-            let Some(found) = occurrence(inner, data, containers, positions, containers_in_scope)?
-            else {
+            let Some(found) = occurrence(inner, data, containers_in_scope)? else {
                 return Ok(None);
             };
-            containers.insert(0, sort.clone());
-            positions.insert(0, 0);
-            Ok(Some(found))
+            Ok(Some(Nest::Seq {
+                sort: sort.clone(),
+                inner: Box::new(found),
+            }))
         }
-        SortName::Applied(name, args) if name == &data.name => Ok(Some(Occurrence {
+        SortName::Applied(name, args) if name == &data.name => Ok(Some(Nest::Leaf {
             arguments: args.clone(),
             terms: Vec::new(),
         })),
-        SortName::Indexed(name, args, terms) if name == &data.name => Ok(Some(Occurrence {
+        SortName::Indexed(name, args, terms) if name == &data.name => Ok(Some(Nest::Leaf {
             arguments: args.clone(),
             terms: terms.clone(),
         })),
-        SortName::Opaque(name) if !data.builtin() && name == &data.name => Ok(Some(Occurrence {
+        SortName::Opaque(name) if !data.builtin() && name == &data.name => Ok(Some(Nest::Leaf {
             arguments: Vec::new(),
             terms: Vec::new(),
         })),
@@ -1331,9 +1436,9 @@ fn occurrence(
             if container.builtin() || args.len() != container.params.len() {
                 return Ok(None);
             }
-            let mut found = Vec::new();
-            let mut wrong = None;
+            let mut positions = Vec::new();
             let mut carries = false;
+            let mut malformed = None;
             for (position, argument) in args.iter().enumerate() {
                 if matches!(argument, SortName::Opaque(param) if data.params.contains(param)) {
                     carries = true;
@@ -1342,63 +1447,39 @@ fn occurrence(
                 if builtin_sort(argument) {
                     continue;
                 }
-                if mentions(argument, &data.name) {
-                    carries = true;
+                if !mentions(argument, &data.name) {
+                    if let Err(reason) = fixed_argument(argument, data, containers_in_scope) {
+                        malformed.get_or_insert(reason);
+                    }
+                    continue;
                 }
-                let mut inner_containers = Vec::new();
-                let mut inner_positions = Vec::new();
-                match occurrence(
-                    argument,
-                    data,
-                    &mut inner_containers,
-                    &mut inner_positions,
-                    containers_in_scope,
-                )? {
-                    Some(occurrence) => found.push((
-                        position,
-                        inner_containers,
-                        inner_positions,
-                        occurrence.arguments,
-                        occurrence.terms,
-                    )),
+                match occurrence(argument, data, containers_in_scope)? {
+                    Some(found) => positions.push((position, found)),
                     None => {
-                        wrong.get_or_insert_with(|| argument.clone());
+                        carries = true;
+                        if let Err(reason) = fixed_argument(argument, data, containers_in_scope) {
+                            malformed.get_or_insert(reason);
+                        }
                     }
                 }
             }
-            if found.is_empty() && !carries {
+            if positions.is_empty() && !carries {
                 return Ok(None);
             }
-            if let Some(argument) = wrong {
+            if let Some(reason) = malformed {
+                return Err(reason);
+            }
+            if positions.is_empty() {
                 return Err(format!(
-                    "{argument} is no parameter of the declaration and no built-in sort, so a \
-                     container's other parameter carries a declaration parameter or a built-in sort"
+                    "{name} has no parameter carrying the declared sort, and a nested field is \
+                     one parameter position of a declared container carrying it at the \
+                     declaration's own parameters"
                 ));
             }
-            match found.len() {
-                0 => {
-                    return Err(format!(
-                        "{name} has no parameter carrying the declared sort, and a nested field is \
-                         one parameter position of a declared container carrying it at the \
-                         declaration's own parameters"
-                    ));
-                }
-                1 => {}
-                count => {
-                    return Err(format!(
-                        "{name} has {count} parameter(s) carrying the declared sort, and a nested \
-                         field is one parameter position of a declared container carrying it"
-                    ));
-                }
-            }
-            let (position, mut inner_containers, mut inner_positions, arguments, terms) = found
-                .pop()
-                .expect("one parameter position carries the occurrence");
-            inner_containers.insert(0, sort.clone());
-            inner_positions.insert(0, position);
-            containers.extend(inner_containers);
-            positions.extend(inner_positions);
-            Ok(Some(Occurrence { arguments, terms }))
+            Ok(Some(Nest::Container {
+                sort: sort.clone(),
+                positions,
+            }))
         }
         _ => Ok(None),
     }
@@ -4128,11 +4209,11 @@ impl Data {
                 }
                 if let Some(nesting) = field
                     .recursion_with(self, containers)
-                    .filter(|nesting| !nesting.containers.is_empty())
+                    .filter(Recursion::has_container)
                 {
                     let written: Vec<SortName> =
                         self.params.iter().cloned().map(SortName::Opaque).collect();
-                    if nesting.arguments != written {
+                    if nesting.arguments != written || !nesting.arguments_consistent() {
                         return Err(format!(
                             "{}'s field writes {} and the declared sort is {}, so a nested field \
                              is the declared sort at the declaration's own parameters",
@@ -4149,7 +4230,7 @@ impl Data {
                 {
                     let written: Vec<SortName> =
                         peer.params.iter().cloned().map(SortName::Opaque).collect();
-                    if nesting.arguments != written {
+                    if nesting.arguments != written || !nesting.arguments_consistent() {
                         return Err(format!(
                             "{}'s field writes {} and the declared sort is {}, so a nested field \
                              is the declared sort at the declaration's own parameters",

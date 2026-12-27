@@ -1112,27 +1112,32 @@ fibre description `Desc_at_fibre` (`8 checked, 0 refused`), pinned in `crates/cl
 
 A field may also carry the declared sort under a sequence step, `Seq(X(p…))`, under any depth of
 them, and under a declared container: a declared `data` sort with any number of parameters applied
-to the occurrence at exactly one parameter position, with the remaining positions carrying the
-declaration's own parameters or built-in sorts. `tests/data/nested_rose.ledger` is `data Rose(A) =
+to the occurrence at any nonempty set of parameter positions, with every other position carrying a
+first-order sort — a declaration parameter, a built-in sort, or another declared sort applied to its
+arguments. `tests/data/nested_rose.ledger` is `data Rose(A) =
 leaf(A) | rose(A, Seq(Rose(A)))` beside `data Deep(A) = deep(A, Seq (Seq (Deep(A))))`;
 `tests/data/nested_bag.ledger` is `data Bag(A) = empty | add(A, Bag(A))` beside `data Nest(A) =
 nest(A, Bag(Nest(A)))` and the finite `data Wrap(A) = wrap(A)` beside `data Stick(A) = stick(A,
 Wrap(Stick(A)))`; `tests/data/nested_multi_container.ledger` is `data Two(A, B) = two(A, B)` beside
 `data Tree(A) = leaf | node(Two(Tree(A), A))`, with `Tree_node_inj`, `Tree_leaf_apart`, the
 `Tree_leaf_or_node` induction, the structural `Count` over the nested pattern `node(two(ts, a))` and
-its `Count_leaf`/`Count_node` equations. The occurrence is the declaration's own sort at its own
-parameters, written where the container's one recursive parameter position is, so a field's sort is a
-family over sorts and `ast::SortName::Applied` is that node; `Recursion` carries that parameter
-position beside each container. The container is recognised structurally — a `Seq` step, or an
-application whose head is a declared `data` sort at its declared arity, with one parameter position
-holding the occurrence and the rest a declaration parameter or built-in sort — with no name keyed on;
-a declared container with no recursive clause is the same closure with no recursive field, not a
-special case. What stays refused is everything else: `data Bad(A) = bad(Set(Bad(A)))` (a set of bad's
-is no container the elimination descends into), a container applied at the wrong arity
-(`Pair(Bad(A))` for a two-parameter `Pair`), a container with no or two parameter positions carrying
-the declared sort (`Two(A, Int)` and `Two(Tree(A), Tree(A))`), and a parameter argument that is
-neither a declaration parameter nor a built-in sort (`Two(Tree(A), Flag)`), each with its pinned
-message. A nested occurrence at other parameters is refused with the indexed family's message.
+its `Count_leaf`/`Count_node` equations; `tests/data/container_multi_occurrence.ledger` is `data
+Two(A, B) = two(A, B)` with `data List2(A) = nil | cons(A, List2(A))`, `data Tree(A) = leaf |
+node(Two(Tree(A), Tree(A)))` beside `data Tree2(A) = leaf | node(Two(Tree2(A), List2(A)))`, with the
+laws, induction at both recursive positions and no assumption at the fixed `List2(A)` field, and
+structural definitions through nested patterns on both positions. The occurrence is the declaration's
+own sort at its own parameters, at any nonempty set of a container's parameter positions, so a
+field's sort is a family over sorts and `ast::SortName::Applied` is that node; `Recursion` carries a
+tree of container steps and positions, and a fixed parameter position is any first-order sort. The
+container is recognised structurally — a `Seq` step, or an application whose head is a declared
+`data` sort at its declared arity — with no name keyed on; a declared container with no recursive
+clause is the same closure with no recursive field, not a special case. What stays refused is
+everything else: `data Bad(A) = bad(Set(Bad(A)))` (a set of bad's is no container the elimination
+descends into), a container applied at the wrong arity (`Pair(Bad(A))` for a two-parameter `Pair`),
+a container with no parameter position carrying the declared sort (`Two(A, Int)`), and a fixed
+parameter that is unknown or malformed (`Two(Tree(A), Flag)` with no `Flag` declared, or a fixed
+sort at the wrong arity), each with its pinned message. A nested occurrence at other parameters is
+refused with the indexed family's message.
 
 `data_induction`'s given for such a field assumes the container's own induction: every entry of the
 field satisfies the motive. A sequence's entries are no set this logic has a membership for — `x in f1`
@@ -1142,9 +1147,10 @@ the inner level's statement, `filter(f1, u, filter(u, x, P(x)) = u) = f1`, and t
 to any depth. A declared container's entries are read by the container's own `data_induction`: the
 hypothesis is the least set its constructors generate under the motive,
 `all S in power_set(C): (closed_C(P, S) => f in S)`, where `closed_C` accepts a constructor whose
-field at the container's recursive parameter position satisfies `P`, and whose recursive container
-fields lie in `S`; the container is instantiated at the field's other parameter arguments, so
-`Two(Tree(A), A)` closes over `Tree` and `A`. It is first-order because `Set` is an object sort; no
+fields at the container's recursive parameter positions each satisfy `P`, whose fixed fields carry
+no recursive assumption, and whose recursive container fields lie in `S`; the container is
+instantiated at the field's other parameter arguments, so `Two(Tree(A), A)` closes over `Tree` and
+`A`. It is first-order because `Set` is an object sort; no
 function, relation or recursive predicate is quantified over.
 
 The emitted Lean is Lean's own nested `inductive Rose (A : Type)` with `| rose : A → _root_.List (Rose
@@ -1155,7 +1161,7 @@ motive "every entry satisfies `P`" — the same filtered-container formula — w
 list givens proved from the constructor cases; `Deep_principle` at two steps takes two auxiliary
 motives. At a declared container the auxiliary motive is the same least-set formula and the minor
 premise for each of its constructors is proved from that constructor's own induction step
-(`emit/mod.rs::container_given`, which reads the container's recursive parameter position);
+(`emit/mod.rs::container_given`, which reads the container's recursive parameter positions);
 `Nest_principle` and `Stick_principle` are `Nest.rec` and `Stick.rec` at that motive,
 `Tree_principle` is `Tree.rec` with `motive_2` over `Two (Tree A) A`, and the release gate builds
 them. `X_principle` is `X.rec`, and the certify tests build the `Seq`, one-parameter and
@@ -2488,7 +2494,7 @@ A `data` declaration is a name, its sort parameters, and its constructors with t
 a recursive argument — one of those parameters — the payload it carries — a sort §2.2 already has
 (`Z`, `Seq Int`, a set, a declared carrier, another declared sort), the declared sort under `Seq`
 steps at any depth, or the declared sort under a declared container at any number of parameters
-with one parameter position carrying it; two or more
+with any nonempty set of parameter positions carrying it and the rest first-order sorts; two or more
 declarations whose fields cite one another are one mutual block (§2.4). A recursive field that writes
 another name for the sort is refused at the declaration
 (`step's field writes Deed(S) and the declared sort is Deed(A), so a recursive field is the declared

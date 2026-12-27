@@ -936,7 +936,7 @@ fn the_declared_sort_measure_builds_in_lean() {
         "termination_by (data.tree.Depth t).toNat",
         "termination_by ((data.tree.Size t).toNat, (n).toNat)",
         "def Count {α",
-        "def Count_set {α",
+        "def Count_set (t : data.tree.Datatype.Tree (Set (Set ℤ))) : ℤ",
         "def Deep {α",
         "def Cut {α",
         "theorem Count_node",
@@ -2466,6 +2466,61 @@ fn the_concrete_sort_argument_fixture_builds_in_lean() {
         "def Unwrap2",
         "theorem Wrap_cons",
         "theorem Wrap2_mk",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// A nested declaration through a declared container with several recursive positions and a fixed
+/// declared-sort position: the nested inductives emit both occurrences, and the auxiliary motive
+/// assumes the motive at each recursive position with no assumption at the fixed `List2(A)` field.
+#[test]
+fn a_multi_occurrence_container_emits_its_nested_inductives_and_auxiliary_motives() {
+    let scratch = Scratch::new("container-multi-occurrence-emit");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/container_multi_occurrence.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the multi-occurrence fixture emits");
+    let module = std::fs::read_to_string(out.join("container_multi_occurrence.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Tree (A : Type) where\n  | leaf : Tree A\n  | node : Two (Tree A) (Tree A) → Tree A\n",
+        "inductive Tree2 (A : Type) where\n  | leaf : Tree2 A\n  | node : Two (Tree2 A) (List2 A) → Tree2 A\n",
+        "theorem Tree_principle",
+        "(∀ b0, b0 ∈ (Set.univ : Set (Tree A)) → (∀ b1, b1 ∈ (Set.univ : Set (Tree A)) → ((P b0) → ((P b1) → (Two.two b0 b1 ∈ S)))))",
+        "(fun b0 b1 i0 i1 => by intro S hS hclosed; exact hclosed b0 (by simp) b1 (by simp) i0 i1)",
+        "theorem Tree2_principle",
+        "(∀ b0, b0 ∈ (Set.univ : Set (Tree2 A)) → (∀ b1, b1 ∈ (Set.univ : Set (List2 A)) → ((P b0) → (Two.two b0 b1 ∈ S))))",
+        "(fun b0 b1 i0 => by intro S hS hclosed; exact hclosed b0 (by simp) b1 (by simp) i0)",
+        "| Datatype.Tree.node (Datatype.Two.two l r) => (((1 : ℤ) + Count l) + Count r)",
+        "| Datatype.Tree2.node (Datatype.Two.two l xs) => (((1 : ℤ) + Count2 l) + Len xs)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The multi-occurrence fixture with Lean behind it: both nested inductives, their principles,
+/// the laws and the structural definitions build under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_multi_occurrence_container_fixture_builds_in_lean() {
+    let scratch = Scratch::new("container-multi-occurrence-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "container_multi_occurrence.ledger",
+        "container_multi_occurrence",
+    );
+    for line in [
+        "inductive Tree (A : Type) where",
+        "inductive Tree2 (A : Type) where",
+        "theorem Tree_principle",
+        "theorem Tree2_principle",
+        "def Count",
+        "def Count2",
+        "theorem Count_node",
+        "theorem Count2_node",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

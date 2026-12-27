@@ -1,0 +1,92 @@
+# A nested field under a declared container with several recursive parameter positions and with a
+# fixed declared-sort parameter position: `Two(A, B) = two(A, B)` carries `Tree` twice in
+# `Tree`, and carries `Tree2` at one position and the fixed `List2(A)` at the other in `Tree2`.
+data Two(A, B) = two(A, B)
+data List2(A) = nil | cons(A, List2(A))
+data Tree(A) = leaf | node(Two(Tree(A), Tree(A)))
+data Tree2(A) = leaf | node(Two(Tree2(A), List2(A)))
+
+lemma Tree_node_inj(x : Two(Tree(A), Tree(A)), y : Two(Tree(A), Tree(A))):
+  given 1: Tree_node(x) = Tree_node(y)
+  prove: x = y
+  proof:
+    2. x = y by data_inj(1)
+
+lemma Tree_leaf_apart(x : Two(Tree(A), Tree(A))):
+  given 1: Tree_leaf = Tree_node(x)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Tree2_node_inj(x : Two(Tree2(A), List2(A)), y : Two(Tree2(A), List2(A))):
+  given 1: Tree2_node(x) = Tree2_node(y)
+  prove: x = y
+  proof:
+    2. x = y by data_inj(1)
+
+lemma Tree2_leaf_apart(x : Two(Tree2(A), List2(A))):
+  given 1: Tree2_leaf = Tree2_node(x)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+lemma Tree_refl:
+  prove: all u in Tree(A): u = u
+  proof:
+    1. Tree_leaf = Tree_leaf by eq_refl
+    2. all f0 in Two: (all S in power_set(Two): (all b0 in Tree: all b1 in Tree: ((b0 = b0) => ((b1 = b1) => Two_two(b0, b1) in S))) => f0 in S) => (Tree_node(f0) = Tree_node(f0)) by all_intro
+      3. f0 in Two by intro
+      4. (all S in power_set(Two): (all b0 in Tree: all b1 in Tree: ((b0 = b0) => ((b1 = b1) => Two_two(b0, b1) in S))) => f0 in S) => (Tree_node(f0) = Tree_node(f0)) by imply_intro
+        5. all S in power_set(Two): (all b0 in Tree: all b1 in Tree: ((b0 = b0) => ((b1 = b1) => Two_two(b0, b1) in S))) => f0 in S by suppose
+        6. Tree_node(f0) = Tree_node(f0) by eq_refl
+        end
+      end
+    7. all u in Tree(A): u = u by data_induction(1, 2, P = u = u)
+
+lemma Tree2_refl:
+  prove: all u in Tree2(A): u = u
+  proof:
+    1. Tree2_leaf = Tree2_leaf by eq_refl
+    2. all f0 in Two: (all S in power_set(Two): (all b0 in Tree2: all b1 in List2: ((b0 = b0) => Two_two(b0, b1) in S)) => f0 in S) => (Tree2_node(f0) = Tree2_node(f0)) by all_intro
+      3. f0 in Two by intro
+      4. (all S in power_set(Two): (all b0 in Tree2: all b1 in List2: ((b0 = b0) => Two_two(b0, b1) in S)) => f0 in S) => (Tree2_node(f0) = Tree2_node(f0)) by imply_intro
+        5. all S in power_set(Two): (all b0 in Tree2: all b1 in List2: ((b0 = b0) => Two_two(b0, b1) in S)) => f0 in S by suppose
+        6. Tree2_node(f0) = Tree2_node(f0) by eq_refl
+        end
+      end
+    7. all u in Tree2(A): u = u by data_induction(1, 2, P = u = u)
+
+def Count(t : Tree(A)) : Int =
+  match t with
+  | leaf => 0
+  | node(two(l, r)) => 1 + Count(l) + Count(r)
+
+lemma Count_leaf:
+  prove: Count(Tree_leaf) = 0
+  proof:
+    1. Count(Tree_leaf) = 0 by eq_refl
+
+lemma Count_node(l : Tree(A), r : Tree(A)):
+  prove: Count(Tree_node(Two_two(l, r))) = 1 + Count(l) + Count(r)
+  proof:
+    1. Count(Tree_node(Two_two(l, r))) = 1 + Count(l) + Count(r) by eq_refl
+
+def Len(xs : List2(A)) : Int =
+  match xs with
+  | nil => 0
+  | cons(x, rest) => 1 + Len(rest)
+
+def Count2(t : Tree2(A)) : Int =
+  match t with
+  | leaf => 0
+  | node(two(l, xs)) => 1 + Count2(l) + Len(xs)
+
+lemma Count2_leaf:
+  prove: Count2(Tree2_leaf) = 0
+  proof:
+    1. Count2(Tree2_leaf) = 0 by eq_refl
+
+lemma Count2_node(l : Tree2(A), xs : List2(A)):
+  prove: Count2(Tree2_node(Two_two(l, xs))) = 1 + Count2(l) + Len(xs)
+  proof:
+    1. Count2(Tree2_node(Two_two(l, xs))) = 1 + Count2(l) + Len(xs) by eq_refl

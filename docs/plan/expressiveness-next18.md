@@ -242,3 +242,66 @@ rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`
 skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
 `ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — the ignored Lean build of
 `value_parameter_sorts.ledger` passes under the pin.
+
+## W3 measured
+
+**Landed.** A field under a declared container may carry the declared sort at any nonempty set of
+the container's parameter positions at the declaration's own parameters; every other position is a
+first-order sort — a declaration parameter, a built-in sort, or another declared sort applied to its
+arguments (including a nullary declared sort). `Recursion` now carries a tree of container steps and
+position children, so the occurrence walk, match-arm and nested-pattern binder sorts, structural
+recursion, `data_inj`/`data_disjoint`, `data_induction` entries at every recursive position, and the
+emitted Lean nested inductive and auxiliary motives all read the same tree. A container with no
+recursive position still refuses; malformed or unknown fixed arguments and a fixed sort applied at
+the wrong arity still refuse. The emitter's bare container set constant resolves at its own set
+position when a container has more than one instantiation in the file, so `Tree` and `Tree2` emit
+their respective `Two (Tree A) (Tree A)` and `Two (Tree2 A) (List2 A)` binders under the pin.
+
+`tests/data/container_multi_occurrence.ledger` checks **17 declarations, 0 refused**: `data
+Two(A, B) = two(A, B)`, `data List2(A) = nil | cons(A, List2(A))`, `data Tree(A) = leaf |
+node(Two(Tree(A), Tree(A)))` and `data Tree2(A) = leaf | node(Two(Tree2(A), List2(A)))`; their
+`data_inj`/`data_disjoint` lemmas (`Tree_node_inj`, `Tree_leaf_apart`, `Tree2_node_inj`,
+`Tree2_leaf_apart`); `Tree_refl` and `Tree2_refl` by `data_induction` with the container hypothesis
+assuming the motive at both recursive positions (no recursive assumption at the fixed `List2(A)`
+field); and structural definitions `Count` (calls both `Tree` positions) and `Count2` (calls the
+recursive position and reads the fixed `List2(A)` field through `Len`) with their equations. It is
+pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with emission assertions and
+an ignored Lean build (`the_multi_occurrence_container_fixture_builds_in_lean`, passing under the
+pin).
+
+The refusal fixture `tests/refusals/data_container_double_occurrence.ledger` and its entry in
+`crates/cli/tests/refusals.rs` are removed. `tests/refusals/data_container_without_occurrence.ledger`
+keeps its pinned message:
+
+```text
+node's field writes Two(A, Int) and Two has no parameter carrying the declared sort, and a nested
+field is one parameter position of a declared container carrying it at the declaration's own
+parameters
+```
+
+`tests/refusals/data_container_fixed_argument.ledger` now pins an unknown fixed sort:
+
+```text
+node's field writes Two(Tree(A), Flag) and Flag is no parameter of the declaration and no built-in
+sort, so a container's other parameter carries a declaration parameter, a built-in sort, or a
+declared sort applied to its arguments
+```
+
+A fixed declared sort applied at the wrong arity refuses as:
+
+```text
+node's field writes Two(Tree2(A), List2(A, A)) and List2(A, A) supplies 2 argument(s) to List2, and
+List2 takes 1 parameter(s)
+```
+
+The existing `data_field_parameters`/`data_applied_field_arity` wrong-arity refusals and the `Seq`
+and one-parameter container fixtures (`nested_rose`, `nested_bag`, `nested_multi_container`) are
+unchanged.
+
+**Measured.** No `std/` change and no emitted library change: **63 files, 1404 declarations / 0
+refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**; `ledger check
+std/main.ledger`, `ledger check --audit std/main.ledger`, `ledger report std/main.ledger`, `ledger
+rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`: 609 passed, 84
+skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
+`ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — the ignored Lean build of
+`container_multi_occurrence.ledger` passes under the pin.

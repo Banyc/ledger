@@ -2,6 +2,7 @@
 //! wrote, and each reads the citation as the line wrote it. `docs/shape.md` §2.4 state what they
 //! trust.
 
+use ast::decl::Nest;
 use ast::{Atom, Bind, Data, FBind, Formula, Name, SortName, Term};
 
 use super::{Facts, same};
@@ -182,11 +183,10 @@ fn given(
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         } else if let Some(nesting) = field
             .recursion_with(data, datatypes.all())
-            .filter(|nesting| !nesting.containers.is_empty())
+            .filter(|nesting| nesting.has_container())
         {
             let assumed = entries(
-                &nesting.containers,
-                &nesting.positions,
+                &nesting.root,
                 &names[position],
                 body,
                 holes,
@@ -381,7 +381,7 @@ fn fibre_given(
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         } else if let Some(nesting) = field
             .recursion_with(data, datatypes.all())
-            .filter(|nesting| !nesting.containers.is_empty())
+            .filter(|nesting| nesting.has_container())
         {
             let field_index: Vec<Term> = if nesting.terms.len() > data.value_params.len() {
                 nesting.terms[data.value_params.len()..]
@@ -397,8 +397,7 @@ fn fibre_given(
                 substitute_tuple(body, index_vars, &field_index)
             };
             let assumed = entries(
-                &nesting.containers,
-                &nesting.positions,
+                &nesting.root,
                 &names[position],
                 &entry_body,
                 holes,
@@ -443,22 +442,18 @@ fn substitute_tuple(body: &Formula, vars: &[Name], values: &[Term]) -> Formula {
 /// "Every entry of the container satisfies `P`": a sequence's is its filter; a declared container's
 /// is the least set its constructors generate under that predicate, the container's own induction.
 fn entries(
-    containers: &[SortName],
-    positions: &[usize],
+    node: &Nest,
     value: &Name,
     body: &Formula,
     holes: &Holes,
     fresh: &mut Fresh,
     datatypes: &Datatypes,
 ) -> Result<Formula, String> {
-    let Some((container, rest)) = containers.split_first() else {
-        return at_site("P", body, holes, &[Term::Var(value.clone())]);
-    };
-    let rest_positions = positions.get(1..).unwrap_or(&[]);
-    match container {
-        SortName::Seq(_) => {
+    match node {
+        Nest::Leaf { .. } => at_site("P", body, holes, &[Term::Var(value.clone())]),
+        Nest::Seq { inner, .. } => {
             let entry = fresh.next("x");
-            let inner = entries(rest, rest_positions, &entry, body, holes, fresh, datatypes)?;
+            let inner = entries(inner, &entry, body, holes, fresh, datatypes)?;
             let filtered = Term::Filter(
                 Box::new(Term::Var(value.clone())),
                 Box::new(FBind {
@@ -468,22 +463,26 @@ fn entries(
             );
             Ok(Formula::Atom(Atom::Eq(filtered, Term::Var(value.clone()))))
         }
-        SortName::Applied(name, arguments) => {
+        Nest::Container {
+            sort: SortName::Applied(name, arguments),
+            positions,
+        } => {
             let declaration = datatypes
                 .sort(name)
                 .ok_or_else(|| format!("{name} is no declared container"))?;
             let instance = at(declaration, arguments);
-            let recursive_position = positions.first().copied().unwrap_or(0);
             let set = fresh.next("S");
             let mut clauses = Vec::new();
             for (index, constructor) in declaration.constructors.iter().enumerate() {
                 let names: Vec<Name> = constructor.fields.iter().map(|_| fresh.next("b")).collect();
                 let mut conditions = Vec::new();
                 for (position, field) in constructor.fields.iter().enumerate() {
-                    if field.payload(declaration) == Some(recursive_position) {
+                    if let Some((_, child)) = field
+                        .payload(declaration)
+                        .and_then(|param| positions.iter().find(|(held, _)| *held == param))
+                    {
                         conditions.push(entries(
-                            rest,
-                            rest_positions,
+                            child,
                             &names[position],
                             body,
                             holes,
@@ -530,8 +529,8 @@ fn entries(
                 body: member.boxed(),
             }))
         }
-        _ => Err(format!(
-            "{container} is no container the elimination descends into"
+        Nest::Container { sort, .. } => Err(format!(
+            "{sort} is no container the elimination descends into"
         )),
     }
 }

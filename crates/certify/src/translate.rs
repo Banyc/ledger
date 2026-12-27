@@ -544,7 +544,13 @@ impl<'a> Ctx<'a> {
                 self.constructor(name, &[], Some(&at))?
             }
             Term::Var(name) if self.env.datatype(name).is_some() => {
-                let set = self.sort(&Sort::Set(Box::new(Sort::Opaque(name.clone()))))?;
+                let element = self.declared_set_element(name, &at);
+                let set = self.sort(&Sort::Set(Box::new(element)))?;
+                format!("(Set.univ : {set})")
+            }
+            Term::Opaque(name) if self.env.datatype(name).is_some() => {
+                let element = self.declared_set_element(name, &at);
+                let set = self.sort(&Sort::Set(Box::new(element)))?;
                 format!("(Set.univ : {set})")
             }
             Term::Var(name) if self.env.function(name).is_some() => {
@@ -2009,6 +2015,29 @@ impl<'a> Ctx<'a> {
     fn element_of(&mut self, set: &Term) -> Result<Sort, String> {
         let sort = self.own(set)?;
         self.element(&sort)
+    }
+
+    /// The declared sort a bare set constant names, at the instantiation its position fixed: a
+    /// bound container set reads the element sort of its own set position.
+    fn declared_set_element(&mut self, name: &str, at: &Sort) -> Sort {
+        match self.sorts.find(at) {
+            Sort::Set(inner) => match self.sorts.find(&inner) {
+                declared @ (Sort::Applied(..) | Sort::Indexed(..)) => {
+                    let held = match &declared {
+                        Sort::Applied(held, _) | Sort::Indexed(held, _, _) => held.clone(),
+                        _ => unreachable!(),
+                    };
+                    if held == name {
+                        declared
+                    } else {
+                        Sort::Opaque(name.to_owned())
+                    }
+                }
+                declared @ Sort::Opaque(_) => declared,
+                _ => Sort::Opaque(name.to_owned()),
+            },
+            _ => Sort::Opaque(name.to_owned()),
+        }
     }
 
     /// The element sort of a set sort.

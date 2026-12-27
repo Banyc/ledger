@@ -1365,3 +1365,35 @@ fn a_concrete_sort_argument_checks_in_match_induction_and_ordinary_fields() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A nested field under a declared container with several recursive positions and a fixed
+/// declared-sort position: `Tree`'s `Two(Tree(A), Tree(A))` and `Tree2`'s `Two(Tree2(A), List2(A))`, with
+/// the laws, induction at both recursive positions and none at the fixed sort, and nested patterns.
+#[test]
+fn a_declaration_under_a_multi_occurrence_container_checks_with_its_laws() {
+    let file = tree("data/container_multi_occurrence.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Two",
+        "ok   data   List2",
+        "ok   data   Tree",
+        "ok   data   Tree2",
+        "ok   lemma Tree_node_inj",
+        "ok   lemma Tree_leaf_apart",
+        "ok   lemma Tree2_node_inj",
+        "ok   lemma Tree2_leaf_apart",
+        "ok   lemma Tree_refl",
+        "ok   lemma Tree2_refl",
+        "ok   fun    Count",
+        "ok   lemma Count_leaf",
+        "ok   lemma Count_node",
+        "ok   fun    Len",
+        "ok   fun    Count2",
+        "ok   lemma Count2_leaf",
+        "ok   lemma Count2_node",
+        "17 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

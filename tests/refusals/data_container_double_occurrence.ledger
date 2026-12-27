@@ -1,5 +1,0 @@
-# A nested field is one parameter position of a declared container carrying the declared sort:
-# `Two(Tree(A), Tree(A))` carries `Tree(A)` at two parameter positions, so the declaration is refused.
-
-data Two(A, B) = two(A, B)
-data Tree(A) = leaf | node(Two(Tree(A), Tree(A)))

@@ -128,7 +128,7 @@ fn declared_sort(name: &str, datatypes: &Datatypes) -> bool {
 /// `Seq` steps to the occurrence at its index tuple so the constructor's local index variables are
 /// bound as a direct recursive field's are.
 fn bind_container_walk(
-    written: &SortName,
+    node: &ast::decl::Nest,
     actual: &Sort,
     data: &Data,
     datatypes: &Datatypes,
@@ -136,8 +136,9 @@ fn bind_container_walk(
     indices: &mut BTreeMap<Name, Term>,
     sorts: &mut Sorts,
 ) -> Result<(), String> {
-    match written {
-        SortName::Seq(inner) => match sorts.find(actual) {
+    use ast::decl::Nest;
+    match node {
+        Nest::Seq { sort, inner } => match sorts.find(actual) {
             Sort::Seq(element) => bind_container_walk(
                 inner,
                 &element,
@@ -148,10 +149,11 @@ fn bind_container_walk(
                 sorts,
             ),
             other => sorts
-                .unify(&sort_of_name_with(written, Some(datatypes)), &other)
+                .unify(&sort_of_name_with(sort, Some(datatypes)), &other)
                 .map_err(|reason| reason.to_string()),
         },
-        SortName::Indexed(family, _, terms) if family == &data.name => {
+        Nest::Leaf { arguments, terms } => {
+            let written = SortName::Indexed(data.name.clone(), arguments.clone(), terms.clone());
             let actual = sorts.find(actual);
             let actual_terms = match &actual {
                 Sort::Indexed(other, _, actual_terms)
@@ -193,12 +195,9 @@ fn bind_container_walk(
             }
             crate::datatype::bind_index_tuple(&terms[leading..], &actual_terms[leading..], indices)
         }
-        other => {
-            let found = sorts.find(actual);
-            sorts
-                .unify(&sort_of_name_with(other, Some(datatypes)), &found)
-                .map_err(|reason| reason.to_string())
-        }
+        Nest::Container { sort, .. } => Err(format!(
+            "{sort} is a declared container over an indexed family, which is not supported"
+        )),
     }
 }
 
@@ -214,15 +213,23 @@ fn bind_container_field(
     indices: &mut BTreeMap<Name, Term>,
     sorts: &mut Sorts,
 ) -> Result<(), String> {
-    let Some(first) = nesting.containers.first() else {
+    let Some(first) = nesting.first_container_sort() else {
         return Ok(());
     };
-    if !matches!(first, SortName::Seq(_)) {
+    if !matches!(&nesting.root, ast::decl::Nest::Seq { .. }) {
         return Err(format!(
             "{first} is a declared container over an indexed family, which is not supported"
         ));
     }
-    bind_container_walk(first, actual, data, datatypes, value_terms, indices, sorts)
+    bind_container_walk(
+        &nesting.root,
+        actual,
+        data,
+        datatypes,
+        value_terms,
+        indices,
+        sorts,
+    )
 }
 
 /// The kernel sort a signature's name denotes.
@@ -2332,6 +2339,41 @@ fn applied(
     ))
 }
 
+fn ambiguous_container(env: &Env, name: &str) -> bool {
+    fn collect(node: &ast::decl::Nest, name: &str, into: &mut Vec<SortName>) {
+        use ast::decl::Nest;
+        match node {
+            Nest::Leaf { .. } => {}
+            Nest::Seq { inner, .. } => collect(inner, name, into),
+            Nest::Container { sort, positions } => {
+                if matches!(sort, SortName::Applied(held, _) if held == name)
+                    && !into.contains(sort)
+                {
+                    into.push(sort.clone());
+                }
+                for (_, child) in positions {
+                    collect(child, name, into);
+                }
+            }
+        }
+    }
+    let all = env.datatypes().all();
+    let mut seen = Vec::new();
+    for data in all.values() {
+        for constructor in &data.constructors {
+            for field in &constructor.fields {
+                if let Ok(Some(nesting)) = field.recursion_result(data, all) {
+                    collect(&nesting.root, name, &mut seen);
+                    if seen.len() > 1 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    seen.len() > 1
+}
+
 fn sort_of_unrecorded(
     term: &Term,
     scope: &Scope,
@@ -2382,7 +2424,13 @@ fn sort_of_unrecorded(
                 }
             }
             None if env.datatype(name).is_some() => {
-                Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+                let data = env.datatype(name).expect("the declared sort is in scope");
+                if data.indexed() || data.params.is_empty() || !ambiguous_container(env, name) {
+                    Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+                } else {
+                    let arguments = data.params.iter().map(|_| sorts.fresh()).collect();
+                    Sort::Set(Box::new(Sort::Applied(name.clone(), arguments)))
+                }
             }
             None => return Err(format!("{name} is not in scope")),
         },
@@ -2639,7 +2687,7 @@ fn sort_of_unrecorded(
                     .indexed()
                     .then(|| field.recursion_with(data, env.datatypes().all()))
                     .flatten()
-                    .filter(|nesting| !nesting.containers.is_empty())
+                    .filter(|nesting| nesting.has_container())
                 {
                     bind_container_field(
                         &nesting,
@@ -2795,7 +2843,13 @@ fn sort_of_unrecorded(
         }
         Term::Opaque(name) if name == crate::notations::DEFAULT_TERM => sorts.fresh(),
         Term::Opaque(name) if env.datatype(name).is_some() => {
-            Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+            let data = env.datatype(name).expect("the declared sort is in scope");
+            if data.indexed() || data.params.is_empty() || !ambiguous_container(env, name) {
+                Sort::Set(Box::new(env.sort_of_name(&SortName::Opaque(name.clone()))))
+            } else {
+                let arguments = data.params.iter().map(|_| sorts.fresh()).collect();
+                Sort::Set(Box::new(Sort::Applied(name.clone(), arguments)))
+            }
         }
         Term::Ints | Term::Rats | Term::Reals | Term::Complexes | Term::Any | Term::Opaque(_) => {
             set_constant_of(term)

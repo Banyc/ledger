@@ -1,7 +1,6 @@
-# A container parameter beside the occurrence carries a declaration parameter or a built-in sort:
-# `Two(Tree(A), Flag)` carries the declared sort `Flag` at its second position, so the declaration is
-# refused.
+# A container parameter beside the occurrence carries a declaration parameter, a built-in sort, or
+# another declared sort applied to its arguments: `Two(Tree(A), Flag)` names a sort no line declares,
+# so the declaration is refused.
 
 data Two(A, B) = two(A, B)
-data Flag = yes | no
 data Tree(A) = leaf | node(Two(Tree(A), Flag))

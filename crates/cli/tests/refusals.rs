@@ -860,16 +860,10 @@ fn each_refusal_names_its_reason() {
              the declaration's own parameters",
         ),
         (
-            "data_container_double_occurrence",
-            "node's field writes Two(Tree(A), Tree(A)) and Two has 2 parameter(s) carrying the \
-             declared sort, and a nested field is one parameter position of a declared container \
-             carrying it",
-        ),
-        (
             "data_container_fixed_argument",
             "node's field writes Two(Tree(A), Flag) and Flag is no parameter of the declaration \
-             and no built-in sort, so a container's other parameter carries a declaration parameter \
-             or a built-in sort",
+             and no built-in sort, so a container's other parameter carries a declaration \
+             parameter, a built-in sort, or a declared sort applied to its arguments",
         ),
     ];
     let files = fixtures("refusals");
@@ -999,7 +993,6 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_field_set", "Bad"),
         ("data_field_non_container", "Bad"),
         ("data_container_without_occurrence", "Tree"),
-        ("data_container_double_occurrence", "Tree"),
         ("data_container_fixed_argument", "Tree"),
     ] {
         let (code, text) = run(&["check", &harness::tree(&format!("refusals/{name}.ledger"))]);

@@ -1547,6 +1547,25 @@ fn canon_text(
 
 /// The declared containers in scope and the arguments each is applied to when it sits under a
 /// field: the single instantiation a statement writes when it names that container.
+fn collect_container_instantiations(
+    node: &ast::decl::Nest,
+    held: &mut BTreeMap<Name, ast::SortName>,
+) {
+    use ast::decl::Nest;
+    match node {
+        Nest::Leaf { .. } => {}
+        Nest::Seq { inner, .. } => collect_container_instantiations(inner, held),
+        Nest::Container { sort, positions } => {
+            if let ast::SortName::Applied(name, _) = sort {
+                held.entry(name.clone()).or_insert_with(|| sort.clone());
+            }
+            for (_, child) in positions {
+                collect_container_instantiations(child, held);
+            }
+        }
+    }
+}
+
 fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
     let mut held = BTreeMap::new();
     let declared = env.datatypes().all();
@@ -1559,11 +1578,7 @@ fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
                 let Some(nesting) = field.recursion_with(data, declared) else {
                     continue;
                 };
-                for container in nesting.containers {
-                    if let ast::SortName::Applied(name, _) = &container {
-                        held.entry(name.clone()).or_insert(container);
-                    }
-                }
+                collect_container_instantiations(&nesting.root, &mut held);
             }
         }
     }
@@ -6169,11 +6184,10 @@ fn principle_text(
                 ihs.push(format!("ih{position}"));
             } else if let Some(nesting) = field
                 .recursion_with(data, containers)
-                .filter(|nesting| !nesting.containers.is_empty())
+                .filter(|nesting| nesting.has_container())
             {
                 premises.push(entries_text(
-                    &nesting.containers,
-                    &nesting.positions,
+                    &nesting.root,
                     &argument,
                     0,
                     data,
@@ -6233,14 +6247,13 @@ fn principle_text(
     }
     let mut motives = Vec::new();
     let mut nested_givens = Vec::new();
-    for (index, (container, chain, positions)) in auxiliaries.iter().enumerate() {
+    for (index, (container, node)) in auxiliaries.iter().enumerate() {
         let variable = format!("v{index}");
         motives.push(format!(
             "(motive_{} := fun {variable} => {})",
             index + 2,
             entries_text(
-                chain,
-                positions,
+                node,
                 &variable,
                 index + 1,
                 data,
@@ -6263,7 +6276,12 @@ fn principle_text(
             }
             ast::SortName::Applied(container_name, _) => {
                 if let Some(declaration) = containers.get(container_name) {
-                    let recursive_position = positions.first().copied().unwrap_or(0);
+                    let recursive_positions: Vec<usize> = match node {
+                        ast::decl::Nest::Container { positions, .. } => {
+                            positions.iter().map(|(position, _)| *position).collect()
+                        }
+                        _ => Vec::new(),
+                    };
                     for (constructor_index, constructor) in
                         declaration.constructors.iter().enumerate()
                     {
@@ -6271,7 +6289,7 @@ fn principle_text(
                             constructor_index,
                             constructor,
                             declaration,
-                            recursive_position,
+                            &recursive_positions,
                         ));
                     }
                 }
@@ -6297,7 +6315,7 @@ fn container_given(
     constructor_index: usize,
     constructor: &ast::Constructor,
     declaration: &ast::Data,
-    recursive_position: usize,
+    recursive_positions: &[usize],
 ) -> String {
     let selector = clause_selector(constructor_index, declaration.constructors.len());
     let mut field_names = Vec::new();
@@ -6309,7 +6327,10 @@ fn container_given(
         field_names.push(name.clone());
         arguments_text.push(name.clone());
         arguments_text.push("(by simp)".to_owned());
-        if field.payload(declaration) == Some(recursive_position) {
+        if field
+            .payload(declaration)
+            .is_some_and(|param| recursive_positions.contains(&param))
+        {
             let ih = format!("i{position}");
             ih_names.push(ih.clone());
             conditions.push(ih);
@@ -6351,25 +6372,36 @@ fn clause_selector(index: usize, count: usize) -> String {
 fn auxiliaries(
     data: &ast::Data,
     containers: &BTreeMap<Name, ast::Data>,
-) -> Vec<(ast::SortName, Vec<ast::SortName>, Vec<usize>)> {
-    let mut held: Vec<(ast::SortName, Vec<ast::SortName>, Vec<usize>)> = Vec::new();
+) -> Vec<(ast::SortName, ast::decl::Nest)> {
+    fn walk(node: &ast::decl::Nest, held: &mut Vec<(ast::SortName, ast::decl::Nest)>) {
+        match node {
+            ast::decl::Nest::Leaf { .. } => {}
+            ast::decl::Nest::Seq { sort, inner } => {
+                if !held.iter().any(|(held, _)| held == sort) {
+                    held.push((sort.clone(), node.clone()));
+                }
+                walk(inner, held);
+            }
+            ast::decl::Nest::Container { sort, positions } => {
+                if !held.iter().any(|(held, _)| held == sort) {
+                    held.push((sort.clone(), node.clone()));
+                }
+                for (_, child) in positions {
+                    walk(child, held);
+                }
+            }
+        }
+    }
+    let mut held = Vec::new();
     for constructor in &data.constructors {
         for field in &constructor.fields {
             let Some(nesting) = field
                 .recursion_with(data, containers)
-                .filter(|nesting| !nesting.containers.is_empty())
+                .filter(|nesting| nesting.has_container())
             else {
                 continue;
             };
-            for (index, container) in nesting.containers.iter().enumerate() {
-                if !held.iter().any(|(held, _, _)| held == container) {
-                    held.push((
-                        container.clone(),
-                        nesting.containers[index..].to_vec(),
-                        nesting.positions[index..].to_vec(),
-                    ));
-                }
-            }
+            walk(&nesting.root, &mut held);
         }
     }
     held
@@ -6455,8 +6487,7 @@ fn container_field_sort_text(
 /// which is the container's own induction at the field.
 #[allow(clippy::too_many_arguments)]
 fn entries_text(
-    chain: &[ast::SortName],
-    positions: &[usize],
+    node: &ast::decl::Nest,
     variable: &str,
     depth: usize,
     data: &ast::Data,
@@ -6465,18 +6496,14 @@ fn entries_text(
     named: &BTreeMap<Name, String>,
     power_set: bool,
 ) -> String {
-    let Some((container, rest)) = chain.split_first() else {
-        return format!("P {variable}");
-    };
-    let rest_positions = positions.get(1..).unwrap_or(&[]);
-    match container {
-        ast::SortName::Seq(_) => {
+    match node {
+        ast::decl::Nest::Leaf { .. } => format!("P {variable}"),
+        ast::decl::Nest::Seq { inner, .. } => {
             let entry = format!("e{depth}");
             format!(
                 "Ledger.filter {variable} (fun {entry} => {}) = {variable}",
                 entries_text(
-                    rest,
-                    rest_positions,
+                    inner,
                     &entry,
                     depth + 1,
                     data,
@@ -6487,11 +6514,13 @@ fn entries_text(
                 )
             )
         }
-        ast::SortName::Applied(container_name, arguments) => {
+        ast::decl::Nest::Container {
+            sort: ast::SortName::Applied(container_name, arguments),
+            positions,
+        } => {
             let Some(declaration) = containers.get(container_name) else {
                 return format!("P {variable}");
             };
-            let recursive_position = positions.first().copied().unwrap_or(0);
             let rendered: Vec<String> = arguments
                 .iter()
                 .map(|argument| {
@@ -6523,10 +6552,12 @@ fn entries_text(
                     binders.push(format!(
                         "∀ b{position}, b{position} ∈ (Set.univ : Set ({field_type_text})) → "
                     ));
-                    if field.payload(declaration) == Some(recursive_position) {
+                    if let Some((_, child)) = field
+                        .payload(declaration)
+                        .and_then(|param| positions.iter().find(|(held, _)| *held == param))
+                    {
                         conditions.push(entries_text(
-                            rest,
-                            rest_positions,
+                            child,
                             &format!("b{position}"),
                             depth + 1,
                             data,
@@ -6566,7 +6597,7 @@ fn entries_text(
             };
             format!("∀ S, S ∈ {subsets} → (({closed}) → {variable} ∈ S)")
         }
-        _ => format!("P {variable}"),
+        ast::decl::Nest::Container { .. } => format!("P {variable}"),
     }
 }
 
