@@ -88,6 +88,15 @@ fn fields_of<'a>(
 /// the premise states, and the rule assumes no lemma about the sort.
 pub fn data_inj(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premise = facts.written_reference(0)?;
+    if let Formula::Atom(Atom::Eq(left, right)) = premise
+        && let (Term::Pair(a, b), Term::Pair(c, d)) = (left, right)
+    {
+        let fields = Formula::And(
+            Formula::Atom(Atom::Eq((**a).clone(), (**c).clone())).boxed(),
+            Formula::Atom(Atom::Eq((**b).clone(), (**d).clone())).boxed(),
+        );
+        return same(facts, &fields, statement, "the constructor's fields");
+    }
     let pairing = equation(facts, premise)?;
     let Pairing {
         data,
@@ -550,6 +559,9 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
         ));
     };
     let set = facts.normalize_term(&bind.set)?;
+    if let Some((left, right)) = facts.product_set_constant(&set)? {
+        return product_induction(facts, bind, &left, &right);
+    }
     let Some((data, _)) = facts.datatypes().instance(&set) else {
         return Err(format!(
             "data_induction concludes over a declared sort, and `{}` names none",
@@ -631,6 +643,52 @@ pub fn data_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Str
             &format!("the given for {}", data.term_name(constructor)),
         )?;
     }
+    let at = at_site("P", &body, &holes, &[Term::Var(bind.var.clone())])?;
+    same(facts, &at, &bind.body, "the conclusion")
+}
+
+/// The product sort's one-constructor principle: one given `all a in A: all b in B: P(pair(a, b))`
+/// yields `all p in pair_set(A, B): P(p)`.
+fn product_induction(
+    facts: &Facts<'_>,
+    bind: &Bind,
+    left: &Term,
+    right: &Term,
+) -> Result<(), String> {
+    let premises = facts.premises();
+    if premises.len() != 1 {
+        return Err(format!(
+            "the product sort has one constructor pair, so its principle reads one given, and this \
+             line cites {}",
+            premises.len()
+        ));
+    }
+    let body = facts.predicate("P")?.clone();
+    let holes = holes(facts)?;
+    let mut fresh = Fresh::default();
+    fresh.seed(free_vars(&body));
+    fresh.seed(free_vars(facts.stated()?));
+    for premise in premises {
+        fresh.seed(free_vars(premise));
+    }
+    let first = fresh.next("f0");
+    let second = fresh.next("f1");
+    let applied = Term::Pair(
+        Term::Var(first.clone()).boxed(),
+        Term::Var(second.clone()).boxed(),
+    );
+    let at = at_site("P", &body, &holes, &[applied])?;
+    let expected = Formula::All(Bind {
+        var: first,
+        set: left.clone(),
+        body: Formula::All(Bind {
+            var: second,
+            set: right.clone(),
+            body: at.boxed(),
+        })
+        .boxed(),
+    });
+    same(facts, &expected, &premises[0], "the given for pair")?;
     let at = at_site("P", &body, &holes, &[Term::Var(bind.var.clone())])?;
     same(facts, &at, &bind.body, "the conclusion")
 }

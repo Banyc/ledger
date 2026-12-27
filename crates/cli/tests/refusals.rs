@@ -813,6 +813,18 @@ fn each_refusal_names_its_reason() {
             "the vcons arm of match on Vec has sort Vec[k + 1], and the constructor's index \
              constraint is k + 1, so the arm does not refine the fibre index",
         ),
+        (
+            "product_arm_constructor",
+            "cons is no constructor of pair, and an arm is written for one",
+        ),
+        (
+            "product_arm_binders",
+            "pair carries 2 field(s), and this arm binds 1",
+        ),
+        (
+            "product_projection",
+            "definition First argument 1 has sort A, and its signature says A * B",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {

@@ -73,6 +73,26 @@ def Pow(a : Int, k : Int) : Int decreasing k =
   | succ(m) => a * Pow(a, m)
 ";
 
+/// The constructor and binders of a Lean arm pattern: a tuple is the product's `pair`, and another
+/// pattern is a constructor name followed by its field binders.
+fn parse_pattern(pattern: &str) -> (String, Vec<String>) {
+    if let Some(inner) = pattern
+        .strip_prefix('(')
+        .and_then(|held| held.strip_suffix(')'))
+    {
+        return (
+            "pair".to_owned(),
+            inner.split(", ").map(str::to_owned).collect(),
+        );
+    }
+    let mut parts = pattern.split(' ').peekable();
+    let head = parts.next().expect("a pattern names a constructor");
+    (
+        head.rsplit('.').next().expect("a name").to_owned(),
+        parts.map(str::to_owned).collect(),
+    )
+}
+
 fn arms(module: &str) -> Vec<Arm> {
     let mut arms = Vec::new();
     for line in module.lines() {
@@ -82,10 +102,7 @@ fn arms(module: &str) -> Vec<Arm> {
         let Some((pattern, body)) = rest.split_once(" => ") else {
             continue;
         };
-        let mut parts = pattern.split(' ').peekable();
-        let head = parts.next().expect("a pattern names a constructor");
-        let constructor = head.rsplit('.').next().expect("a name").to_owned();
-        let binders = parts.map(str::to_owned).collect();
+        let (constructor, binders) = parse_pattern(pattern);
         arms.push(Arm {
             pattern: pattern.to_owned(),
             constructor,
@@ -532,6 +549,9 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
                 ast::Clauses::declared(data)
             }
             ast::SortName::Seq(element) => ast::Clauses::sequence((**element).clone()),
+            ast::SortName::Product(left, right) => {
+                ast::Clauses::product((**left).clone(), (**right).clone())
+            }
             ast::SortName::Int => ast::Clauses::Integer,
             other => panic!("{} matches on the sort {other}", function.name),
         };
@@ -574,15 +594,8 @@ fn written(module: &str, name: &str) -> Option<Written> {
             let Some((pattern, body)) = rest.split_once(" => ") else {
                 break;
             };
-            let mut parts = pattern.split(' ').peekable();
-            let head = parts.next().expect("a pattern names a constructor");
-            impl_constructor(
-                &mut arms,
-                pattern,
-                head,
-                parts.map(str::to_owned).collect(),
-                body,
-            );
+            let (constructor, binders) = parse_pattern(pattern);
+            impl_constructor(&mut arms, pattern, &constructor, binders, body);
         }
         return Some(Written {
             header: header.to_owned(),
@@ -600,6 +613,7 @@ fn bound(equation: &ast::Equation) -> Vec<String> {
         Term::Var(_) | Term::Nil => Vec::new(),
         Term::Call(_, fields) => fields.iter().collect(),
         Term::Cons(head, tail) => vec![head, tail],
+        Term::Pair(left, right) => vec![left, right],
         other => panic!("`{other}` is no constructor application"),
     };
     fields
@@ -645,6 +659,9 @@ fn emitted_left(
             Term::Nil => "List.nil".to_owned(),
             _ => "List.cons".to_owned(),
         });
+    }
+    if matches!(equation.left, Term::Pair(..)) {
+        return format!("({})", fields.join(", "));
     }
     let term = clauses.term_name(equation.constructor);
     let (_, owner, written_as, clause_name) = constructors

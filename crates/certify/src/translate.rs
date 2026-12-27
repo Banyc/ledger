@@ -611,7 +611,7 @@ impl<'a> Ctx<'a> {
                     return Err(format!("`{term}` is at {found}, and not a product"));
                 };
                 format!(
-                    "(Prod.mk {} {})",
+                    "(Prod.mk ({}) ({}))",
                     self.term(first, &left)?,
                     self.term(second, &right)?
                 )
@@ -922,6 +922,7 @@ impl<'a> Ctx<'a> {
                                 ));
                             }
                         },
+                        Sort::Product(..) => format!("({})", names.join(", ")),
                         Sort::Opaque(name) | Sort::Indexed(name, _) => {
                             let data = self.env.datatype(name).ok_or_else(|| {
                                 format!("match reads {found}, and {found} is no declared sort")

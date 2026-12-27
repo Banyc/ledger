@@ -1,5 +1,6 @@
 mod tree;
 mod list;
+mod pairs;
 mod nat;
 mod vec;
 mod id;

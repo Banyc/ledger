@@ -236,7 +236,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
-| `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort or at `Seq T`, every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable, or whose arm pattern does not determine the result sort, is refused, and a match over any other sort is refused |
+| `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort, at `Seq T`, or at a product `T * U` (one arm `pair(a, b)`), every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable, or whose arm pattern does not determine the result sort, is refused, and a match over any other sort is refused |
 | `let y = t in u` | a term `t` well sorted in the enclosing scope, and a term `u` well sorted under `y : t`'s sort; `y` is a fresh binder (a shadowed parameter or binder is refused with the binder-shadow message) | `u`'s sort: the abbreviation reduces to `u[t/y]` by capture-avoiding substitution, and `y` is out of scope outside `u`; `t` is checked once in the enclosing scope even when `u` never reads `y` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -1405,13 +1405,14 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1388 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1159 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1394 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1161 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
 `ledger primitives` lists 5. The library declares eight data sorts — `Tree`, `List` and `Nat` (259,
 302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)` and the value parameter `Tagged(x)` in
-`std/data/vec.ledger`, the equality family `Id(A, x, y)` in `std/data/id.ledger`, and `ModPoint` in
+`std/data/vec.ledger`, the equality family `Id(A, x, y)` in `std/data/id.ledger`, the product
+projections `First`/`Second` in `std/data/pairs.ledger`, and `ModPoint` in
 `std/int/modular.ledger` — each reading its laws off the declaration's principle; the additional
 sort `Seq` is the kernel's registration and its four laws are the prelude's, because Lean declares
 that sort as `List`.

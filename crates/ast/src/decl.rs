@@ -1350,6 +1350,7 @@ pub struct Equation {
 pub enum Clauses {
     Declared(Data),
     Sequence(SortName),
+    Product(SortName, SortName),
     /// The integer's two: `nonpos` is every `k` at most zero, `succ(m)` every `k` one more than a
     /// non-negative `m`.
     Integer,
@@ -1406,11 +1407,17 @@ impl Clauses {
         Clauses::Sequence(element)
     }
 
+    /// The product sort's one clause, at its two component sorts.
+    pub fn product(left: SortName, right: SortName) -> Self {
+        Clauses::Product(left, right)
+    }
+
     /// The name the sort is written at: a declared declaration's own, or the sequence family's word.
     pub fn name(&self) -> &str {
         match self {
             Clauses::Declared(data) => &data.name,
             Clauses::Sequence(_) => SEQUENCE,
+            Clauses::Product(..) => "pair",
             Clauses::Integer => "Z",
         }
     }
@@ -1420,6 +1427,7 @@ impl Clauses {
         match self {
             Clauses::Declared(data) => data.constructors.len(),
             Clauses::Sequence(_) => 2,
+            Clauses::Product(..) => 1,
             Clauses::Integer => 2,
         }
     }
@@ -1432,6 +1440,18 @@ impl Clauses {
                 Clause {
                     name: constructor.name.clone(),
                     fields: constructor.fields.clone(),
+                }
+            }
+            Clauses::Product(left, right) => {
+                let field = |sort: SortName| Field {
+                    sort,
+                    arguments: Vec::new(),
+                    name: None,
+                    index_var: None,
+                };
+                Clause {
+                    name: "pair".to_owned(),
+                    fields: vec![field(left.clone()), field(right.clone())],
                 }
             }
             Clauses::Integer => {
@@ -1496,6 +1516,7 @@ impl Clauses {
         match self {
             Clauses::Declared(data) => data.constructors[index].fields[position].recurs(data),
             Clauses::Sequence(_) => position == 1,
+            Clauses::Product(..) => false,
             Clauses::Integer => false,
         }
     }
@@ -1506,6 +1527,12 @@ impl Clauses {
     pub fn applied(&self, index: usize, fields: Vec<Term>) -> Term {
         match self {
             Clauses::Declared(data) => data.applied(index, fields),
+            Clauses::Product(..) => {
+                let mut fields = fields.into_iter();
+                let left = fields.next().expect("a pair carries its left component");
+                let right = fields.next().expect("a pair carries its right component");
+                Term::Pair(left.boxed(), right.boxed())
+            }
             Clauses::Integer => {
                 if index == 0 {
                     return Term::Int(0);
@@ -1547,6 +1574,10 @@ impl Clauses {
                 Term::Cons(head, tail) => Some((1, vec![(**head).clone(), (**tail).clone()])),
                 _ => None,
             },
+            Clauses::Product(..) => match term {
+                Term::Pair(left, right) => Some((0, vec![(**left).clone(), (**right).clone()])),
+                _ => None,
+            },
             // A literal is its own clause; `t + n` is the successor form, whose guard `step` checks.
             Clauses::Integer => match term {
                 Term::Int(value) if *value <= 0 => Some((0, Vec::new())),
@@ -1572,7 +1603,9 @@ impl Clauses {
     pub fn term_name(&self, index: usize) -> Name {
         match self {
             Clauses::Declared(data) => data.term_name(&data.constructors[index]),
-            Clauses::Sequence(_) | Clauses::Integer => self.clause(index).name,
+            Clauses::Sequence(_) | Clauses::Product(..) | Clauses::Integer => {
+                self.clause(index).name
+            }
         }
     }
 }

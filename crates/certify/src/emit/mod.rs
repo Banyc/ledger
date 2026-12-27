@@ -5446,6 +5446,9 @@ fn function_body(
                     format!("List.cons {}", arm.binders.join(" "))
                 }
             }
+            ast::Clauses::Product(..) => {
+                format!("({})", pattern_binders.join(", "))
+            }
             // The integer's: `nonpos` is `k ≤ 0`, and `succ` is the `else`.
             ast::Clauses::Integer => {
                 if arm.binders.is_empty() {

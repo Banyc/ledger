@@ -146,3 +146,42 @@ Each item: `ledger check std/main.ledger` exits 0 with 0 refused and 0 attribute
 builds under the pin, existing statements are unchanged, and any law that resists is recorded with
 its exact statement and obstruction rather than weakened. `ledger rules` stays **38** and
 `primitives` **5** unless a fact becomes a definition, which is recorded with its arithmetic.
+
+## Z1 measured
+
+**Measured at the Z1 tree (the tree of `7acd5a33` plus this change).**
+
+**Landed.** A product sort `T * U` has the one clause `pair(left, right)` in `Clauses::Product`
+(`crates/ast/src/decl.rs`), read by `env::match_clauses`, the match-term checker and
+`reduce::match_step` (`crates/kernel/src/{env,datatype}.rs`); a pair match term counts as a match
+for the kernel and emits Lean's tuple pattern `| (a, b) => …` (`crates/certify/src/translate.rs`,
+`crates/certify/src/emit/mod.rs`). `data_inj` reads a pair equality as its two component
+equalities (`crates/kernel/src/rules/data.rs`), emitted as `Prod.mk.inj h1`; the one-constructor
+principle `data_induction` reads `all q in pair_set(A, B): P(q)` from
+`all a in A: all b in B: P(pair(a, b))` and emits Lean's `Prod.eta` proof
+(`crates/certify/src/emit/structure.rs`). No rule was added or retired: `ledger rules` stays **38**,
+`ledger primitives` **5**, no `axiom`, no `source: lean:`/`from: lean:`.
+
+**The library and fixture.** `std/data/pairs.ledger` (module `mod pairs;` because `pair` is a term
+keyword) declares `First` and `Second` as product matches over `carrier A` and `carrier B`, proves
+`Pair_inj` by `data_inj` and `Pair_eta` by `data_induction`, and is reached from
+`std/data/mod.ledger`: **6 checked / 0 refused**. `tests/data/product_elimination.ledger` states
+`First`, `Second`, `Swap`, the nested-match `FirstInner`, `First_pair`, `Second_pair`, `Pair_inj`,
+`Pair_eta`, `Swap_statement` and `Swap_definition`: **12 checked / 0 refused**, pinned in
+`crates/cli/tests/data.rs::a_product_sort_is_eliminated_by_its_pair` and
+`crates/certify/tests/data.rs::{a_product_sort_emits_lean_prod_elimination,
+the_product_elimination_builds_in_lean}`. The emitted module writes `| (a, b) => a`, `exact
+Prod.mk.inj h1`, and the eta proof `intro «prod.p» _` / `rw [← Prod.eta «prod.p»]` / `exact h1
+«prod.p».1 (Set.mem_univ _) «prod.p».2 (Set.mem_univ _)`; `ledger certify
+tests/data/product_elimination.ledger` exits 0 under the pin. **Refusals** pinned in
+`crates/cli/tests/refusals.rs` with exact messages: `product_arm_constructor` (`cons is no
+constructor of pair, and an arm is written for one`), `product_arm_binders` (`pair carries 2
+field(s), and this arm binds 1`) and `product_projection` (`definition First argument 1 has sort
+A, and its signature says A * B`).
+
+**Counts.** `std/main.ledger` moves from 61 to **62 files**, **1388 → 1394 declarations**
+(**1388 + 6 = 1394**) and **1159 → 1161 proved** (**1159 + 2 = 1161**), 0 refused, 0 attributed,
+0 unbacked. Reconciled in `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` (adding `std/data/pairs.ledger:
+6 checked`). **Certify: run** at the Z1 tree for the fixture (`ledger certify
+tests/data/product_elimination.ledger`, exit 0); the full certify profile runs at the Z5 tip.

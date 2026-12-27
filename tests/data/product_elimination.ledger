@@ -1,0 +1,61 @@
+# The product sort's one constructor `pair(a, b)` is read by `match`: the projections reduce on a
+# pair, injectivity is `data_inj`, eta is the product's one-constructor `data_induction`, and a match
+# term over a pair checks in a definition, in a statement and nested in an arm.
+carrier A
+carrier B
+
+def First(p : A * B) : A =
+  match p with
+  | pair(a, b) => a
+
+def Second(p : A * B) : B =
+  match p with
+  | pair(a, b) => b
+
+def Swap(p : A * B) : B * A =
+  match p with
+  | pair(a, b) => pair(b, a)
+
+def FirstInner(q : (A * B) * A) : A =
+  match q with
+  | pair(inner, c) => (match inner with | pair(a, b) => a)
+
+lemma First_pair(a : A, b : B):
+  prove: First(pair(a, b)) = a
+  proof:
+    1. First(pair(a, b)) = a by eq_refl
+
+lemma Second_pair(a : A, b : B):
+  prove: Second(pair(a, b)) = b
+  proof:
+    1. Second(pair(a, b)) = b by eq_refl
+
+lemma Pair_inj(a : A, b : B, c : A, d : B):
+  given 1: pair(a, b) = pair(c, d)
+  prove: a = c && b = d
+  proof:
+    2. a = c && b = d by data_inj(1)
+
+lemma Pair_eta(p : A * B):
+  prove: pair(First(p), Second(p)) = p
+  proof:
+    1. all a in A: all b in B: pair(First(pair(a, b)), Second(pair(a, b))) = pair(a, b) by all_intro
+      2. a in A by intro
+      3. all b in B: pair(First(pair(a, b)), Second(pair(a, b))) = pair(a, b) by all_intro
+        4. b in B by intro
+        5. pair(First(pair(a, b)), Second(pair(a, b))) = pair(a, b) by eq_refl
+        end
+      end
+    6. all q in pair_set(A, B): pair(First(q), Second(q)) = q by data_induction(1, P = pair(First(q), Second(q)) = q)
+    7. p in pair_set(A, B) by z_in
+    8. pair(First(p), Second(p)) = p by all_elim(6, 7) [p]
+
+lemma Swap_statement(a : A, b : B):
+  prove: (match pair(a, b) with | pair(x, y) => pair(y, x)) = pair(b, a)
+  proof:
+    1. (match pair(a, b) with | pair(x, y) => pair(y, x)) = pair(b, a) by eq_refl
+
+lemma Swap_definition(a : A, b : B):
+  prove: Swap(pair(a, b)) = pair(b, a)
+  proof:
+    1. Swap(pair(a, b)) = pair(b, a) by eq_refl

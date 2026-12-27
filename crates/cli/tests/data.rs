@@ -1177,6 +1177,31 @@ fn a_match_term_checks_in_an_arm_a_statement_and_a_nested_match() {
     }
 }
 
+/// The product sort's one constructor `pair(a, b)` is read by `match`: the projections reduce on a
+/// pair, injectivity is `data_inj`, eta is the one-constructor principle, and a match term checks in
+/// a definition, a statement and nested in an arm.
+#[test]
+fn a_product_sort_is_eliminated_by_its_pair() {
+    let file = tree("data/product_elimination.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   fun    First",
+        "ok   fun    Second",
+        "ok   fun    Swap",
+        "ok   fun    FirstInner",
+        "ok   lemma First_pair",
+        "ok   lemma Second_pair",
+        "ok   lemma Pair_inj",
+        "ok   lemma Pair_eta",
+        "ok   lemma Swap_statement",
+        "ok   lemma Swap_definition",
+        "12 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A dependent `match` on a parameter refines the result sort per arm: `Fin_of_nat` checks at
 /// its two refined fibres and recurses structurally, its laws reduce by `eq_refl` and induction,
 /// and a match term in a statement is read at the result family `Fin(A, Nat_succ(n))`.

@@ -158,6 +158,9 @@ impl Datatypes {
                 self.sorts.get(name).map(Clauses::declared)
             }
             SortName::Seq(element) => Some(Clauses::sequence((**element).clone())),
+            SortName::Product(left, right) => {
+                Some(Clauses::product((**left).clone(), (**right).clone()))
+            }
             SortName::Int => Some(Clauses::Integer),
             _ => None,
         }

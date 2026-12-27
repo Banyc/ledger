@@ -1,0 +1,7 @@
+# A product `match` has the one constructor `pair`, so another name is refused.
+carrier A
+carrier B
+
+def First(p : A * B) : A =
+  match p with
+  | cons(a, b) => a

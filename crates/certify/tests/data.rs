@@ -1363,6 +1363,59 @@ fn the_dependent_match_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A product sort's `pair` elimination emits Lean's `Prod` pattern, its projections as `match`
+/// definitions, `Prod.mk.inj` for `data_inj`, and `Prod.eta` for the one-constructor principle.
+#[test]
+fn a_product_sort_emits_lean_prod_elimination() {
+    let scratch = Scratch::new("product-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/product_elimination.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the product fixture emits");
+    let module = std::fs::read_to_string(out.join("product_elimination.lean"))
+        .expect("the module is written");
+    for line in [
+        "def First {α4 : Type} {α5 : Type} (p : α4 × α5) : α4 :=",
+        "  | (a, b) => a",
+        "def Second",
+        "def Swap",
+        "def FirstInner",
+        "| (inner, c) => (match inner with",
+        "theorem Pair_inj",
+        "exact Prod.mk.inj h1",
+        "theorem Pair_eta",
+        "rw [← Prod.eta «prod.p»]",
+        "exact h1 «prod.p».1 (Set.mem_univ _) «prod.p».2 (Set.mem_univ _)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The product elimination fixture builds under the pin: the `Prod` match definitions, `Pair_inj`,
+/// `Pair_eta` and the nested match all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_product_elimination_builds_in_lean() {
+    let scratch = Scratch::new("product-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "product_elimination.ledger",
+        "product_elimination",
+    );
+    for line in [
+        "def First",
+        "def Second",
+        "def Swap",
+        "theorem Pair_inj",
+        "theorem Pair_eta",
+        "theorem Swap_statement",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A value-indexed family at a declared parameterised sort applied to the family's parameter emits
 /// Lean's indexed `inductive` over that sort applied to the parameter, its constructor laws, the
 /// recursor principle, and the structural definitions and fibre lemma.

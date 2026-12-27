@@ -648,6 +648,17 @@ impl Env {
                 })?;
                 Ok(Clauses::sequence(name))
             }
+            Sort::Product(left, right) => {
+                let parameters =
+                    |name: &str| self.datatypes.sort(name).map(|data| data.params.as_slice());
+                let left = sort_name_of(&sorts.find(left), &parameters).ok_or_else(|| {
+                    format!("match reads {found}, and {found} is no declared sort")
+                })?;
+                let right = sort_name_of(&sorts.find(right), &parameters).ok_or_else(|| {
+                    format!("match reads {found}, and {found} is no declared sort")
+                })?;
+                Ok(Clauses::product(left, right))
+            }
             Sort::Opaque(name) | Sort::Indexed(name, _) => match self.datatype(name) {
                 Some(data) => Ok(Clauses::declared(data)),
                 None => Err(format!(
@@ -1612,6 +1623,9 @@ impl Env {
         let (clause, fields) = match scrutinee {
             Term::Nil => ("nil".to_owned(), Vec::new()),
             Term::Cons(head, tail) => ("cons".to_owned(), vec![(**head).clone(), (**tail).clone()]),
+            Term::Pair(left, right) => {
+                ("pair".to_owned(), vec![(**left).clone(), (**right).clone()])
+            }
             Term::Var(name) | Term::Call(name, _) if self.constructor(name).is_some() => {
                 let (data, index) = self.constructor(name)?;
                 (

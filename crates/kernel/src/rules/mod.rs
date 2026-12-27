@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 
 use crate::env::Quiet;
 use crate::env::elaborate_open;
-use crate::sort::{Scope, Sorts};
+use crate::sort::{Scope, Sort, Sorts};
 
 /// The statements a rule reads, in the order its citation names them, the terms it carries, the
 /// schema arguments it supplies, and the elaboration a substituted instance is read back through.
@@ -272,6 +272,46 @@ impl Facts<'_> {
     /// variable.
     pub fn defines(&self, name: &str) -> bool {
         self.env.declares(name) || self.env.parameter(name).is_some()
+    }
+
+    /// A set that is the whole product universe of its component set constants: the product set
+    /// constant in any normal form (`pair_set(A, B)` alone or unfolded through its definition),
+    /// returned as its two component constants.
+    pub fn product_set_constant(&self, set: &Term) -> Result<Option<(Term, Term)>, String> {
+        let mut sorts = self.sorts.clone();
+        let found = crate::env::sort_of(set, self.scope, self.env, &mut sorts, &mut Quiet)?;
+        let Sort::Set(element) = sorts.find(&found) else {
+            return Ok(None);
+        };
+        let Sort::Product(left, right) = sorts.find(&element) else {
+            return Ok(None);
+        };
+        let parameters = |name: &str| {
+            self.env
+                .datatypes()
+                .sort(name)
+                .map(|data| data.params.as_slice())
+        };
+        let Some(left_name) = crate::env::sort_name_of(&left, &parameters) else {
+            return Ok(None);
+        };
+        let Some(right_name) = crate::env::sort_name_of(&right, &parameters) else {
+            return Ok(None);
+        };
+        let left_constant = ast::sort::constant(&left_name);
+        let right_constant = ast::sort::constant(&right_name);
+        let expected = Term::PairSet(
+            left_constant.clone().boxed(),
+            right_constant.clone().boxed(),
+        );
+        let normalized_set = self.normalize_term(set)?;
+        let normalized_expected = self.normalize_term(&expected)?;
+        if crate::subst::canonical(&normalized_set) == crate::subst::canonical(&normalized_expected)
+        {
+            Ok(Some((left_constant, right_constant)))
+        } else {
+            Ok(None)
+        }
     }
 
     /// The statement the one schema parameter `name` is supplied, which must be a formula.

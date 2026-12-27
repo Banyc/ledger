@@ -1,0 +1,9 @@
+# A projection of a product takes a product, not one of its components.
+carrier A
+carrier B
+
+def First(p : A * B) : A =
+  match p with
+  | pair(a, b) => a
+
+def Bad(a : A) : A = First(a)

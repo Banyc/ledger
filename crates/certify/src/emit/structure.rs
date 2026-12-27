@@ -1716,6 +1716,13 @@ impl Walk<'_> {
     /// `c(a…) = c(b…)` yields the fields equal one by one, which is the declaration's own injectivity
     /// law applied to the premise.
     fn datatype_inj(&mut self, number: u32, refs: &[Ref], depth: usize) -> Result<String, String> {
+        let premise = self.fact(refs, 0)?.clone();
+        if let Formula::Atom(Atom::Eq(left, right)) = &premise
+            && matches!((left, right), (Term::Pair(..), Term::Pair(..)))
+        {
+            let held = self.name(refs, 0)?;
+            return Ok(lines_at(depth, &[format!("exact Prod.mk.inj {held}")]));
+        }
         let Pairing {
             sort,
             builtin,
@@ -1894,6 +1901,28 @@ impl Walk<'_> {
                  concludes `{statement}`"
             ));
         };
+        let (_, set_sort) = self.sorted(number, &bind.set)?;
+        let over_product = matches!(
+            self.sorts.find(&set_sort),
+            Sort::Set(element) if matches!(self.sorts.find(&element), Sort::Product(..))
+        );
+        if over_product {
+            let Some(argument) = arguments.iter().find(|argument| argument.param == "P") else {
+                return Err("data_induction needs the statement its `P` is".to_owned());
+            };
+            if !matches!(&argument.value, Value::Formula(_)) {
+                return Err("data_induction takes a statement for P".to_owned());
+            }
+            let held = self.name(refs, 0)?;
+            return Ok(lines_at(
+                depth,
+                &[
+                    "intro «prod.p» _".to_owned(),
+                    "rw [← Prod.eta «prod.p»]".to_owned(),
+                    format!("exact {held} «prod.p».1 (Set.mem_univ _) «prod.p».2 (Set.mem_univ _)"),
+                ],
+            ));
+        }
         let Some((data, _)) = self.env.datatypes().instance(&bind.set) else {
             return Err(format!(
                 "data_induction concludes over a declared sort, and `{}` names none",

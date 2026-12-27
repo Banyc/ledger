@@ -1,0 +1,7 @@
+# A product `match` arm binds the pair's two components, not one.
+carrier A
+carrier B
+
+def First(p : A * B) : A =
+  match p with
+  | pair(a) => a
