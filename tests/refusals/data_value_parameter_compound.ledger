@@ -1,2 +1,0 @@
-# A value parameter is written at a literal compound sort: `Seq Int` is not a value sort.
-data Bad(A, x : Seq Int) = bad

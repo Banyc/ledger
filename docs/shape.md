@@ -917,7 +917,7 @@ and `Set` memberships, and `Vec`/`Fin` memberships (`19 checked, 0 refused`), pi
 
 #### A value parameter on a `data` sort
 
-A `data` header item `x : S` at `Int` or a declared `data` sort `S` that **no constructor
+A `data` header item `x : S` at any first-order sort `S` that **no constructor
 constrains** is a value parameter, not an index. It is written in the same parameter list as the
 sort parameters and the index (`data Box(x : Int) = box`, `data Tag(A, x : Int) = tag`, and the mix
 `data Vec2(A, x : Int, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec2(A, x, k)) at n =
@@ -945,15 +945,21 @@ binders (`theorem Box_cases {x : ℤ} (u : Box x) : u = Box.box`, `theorem Box_p
 Box x → Prop} (h_box : P (Box.box)) : ∀ u, P u`, and likewise `Tag`/`Vec2`, with the index fibre
 laws for `Vec2` keeping the value parameter fixed); a definition over `Box(x)` matches its single
 `box` arm and a definition over `Vec2(A, x, n)` recurses on the constrained tail. A value parameter
-that is itself a declared sort applied to the family's parameters (`data Hom(A, B, x : Bag A) = …`)
-is parsed and classified by the same rule, though the fixture does not add one.
+may be written at any first-order sort — `Rat`, `Real`, `Complex`, `Any`, a declared carrier (the
+declaration's own or another), `Set T`, `Seq T`, `T * U`, or a declared `data` sort applied to
+sort arguments (the family's own or concrete ones) — and is fixed per sort instance with no
+constructor constraint, apartness or index refinement; the emitted `inductive Box (x : ℚ)`, `BoxSet`,
+`BoxSeq`, `BoxProd`, `Tag` and `BoxPair` build under the pin.
 
 `tests/data/value_parameter.ledger` states `Box` with `Box_read`, `Box_read_box` and `Box_ind`, `Tag`
 with `Tag_read`, `Tag_read_tag` and `Tag_ind`, and `Vec2` with `Vec2_vcons_inj`, `Vec2_apart`,
 `Code`, `Code_vcons` and the fibre lemma `Vec2_code` (`15 checked, 0 refused`), pinned in
-`crates/cli/tests/data.rs` and with emission and a Lean build in `crates/certify/tests/data.rs`. The
-two pinned refusals are `data_value_parameter_sort` and `data_value_parameter_index_undetermined`
-(beside the unchanged `data_index_undetermined` and `data_multi_index_undetermined`).
+`crates/cli/tests/data.rs` and with emission and a Lean build in `crates/certify/tests/data.rs`.
+`tests/data/value_parameter_sorts.ledger` checks a value parameter at `Rat`, `Set Int`, `Seq Int`,
+`Int * Rat`, a second carrier `B`, and declared sort arguments (`30 checked, 0 refused`). The
+remaining pinned value-parameter refusals are `data_value_parameter_sort` and
+`data_value_parameter_index_undetermined` (beside the unchanged `data_index_undetermined` and
+`data_multi_index_undetermined`).
 
 #### A value parameter or index at the carrier parameter
 
@@ -965,8 +971,9 @@ between its terms, the materialized diagonal constructor carries the common inde
 field, and `data_induction` binds a fresh carrier variable over `A`. The emitted Lean is
 `inductive Tagged (A : Type) (x : A)`, `inductive Eq (A : Type) : A → A → Type` with
 `| refl : (x : A) → Eq A x x`, and `inductive Fresh (A : Type) : A → Type` with
-`| fresh : {k : A} → Fresh A k`. A value parameter or index at a second carrier name or a literal
-compound sort (`Seq Int`, `Set Int`) stays refused; `tests/data/carrier_parameter.ledger` checks
+`| fresh : {k : A} → Fresh A k`. A value parameter is accepted at any carrier (the declaration's
+own or a second `carrier B`), while an index at a second carrier name or a literal compound sort
+(`Seq Int`, `Set Int`) stays refused; `tests/data/carrier_parameter.ledger` checks
 `15 checked, 0 refused`, pinned in `crates/cli/tests/data.rs` and built under the pin by
 `crates/certify/tests/data.rs`.
 
@@ -2702,8 +2709,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a multi-index recursive field whose index tuple has the wrong arity (`data_multi_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable tuple of <n> component(s)` |
 | a value-parameter value checked where another value of the parameter is required (`data_value_parameter_sort`) | `definition <f> argument <i> has sort <S>[<v>], and its signature says <S>[<w>]` |
 | a leading value parameter followed by an index some constructor omits (`data_value_parameter_index_undetermined`, `data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
-| a value parameter written at a sort that is neither `Int`, a declared sort applied to the family's parameters, nor the declaration's own carrier parameter (`data_value_parameter_compound`, `data_value_parameter_set`) | `<X>'s value parameter <p> is written at <sort>, and a value parameter is an Int or a declared data sort applied to the family's own parameters` |
-| a value parameter written at a second carrier (`data_value_parameter_carrier`) | `<X>'s value parameter <p> is written at <B>, and a value parameter is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter` |
+| a value parameter whose sort expression names no sort or applies a declared sort at the wrong arity | `<X>'s value parameter <p> is written at <sort> and no sort is declared by <name>: a value parameter writes a sort`, or `<X>'s value parameter <p> is written at <sort> and <name> takes <n> parameter(s), which this value parameter supplies <m>` |
 | a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |

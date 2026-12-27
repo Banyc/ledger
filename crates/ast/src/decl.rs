@@ -627,26 +627,6 @@ impl Data {
     /// declared container or refused as what it is not.
     #[allow(clippy::too_many_lines)]
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
-        for parameter in &self.value_params {
-            if parameter.sort != SortName::Int
-                && self.index_data(parameter, containers).is_none()
-                && !self.carrier_parameter(&parameter.sort)
-            {
-                if let SortName::Opaque(name) = &parameter.sort {
-                    return Err(format!(
-                        "{}'s value parameter {} is written at {name}, and a value parameter is an \
-                         Int, a declared data sort applied to the family's own parameters, or the \
-                         declaration's own carrier parameter",
-                        self.name, parameter.name
-                    ));
-                }
-                return Err(format!(
-                    "{}'s value parameter {} is written at {}, and a value parameter is an Int or a \
-                     declared data sort applied to the family's own parameters",
-                    self.name, parameter.name, parameter.sort
-                ));
-            }
-        }
         if self.indexed() {
             for index in &self.indices {
                 let declared_index = self.index_data(index, containers);

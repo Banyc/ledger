@@ -1006,6 +1006,40 @@ fn a_value_parameter_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+#[test]
+fn a_value_parameter_at_any_first_order_sort_checks_with_its_laws() {
+    let file = tree("data/value_parameter_sorts.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   carrier B",
+        "ok   data   Box",
+        "ok   fun    Box_read",
+        "ok   lemma Box_ind",
+        "ok   data   BoxSet",
+        "ok   fun    BoxSet_read",
+        "ok   lemma BoxSet_ind",
+        "ok   data   BoxSeq",
+        "ok   fun    BoxSeq_read",
+        "ok   lemma BoxSeq_ind",
+        "ok   data   BoxProd",
+        "ok   fun    BoxProd_read",
+        "ok   lemma BoxProd_ind",
+        "ok   data   Tag",
+        "ok   fun    Tag_read",
+        "ok   lemma Tag_ind",
+        "ok   data   BoxPair",
+        "ok   fun    BoxPair_read",
+        "ok   lemma BoxPair_ind",
+        "ok   data   BoxOwn",
+        "ok   fun    BoxOwn_read",
+        "ok   lemma BoxOwn_ind",
+        "30 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value-indexed family at a tuple of indices: `Pair(A, n, m)` at two declared-sort components
 /// and the equality family `Id(A, x, y)` whose constructor equates its two index components. The
 /// fixture uses data_inj/data_disjoint, structural recursion, fibre induction and match refinement.

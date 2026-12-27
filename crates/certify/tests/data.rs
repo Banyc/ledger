@@ -1743,6 +1743,71 @@ fn the_value_parameter_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+#[test]
+fn a_value_parameter_at_any_first_order_sort_emits_its_inductives_and_laws() {
+    let scratch = Scratch::new("value-parameter-sorts-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/value_parameter_sorts.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the value-parameter-sorts fixture emits");
+    let module = std::fs::read_to_string(out.join("value_parameter_sorts.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Box (x : ℚ) where\n",
+        "  | box : Box x\n",
+        "theorem Box_cases {x : ℚ} (u : Box x)",
+        "theorem Box_principle {x : ℚ} {P : Box x → Prop}",
+        "inductive BoxSet (x : _root_.Set ℤ) where\n",
+        "inductive BoxSeq (x : _root_.List ℤ) where\n",
+        "inductive BoxProd (x : ℤ × ℚ) where\n",
+        "inductive Tag (A : Type) (x : B) where\n",
+        "  | tag : Tag A x\n",
+        "theorem Tag_cases {A : Type} {x : B} (u : Tag A x)",
+        "theorem Tag_principle {A : Type} {x : B}",
+        "inductive BoxPair (x : Pair2 ℤ ℚ) where\n",
+        "inductive BoxOwn (A : Type) (x : Pair2 A A) where\n",
+        "def Box_read (x : ℚ) (u : Datatype.Box (x)) : ℚ",
+        "def BoxSet_read (x : Set ℤ) (u : Datatype.BoxSet (x)) : Set ℤ",
+        "def BoxSeq_read (x : List ℤ) (u : Datatype.BoxSeq (x)) : List ℤ",
+        "def BoxProd_read (x : ℤ × ℚ) (u : Datatype.BoxProd (x)) : ℤ × ℚ",
+        "def Tag_read {α0 : Type} {α1 : Type} (x : α0) (u : Datatype.Tag α1 (x)) : α0",
+        "def BoxPair_read (x : Datatype.Pair2 ℤ ℚ) (u : Datatype.BoxPair (x))",
+        "def BoxOwn_read {α2 : Type} (x : Datatype.Pair2 α2 α2) (u : Datatype.BoxOwn α2 (x))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The value-parameter-sorts fixture builds under the pin: `Box` at `Rat`, `Set`, `Seq`, product,
+/// the second carrier `B` and declared sort arguments, their laws, readers and principles typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_value_parameter_sorts_family_builds_in_lean() {
+    let scratch = Scratch::new("value-parameter-sorts-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "value_parameter_sorts.ledger",
+        "value_parameter_sorts",
+    );
+    for line in [
+        "inductive Box (x : ℚ) where",
+        "inductive BoxSet (x : _root_.Set ℤ) where",
+        "inductive BoxSeq (x : _root_.List ℤ) where",
+        "inductive BoxProd (x : ℤ × ℚ) where",
+        "inductive Tag (A : Type) (x : B) where",
+        "inductive BoxPair (x : Pair2 ℤ ℚ) where",
+        "inductive BoxOwn (A : Type) (x : Pair2 A A) where",
+        "theorem Tag_principle",
+        "def Box_read",
+        "def Tag_read",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A carrier-sorted value parameter and index emit Lean's polymorphic `Tagged (A : Type) (x : A)`
 /// and `Eq (A : Type) : A → A → Type`, `Fresh (A : Type) : A → Type` with its implicit index
 /// variable `{k : A}`, and each declaration's four laws.

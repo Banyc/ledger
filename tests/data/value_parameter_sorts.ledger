@@ -1,0 +1,132 @@
+# A value parameter at any first-order sort: a number sort (`Rat`), `Set Int`, `Seq Int`, a product,
+# a second carrier `B`, and a declared sort at concrete or own sort arguments. Each family has a
+# reader and a `data_induction` principle at its value parameter; the index boundary is unchanged.
+carrier B
+
+data Box(x : Rat) = box
+
+def Box_read(x : Rat, u : Box(x)) : Rat =
+  match u with
+  | box => x
+
+lemma Box_read_box(x : Rat):
+  given 1: Box_read(x, Box_box) = x
+  prove: Box_read(x, Box_box) = x
+  proof:
+    2. Box_read(x, Box_box) = x by hypothesis(1)
+
+lemma Box_ind(x : Rat):
+  given 1: Box_read(x, Box_box) = x
+  prove: all u in Box(x): Box_read(x, u) = x
+  proof:
+    2. all u in Box(x): Box_read(x, u) = x by data_induction(1, P = Box_read(x, u) = x)
+
+data BoxSet(x : Set Int) = box_set
+
+def BoxSet_read(x : Set Int, u : BoxSet(x)) : Set Int =
+  match u with
+  | box_set => x
+
+lemma BoxSet_read_box_set(x : Set Int):
+  given 1: BoxSet_read(x, BoxSet_box_set) = x
+  prove: BoxSet_read(x, BoxSet_box_set) = x
+  proof:
+    2. BoxSet_read(x, BoxSet_box_set) = x by hypothesis(1)
+
+lemma BoxSet_ind(x : Set Int):
+  given 1: BoxSet_read(x, BoxSet_box_set) = x
+  prove: all u in BoxSet(x): BoxSet_read(x, u) = x
+  proof:
+    2. all u in BoxSet(x): BoxSet_read(x, u) = x by data_induction(1, P = BoxSet_read(x, u) = x)
+
+data BoxSeq(x : Seq Int) = box_seq
+
+def BoxSeq_read(x : Seq Int, u : BoxSeq(x)) : Seq Int =
+  match u with
+  | box_seq => x
+
+lemma BoxSeq_read_box_seq(x : Seq Int):
+  given 1: BoxSeq_read(x, BoxSeq_box_seq) = x
+  prove: BoxSeq_read(x, BoxSeq_box_seq) = x
+  proof:
+    2. BoxSeq_read(x, BoxSeq_box_seq) = x by hypothesis(1)
+
+lemma BoxSeq_ind(x : Seq Int):
+  given 1: BoxSeq_read(x, BoxSeq_box_seq) = x
+  prove: all u in BoxSeq(x): BoxSeq_read(x, u) = x
+  proof:
+    2. all u in BoxSeq(x): BoxSeq_read(x, u) = x by data_induction(1, P = BoxSeq_read(x, u) = x)
+
+data BoxProd(x : Int * Rat) = box_prod
+
+def BoxProd_read(x : Int * Rat, u : BoxProd(x)) : Int * Rat =
+  match u with
+  | box_prod => x
+
+lemma BoxProd_read_box_prod(x : Int * Rat):
+  given 1: BoxProd_read(x, BoxProd_box_prod) = x
+  prove: BoxProd_read(x, BoxProd_box_prod) = x
+  proof:
+    2. BoxProd_read(x, BoxProd_box_prod) = x by hypothesis(1)
+
+lemma BoxProd_ind(x : Int * Rat):
+  given 1: BoxProd_read(x, BoxProd_box_prod) = x
+  prove: all u in BoxProd(x): BoxProd_read(x, u) = x
+  proof:
+    2. all u in BoxProd(x): BoxProd_read(x, u) = x by data_induction(1, P = BoxProd_read(x, u) = x)
+
+data Tag(A, x : B) = tag
+
+def Tag_read(x : B, u : Tag(A, x)) : B =
+  match u with
+  | tag => x
+
+lemma Tag_read_tag(x : B):
+  given 1: Tag_read(x, Tag_tag) = x
+  prove: Tag_read(x, Tag_tag) = x
+  proof:
+    2. Tag_read(x, Tag_tag) = x by hypothesis(1)
+
+lemma Tag_ind(x : B):
+  given 1: Tag_read(x, Tag_tag) = x
+  prove: all u in Tag(A, x): Tag_read(x, u) = x
+  proof:
+    2. all u in Tag(A, x): Tag_read(x, u) = x by data_induction(1, P = Tag_read(x, u) = x)
+
+data Pair2(I, J) = mk(I, J)
+
+data BoxPair(x : Pair2(Int, Rat)) = box_pair
+
+def BoxPair_read(x : Pair2(Int, Rat), u : BoxPair(x)) : Pair2(Int, Rat) =
+  match u with
+  | box_pair => x
+
+lemma BoxPair_read_box_pair(x : Pair2(Int, Rat)):
+  given 1: BoxPair_read(x, BoxPair_box_pair) = x
+  prove: BoxPair_read(x, BoxPair_box_pair) = x
+  proof:
+    2. BoxPair_read(x, BoxPair_box_pair) = x by hypothesis(1)
+
+lemma BoxPair_ind(x : Pair2(Int, Rat)):
+  given 1: BoxPair_read(x, BoxPair_box_pair) = x
+  prove: all u in BoxPair(x): BoxPair_read(x, u) = x
+  proof:
+    2. all u in BoxPair(x): BoxPair_read(x, u) = x by data_induction(1, P = BoxPair_read(x, u) = x)
+
+data BoxOwn(A, x : Pair2(A, A)) = box_own
+
+def BoxOwn_read(x : Pair2(A, A), u : BoxOwn(A, x)) : Pair2(A, A) =
+  match u with
+  | box_own => x
+
+lemma BoxOwn_read_box_own(x : Pair2(A, A)):
+  given 1: BoxOwn_read(x, BoxOwn_box_own) = x
+  prove: BoxOwn_read(x, BoxOwn_box_own) = x
+  proof:
+    2. BoxOwn_read(x, BoxOwn_box_own) = x by hypothesis(1)
+
+lemma BoxOwn_ind(x : Pair2(A, A)):
+  given 1: BoxOwn_read(x, BoxOwn_box_own) = x
+  prove: all u in BoxOwn(A, x): BoxOwn_read(x, u) = x
+  proof:
+    2. all u in BoxOwn(A, x): BoxOwn_read(x, u) = x by data_induction(1, P = BoxOwn_read(x, u) = x)

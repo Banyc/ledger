@@ -152,7 +152,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
                 refused: &refused,
                 data_group: &data_group_of,
             };
-            field_refusal(data, position, &scope)
+            field_refusal(data, position, &scope).or_else(|| value_parameter_refusal(data, &scope))
         };
         refused[position] = reason;
     }
@@ -464,6 +464,96 @@ fn field_refusal(data: &Data, position: usize, scope: &Scope<'_>) -> Option<Stri
         }
     }
     None
+}
+
+/// The sort a declaration's name stands for, if it declares a `data` sort in scope.
+fn sort_target<'a>(name: &str, scope: &'a Scope<'_>) -> Option<&'a Data> {
+    match scope.defined.get(name) {
+        Some(at) => match &scope.declarations[*at] {
+            Decl::Data(target) => Some(target),
+            _ => None,
+        },
+        None => scope.reached.get(name).and_then(|held| *held),
+    }
+}
+
+/// A value parameter's sort names sorts in scope and applies a declared sort at its arity; the
+/// first-order sort itself is unrestricted, so a number, `Any`, a carrier, a set, a sequence, a
+/// product or a declared sort at any sort arguments is accepted once every name resolves.
+fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
+    fn check(
+        data: &Data,
+        parameter: &str,
+        sort: &SortName,
+        whole: &SortName,
+        scope: &Scope<'_>,
+    ) -> Option<String> {
+        match sort {
+            SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+                None
+            }
+            SortName::Opaque(name) => {
+                if data.params.contains(name)
+                    || scope.carriers.contains(name)
+                    || sort_target(name, scope).is_some()
+                    || scope.reached.contains_key(name)
+                {
+                    None
+                } else {
+                    Some(format!(
+                        "{}'s value parameter {parameter} is written at {whole} and no sort is \
+                         declared by {name}: a value parameter writes a sort",
+                        data.name
+                    ))
+                }
+            }
+            SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+                if let Some(target) = sort_target(name, scope) {
+                    if arguments.len() != target.params.len() {
+                        return Some(format!(
+                            "{}'s value parameter {parameter} is written at {whole} and {name} takes \
+                             {} parameter(s), which this value parameter supplies {}",
+                            data.name,
+                            target.params.len(),
+                            arguments.len()
+                        ));
+                    }
+                } else if !data.params.contains(name)
+                    && !scope.carriers.contains(name)
+                    && !scope.reached.contains_key(name)
+                {
+                    return Some(format!(
+                        "{}'s value parameter {parameter} is written at {whole} and no sort is \
+                         declared by {name}: a value parameter writes a sort",
+                        data.name
+                    ));
+                } else if sort_target(name, scope).is_none() {
+                    return Some(format!(
+                        "{}'s value parameter {parameter} is written at {whole} and {name} is not a \
+                         declared sort, so it takes no sort argument",
+                        data.name
+                    ));
+                }
+                arguments
+                    .iter()
+                    .find_map(|argument| check(data, parameter, argument, whole, scope))
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => {
+                check(data, parameter, inner, whole, scope)
+            }
+            SortName::Product(left, right) => check(data, parameter, left, whole, scope)
+                .or_else(|| check(data, parameter, right, whole, scope)),
+        }
+    }
+    data.value_params.iter().find_map(|parameter| {
+        check(
+            data,
+            &parameter.name,
+            &parameter.sort,
+            &parameter.sort,
+            scope,
+        )
+    })
 }
 
 /// A field of a sort the file declares below it: either the two cite each other, or the name is a

@@ -469,22 +469,6 @@ fn each_refusal_names_its_reason() {
              undetermined",
         ),
         (
-            "data_value_parameter_carrier",
-            "Bad's value parameter x is written at B, and a value parameter is an Int, a declared \
-             data sort applied to the family's own parameters, or the declaration's own carrier \
-             parameter",
-        ),
-        (
-            "data_value_parameter_compound",
-            "Bad's value parameter x is written at Seq Int, and a value parameter is an Int or a \
-             declared data sort applied to the family's own parameters",
-        ),
-        (
-            "data_value_parameter_set",
-            "Bad's value parameter x is written at Set Int, and a value parameter is an Int or a \
-             declared data sort applied to the family's own parameters",
-        ),
-        (
             "set_constant_parameter",
             "Id is applied to `B`, and Id's parameter A is written for the declaration's own",
         ),
@@ -990,9 +974,6 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("index_numeral_negative", "Box"),
         ("data_multi_index_undetermined", "Bad"),
         ("data_value_parameter_index_undetermined", "Bad"),
-        ("data_value_parameter_carrier", "Bad"),
-        ("data_value_parameter_compound", "Bad"),
-        ("data_value_parameter_set", "Bad"),
         ("data_multi_index_tuple", "Bad"),
         ("data_multi_index_malformed", "Bad"),
         ("data_telescope_unbound", "Bad"),

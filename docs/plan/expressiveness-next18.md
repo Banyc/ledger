@@ -196,3 +196,49 @@ unchanged.
 std/main.ledger`, `ledger check --audit std/main.ledger` and `ledger report std/main.ledger` all
 exit 0. The CLI and certify fixtures pin the emission, and the ignored Lean build test of
 `concrete_sort_argument.ledger` builds under the pin.
+
+## W2 measured
+
+**Landed.** A value parameter may be written at any first-order sort: `Rat`, `Real`, `Complex`,
+`Any`, any declared carrier (the declaration's own or a second `carrier B`), `Set T`, `Seq T`,
+`T * U`, and a declared data sort applied to sort arguments (own parameters or concrete ones, as W1
+carries them). Its sort expression must still name declared sorts and apply a declared sort at its
+arity, and a sort naming no sort is refused. Index sorts keep their boundary exactly: `Int`, a
+declared data sort at the family's own parameters, or the declaration's own carrier parameter.
+
+`tests/data/value_parameter_sorts.ledger` checks 30 declarations with 0 refused: `Box(x : Rat)`,
+`BoxSet(x : Set Int)`, `BoxSeq(x : Seq Int)`, `BoxProd(x : Int * Rat)`, `Tag(A, x : B)` at the
+second carrier `B`, `BoxPair(x : Pair2(Int, Rat))` and `BoxOwn(A, x : Pair2(A, A))`, each with its
+reader and `data_induction` principle. It emits `inductive Box (x : ℚ) where`, `inductive BoxSet (x
+: _root_.Set ℤ)`, `inductive BoxSeq (x : _root_.List ℤ)`, `inductive BoxProd (x : ℤ × ℚ)`,
+`inductive Tag (A : Type) (x : B)`, `inductive BoxPair (x : Pair2 ℤ ℚ)` and `inductive BoxOwn (A :
+Type) (x : Pair2 A A)`, with their laws, readers and principles (`theorem Tag_principle {A : Type}
+{x : B}`), and builds under the pin. Pinned in `crates/cli/tests/data.rs` and
+`crates/certify/tests/data.rs` (emission and ignored Lean build).
+
+The old refusal fixtures `data_value_parameter_compound`, `data_value_parameter_set` and
+`data_value_parameter_carrier` are removed (refusal fixture count 222 → 219) with their entries in
+`crates/cli/tests/refusals.rs`. The index refusals keep their exact messages:
+
+```text
+Bad's index n is written at Seq Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope
+Bad's index n is written at Seq A, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope
+Bad's index n is written at Set Int, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope
+Bad's index n is written at B, and an indexed family's index is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope
+```
+
+`data_field_sort` stays refused (`step's field writes D(B) and the declared sort is D(A), so a
+parameter varies between the declaration and its recursive field`), and the value-parameter and
+definition-sort refusals stay pinned (`data_value_parameter_sort`:
+`definition Use argument 1 has sort Box[3], and its signature says Box[4]`;
+`set_constant_value_parameter`: `Tag's value parameter 0 `Nat_zero` is Nat, and a value parameter
+is Int`). A value parameter sort naming no sort is still refused (`... is written at <sort> and no
+sort is declared by <name>: a value parameter writes a sort`).
+
+**Measured.** No `std/` change and no emitted library change: still **63 files, 1404 declarations /
+0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**; `ledger check
+std/main.ledger`, `ledger check --audit std/main.ledger`, `ledger report std/main.ledger`, `ledger
+rules` and `ledger primitives` all exit 0. `cargo nextest run --test-threads 50`: 607 passed, 83
+skipped; `cargo clippy --workspace --all-targets -- -D warnings`, `ax comments .` (0 over budget) and
+`ax gate` (0 findings, 0 unmeasurable) exit 0. **Certify: run** — the ignored Lean build of
+`value_parameter_sorts.ledger` passes under the pin.
