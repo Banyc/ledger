@@ -386,7 +386,7 @@ passes under the pin.
 
 ## Final tally
 
-**Measured at the W5 tree (the tree of `9a2c1f7b` plus this record).** `ledger rules` prints
+**Measured at `5bbad890` (the W4 tree plus this record).** `ledger rules` prints
 **38** rules — the same 38 before and after: no rule was added or retired in W1–W4; `ledger
 primitives` prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
 std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
@@ -416,6 +416,14 @@ and no decision beyond the five primitives was added. Every W1–W4 refusal fixt
 `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
 `docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` equals the binary.
 
-**The release gate at the tip.** Pending: the full certify profile
-(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
-is run to completion at the tip after this record and its tally is appended below.
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at the tree of
+`5bbad890`: **85 tests run, 85 passed, 611 skipped** (wall 3926 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`, the W1–W4 ignored Lean build tests
+(`the_concrete_sort_argument_fixture_builds_in_lean`, `the_value_parameter_sorts_family_builds_in_lean`,
+`the_multi_occurrence_container_fixture_builds_in_lean`, `the_int_fresh_index_builds_in_lean`), and
+the cross-module tree test. Alongside it at the tip: `cargo fmt --all` 0, `cargo clippy
+--workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50` 611 passed (185 s),
+`ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1404 checked / 0 refused
+across 63 files, `ledger report` 1168 proved / 0 attributed, `ledger check --audit` 0 unbacked, `ax
+comments .` 0, `ax gate` 0, and `ledger certify std/main.ledger` exit 0.
