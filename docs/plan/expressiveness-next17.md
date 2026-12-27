@@ -286,3 +286,65 @@ refusals keep their messages (the latter for `Pair(Bad(A))`, one argument for a 
 run** for the fixture (`the_nested_declaration_through_a_multi_parameter_container_builds_in_lean`
 under the pin, plus `ledger certify tests/data/nested_multi_container.ledger` exit 0); the full
 certify profile runs at the Z5 tip.
+
+## Z4 measured
+
+**Measured at the Z4 tree (the Z3 tree plus this change).**
+
+**Landed.** A declaration's own sort parameter is accepted as the sort of a leading value parameter
+and of an index (`Data::carrier_parameter` in `crates/ast/src/decl.rs`). The carrier stays opaque:
+no constructors are registered for it, `index_data` still names only declared data sorts,
+`data_disjoint` reads no carrier apartness, and `numeral::normalize_numeral_declaration` reads no
+carrier numeral. A carrier index constraint accepts variables only; a fresh variable of such a
+constraint is introduced at the carrier (`constructor_fresh_vars`), the diagonal constraint `x = y`
+materializes its common index as the constructor's index field, and `data_induction` binds the
+mechanism's fresh index variable over the carrier. A value parameter or index at a second carrier
+or at a literal compound sort is refused; the compound-sort messages of the existing fixtures are
+unchanged. The indexed principle emission writes the non-recursive indexed case split for every
+non-recursive indexed family, so the fresh-index constructor's principle builds under the pin
+(`crates/certify/src/emit/mod.rs`). No rule was added or retired: `ledger rules` stays **38**,
+`ledger primitives` stays **5**, no `axiom`, no `source: lean:`/`from: lean:`.
+
+**The fixture.** `tests/data/carrier_parameter.ledger` declares
+`data Tagged(A, x : A) = tagged` with `Tagged_read`, `Tagged_read_tagged` and `Tagged_ind`;
+`data Eq(A, x : A, y : A) = refl at x = y` with `Eq_principle`, `Symm`, `Eq_symm`, `Trans`,
+`Eq_trans`, `Eq_subst`, `Eq_refl_member` and the dependent match `Eq_diag`; and
+`data Fresh(A, n : A) = fresh at n = k` with `Fresh_principle`, whose `data_induction` step binds
+`all j in A: P(j) && Fresh_fresh in Fresh(A, j)`: **15 checked / 0 refused**. Pinned in
+`crates/cli/tests/data.rs::a_carrier_parameter_value_and_index_check_with_their_laws` and
+`crates/certify/tests/data.rs::{a_carrier_parameter_value_and_index_emit_their_inductives_and_laws,
+the_carrier_parameter_family_builds_in_lean}`. The emitted module writes `inductive Tagged (A :
+Type) (x : A) where` / `| tagged : Tagged A x`, `inductive Eq (A : Type) : A → A → Type where` /
+`| refl : (x : A) → Eq A x x`, `inductive Fresh (A : Type) : A → Type where` /
+`| fresh : {k : A} → Fresh A k`, the four laws of each (`Tagged_*`, `Eq_*`, `Fresh_*`, including
+`Eq_principle`, `Eq_refl_injective`, `Eq_cases`), and the definitions `Tagged_read`, `Symm`,
+`Trans`, `Eq_diag`. `ledger certify tests/data/carrier_parameter.ledger --emit-lean` exits 0, and
+the ignored test `the_carrier_parameter_family_builds_in_lean` builds the module under the pin.
+
+**The library.** `std/data/id.ledger` keeps `Id(A, x : Nat, y : Nat)` unchanged. `std/data/eq.ledger`
+declares `Eq(A, x : A, y : A) = refl at x = y` with `Eq_principle`, `Symm`, `Trans`, `Eq_symm`,
+`Eq_trans`, `Eq_subst`, `Eq_refl_member`, `Eq_refl_member_set` and `Eq_some`: **10 checked / 0
+refused**, reached from `std/data/mod.ledger` by `mod eq;`.
+
+**Refusals.** Pinned in `crates/cli/tests/refusals.rs` with their fixtures under `tests/refusals/`:
+`data_value_parameter_carrier` (`Bad's value parameter x is written at B, and a value parameter is
+an Int, a declared data sort applied to the family's own parameters, or the declaration's own
+carrier parameter`), `data_index_carrier` (`Bad's index n is written at B, and an indexed family's
+index is an Int, a declared data sort applied to the family's own parameters, or the declaration's
+own carrier parameter: a sort index (a family indexed by types) stays out of scope`),
+`data_value_parameter_compound` (`Bad's value parameter x is written at Seq Int, and a value
+parameter is an Int or a declared data sort applied to the family's own parameters`),
+`data_value_parameter_set` (`Bad's value parameter x is written at Set Int, and a value parameter
+is an Int or a declared data sort applied to the family's own parameters`) and `data_index_set`
+(`Bad's index n is written at Set Int, and an indexed family's index is an Int: a sort index (a
+family indexed by types) stays out of scope`). The existing `data_index_sort` and
+`data_index_sort_sequence` messages still hold.
+
+**Counts.** `std/main.ledger` moves from **62 to 63 files**, **1394 → 1404 declarations**
+(**1394 + 10 = 1404**) and **1161 → 1168 proved** (**1161 + 7 = 1168**), 0 refused, 0 attributed,
+0 unbacked; rules **38**, primitives **5**. Reconciled in `README.md`, `docs/shape.md` (library map,
+counts and the carrier-value parameter/index form), `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` (adding
+`std/data/eq.ledger: 10 checked`). **Certify: run** for the fixture
+(`the_carrier_parameter_family_builds_in_lean`, passed under the pin); the full certify profile
+runs at the Z5 tip. No part of Z4 was reduced or kept out.

@@ -955,6 +955,21 @@ with `Tag_read`, `Tag_read_tag` and `Tag_ind`, and `Vec2` with `Vec2_vcons_inj`,
 two pinned refusals are `data_value_parameter_sort` and `data_value_parameter_index_undetermined`
 (beside the unchanged `data_index_undetermined` and `data_multi_index_undetermined`).
 
+#### A value parameter or index at the carrier parameter
+
+A declaration's own sort parameter `A` is an opaque value sort for a leading value parameter
+(`data Tagged(A, x : A) = tagged`) and for an index (`data Eq(A, x : A, y : A) = refl at x = y`),
+as well as a constructor-introduced index variable (`data Fresh(A, n : A) = fresh at n = k`). The
+carrier has no constructors, apartness or numeral reading; a carrier index refines by equality
+between its terms, the materialized diagonal constructor carries the common index as its index
+field, and `data_induction` binds a fresh carrier variable over `A`. The emitted Lean is
+`inductive Tagged (A : Type) (x : A)`, `inductive Eq (A : Type) : A → A → Type` with
+`| refl : (x : A) → Eq A x x`, and `inductive Fresh (A : Type) : A → Type` with
+`| fresh : {k : A} → Fresh A k`. A value parameter or index at a second carrier name or a literal
+compound sort (`Seq Int`, `Set Int`) stays refused; `tests/data/carrier_parameter.ledger` checks
+`15 checked, 0 refused`, pinned in `crates/cli/tests/data.rs` and built under the pin by
+`crates/certify/tests/data.rs`.
+
 #### A field's sort at an index expression (the telescope)
 
 A constructor field whose sort is another indexed family applies that family at a **term at a
@@ -1418,17 +1433,17 @@ position reads it as the built-in family and a term position as the sequence set
 keeps its unqualified spelling, and `std/data/seq.ledger` binds the declaration's parameter with
 `carrier A`, so each `data_induction` step emits the prelude's `Ledger.seq_principle`.
 
-The counts the binary prints for that reading: `ledger check std/main.ledger` is 1394 declarations
-with 0 refused, `ledger report std/main.ledger` ends `tree: 1161 proved, 0 attributed`,
+The counts the binary prints for that reading: `ledger check std/main.ledger` is 1404 declarations
+with 0 refused, `ledger report std/main.ledger` ends `tree: 1168 proved, 0 attributed`,
 `ledger rules` lists 38 rules — the three above, `relation_induction` and
 `well_founded_induction` among them — and
-`ledger primitives` lists 5. The library declares eight data sorts — `Tree`, `List` and `Nat` (259,
+`ledger primitives` lists 5. The library declares nine data sorts — `Tree`, `List` and `Nat` (259,
 302 and 457 lines), the indexed `Vec(A, n)` and `Fin(A, n)` and the value parameter `Tagged(x)` in
-`std/data/vec.ledger`, the equality family `Id(A, x, y)` in `std/data/id.ledger`, the product
-projections `First`/`Second` in `std/data/pairs.ledger`, and `ModPoint` in
-`std/int/modular.ledger` — each reading its laws off the declaration's principle; the additional
-sort `Seq` is the kernel's registration and its four laws are the prelude's, because Lean declares
-that sort as `List`.
+`std/data/vec.ledger`, the equality families `Id(A, x, y)` in `std/data/id.ledger` and
+`Eq(A, x, y)` at the carrier parameter in `std/data/eq.ledger`, the product projections
+`First`/`Second` in `std/data/pairs.ledger`, and `ModPoint` in `std/int/modular.ledger` — each
+reading its laws off the declaration's principle; the additional sort `Seq` is the kernel's
+registration and its four laws are the prelude's, because Lean declares that sort as `List`.
 
 The two product rules are retired: `Pow` in `std/int/valuation.ledger` is a definition by a stated
 measure (`def Pow(a : Int, k : Int) : Int decreasing k`), emitted together with its equations as
@@ -2215,8 +2230,9 @@ The library is `std/main.ledger`, a crate root whose `mod` lines reach `std/logi
 A `symbol`, `predicate`, `opaque` or `import` may be declared in any file (see §2.5), which
 `tests/machinery/std/mathlib/mod.ledger` and `tests/structure/std/mathlib/structural.ledger` pin.
 `std/data/mod.ledger` reaches `std/data/tree.ledger`, `std/data/list.ledger`,
-`std/data/nat.ledger`, `std/data/vec.ledger`, `std/data/id.ledger`, `std/data/seq.ledger`,
-`std/data/relation.ledger`, `std/data/described.ledger` and `std/data/filter.ledger`: a `data` line
+`std/data/nat.ledger`, `std/data/vec.ledger`, `std/data/id.ledger`, `std/data/eq.ledger`,
+`std/data/seq.ledger`, `std/data/relation.ledger`, `std/data/described.ledger` and
+`std/data/filter.ledger`: a `data` line
 for each sort, the laws the library reads off one, the closure relations `Reachable` and
 `Closure`, and the filter as a described term with its membership laws. `list.ledger` and `nat.ledger` have no `use` line, since neither cites another
 file; `vec.ledger` reaches `nat.ledger`'s `Nat` and `Add` and declares the indexed `Vec(A, n)` and
@@ -2225,7 +2241,9 @@ file; `vec.ledger` reaches `nat.ledger`'s `Nat` and `Add` and declares the index
 `Fin_of_nat_succ` and `Fin_of_nat_to_nat`, the value parameter `Tagged(x)` with its reader, and the
 fibre alias `Vec3(A)`; `id.ledger` reaches `nat.ledger`'s `Nat` and declares the carrier-parameterised
 equality family `Id(A, x, y)` with `Id_principle`, `Symm`, `Trans`, `Id_symm`, `Id_trans`,
-`Id_subst` and the `let` statement `Id_let`; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
+`Id_subst` and the `let` statement `Id_let`; `eq.ledger` declares the carrier equality
+`Eq(A, x : A, y : A)` with `Eq_principle`, `Symm`, `Trans`, `Eq_symm`, `Eq_trans`, `Eq_subst` and
+the diagonal membership lemmas `Eq_refl_member`, `Eq_refl_member_set` and `Eq_some`; `tree.ledger` reaches `std/data/list.ledger`'s `List` and `Length` and `std/int/valuation.ledger`'s
 `Max`, and `seq.ledger` reaches `std/int/modular.ledger`'s `Range` and `std/int/order.ledger`'s
 `Nonneg`; `described.ledger` reaches `std/data/seq.ledger`'s `Nth`, `std/int/modular.ledger`'s
 `Range` and `Range_in`, `std/logic/excluded_middle.ledger`'s `Excluded_middle`, and `std/seq`'s
@@ -2664,7 +2682,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle cited at a given count the sort does not declare | `Count declares 2 constructor(s), so its principle reads one given each, and this line cites 1` |
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
-| a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
+| a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`, `data_index_set`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
+| a `data` index written at a second carrier (`data_index_carrier`) | `<X>'s index <n> is written at <B>, and an indexed family's index is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope` |
 | an applied index sort that is not a declared data sort applied to the family's own parameters (`data_index_sort_parameters`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to the family's own parameters: a sort index (a family indexed by types) stays out of scope` |
 | an index constraint mentioning a variable no field's index binds at an `Int` index (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
 | a constructor-introduced index variable at a sort other than the index sort (`data_index_fresh_sort`) | `<X>'s constraint `<n> = <term>` introduces <v> at sort <S>, and the index sort is <I>: a constructor-introduced index variable is typed at the index sort` |
@@ -2683,7 +2702,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a multi-index recursive field whose index tuple has the wrong arity (`data_multi_index_malformed`) | `<c>'s recursive field writes <sort>, and a recursive field is at a local index variable tuple of <n> component(s)` |
 | a value-parameter value checked where another value of the parameter is required (`data_value_parameter_sort`) | `definition <f> argument <i> has sort <S>[<v>], and its signature says <S>[<w>]` |
 | a leading value parameter followed by an index some constructor omits (`data_value_parameter_index_undetermined`, `data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
-| a value parameter written at a sort that is neither `Int` nor a declared sort applied to the family's parameters | `<X>'s value parameter <p> is written at <sort>, and a value parameter is an Int or a declared data sort applied to the family's own parameters` |
+| a value parameter written at a sort that is neither `Int`, a declared sort applied to the family's parameters, nor the declaration's own carrier parameter (`data_value_parameter_compound`, `data_value_parameter_set`) | `<X>'s value parameter <p> is written at <sort>, and a value parameter is an Int or a declared data sort applied to the family's own parameters` |
+| a value parameter written at a second carrier (`data_value_parameter_carrier`) | `<X>'s value parameter <p> is written at <B>, and a value parameter is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter` |
 | a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |

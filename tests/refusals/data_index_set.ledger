@@ -1,0 +1,2 @@
+# An index is written at a literal compound sort: `Set Int` is not an index sort.
+data Bad(A, n : Set Int) = c at n = 0

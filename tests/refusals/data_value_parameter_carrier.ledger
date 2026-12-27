@@ -1,0 +1,3 @@
+# A value parameter is written at a second carrier `B`, not the declaration's own carrier parameter.
+carrier B
+data Bad(A, x : B) = bad

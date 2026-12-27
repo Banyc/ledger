@@ -4949,7 +4949,7 @@ fn indexed_principle_text(
             .any(|field| field.recurs(data) || indexed_seq_terms(&field.sort, data).is_some())
     });
     let mut proof_lines = format!("  intro {} u\n", index_names.join(" "));
-    if !recursive && data.indices.len() > 1 {
+    if !recursive {
         proof_lines.push_str("  cases u with\n");
         for constructor in &data.constructors {
             let built = indexed_arguments(data, name, constructor, "x", containers, named);

@@ -1071,6 +1071,36 @@ fn the_id_parameterised_family_checks_with_membership_sorts() {
     }
 }
 
+/// A value parameter and an index at a declaration's own carrier parameter: `Tagged(A, x : A)` has
+/// its reader and principle, `Eq(A, x, y)` has its four laws with diagonal membership and a
+/// dependent match, and `Fresh(A, n : A)` types its constructor-introduced index variable at `A`.
+#[test]
+fn a_carrier_parameter_value_and_index_check_with_their_laws() {
+    let file = tree("data/carrier_parameter.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Tagged",
+        "ok   fun    Tagged_read",
+        "ok   lemma Tagged_read_tagged",
+        "ok   lemma Tagged_ind",
+        "ok   data   Eq",
+        "ok   lemma Eq_principle",
+        "ok   fun    Symm",
+        "ok   lemma Eq_symm",
+        "ok   fun    Trans",
+        "ok   lemma Eq_trans",
+        "ok   lemma Eq_subst",
+        "ok   lemma Eq_refl_member",
+        "ok   fun    Eq_diag",
+        "ok   data   Fresh",
+        "ok   lemma Fresh_principle",
+        "15 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A relation whose column is an indexed sort: `All` has its index column before `Vec(A, n)`,
 /// `All_intro` builds it by data induction, `All_refl` eliminates it by `relation_induction` over
 /// the index and value, and `Same` states the tuple-indexed `Id` form.

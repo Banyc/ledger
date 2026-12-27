@@ -385,6 +385,17 @@ fn each_refusal_names_its_reason() {
              (a family indexed by types) stays out of scope",
         ),
         (
+            "data_index_set",
+            "Bad's index n is written at Set Int, and an indexed family's index is an Int: a sort \
+             index (a family indexed by types) stays out of scope",
+        ),
+        (
+            "data_index_carrier",
+            "Bad's index n is written at B, and an indexed family's index is an Int, a declared data \
+             sort applied to the family's own parameters, or the declaration's own carrier \
+             parameter: a sort index (a family indexed by types) stays out of scope",
+        ),
+        (
             "data_index_constraint_constructor_applied",
             "Bad's constraint `n = Nat_zero` names Nat_zero, which constructs Nat, and the index sort \
              Bag is not Nat: a declared-sort index compares constructors of its own sort",
@@ -456,6 +467,22 @@ fn each_refusal_names_its_reason() {
             "data_value_parameter_index_undetermined",
             "c writes no constraint for component m, so its result index component m is \
              undetermined",
+        ),
+        (
+            "data_value_parameter_carrier",
+            "Bad's value parameter x is written at B, and a value parameter is an Int, a declared \
+             data sort applied to the family's own parameters, or the declaration's own carrier \
+             parameter",
+        ),
+        (
+            "data_value_parameter_compound",
+            "Bad's value parameter x is written at Seq Int, and a value parameter is an Int or a \
+             declared data sort applied to the family's own parameters",
+        ),
+        (
+            "data_value_parameter_set",
+            "Bad's value parameter x is written at Set Int, and a value parameter is an Int or a \
+             declared data sort applied to the family's own parameters",
         ),
         (
             "set_constant_parameter",
@@ -947,6 +974,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_sort", "Bad"),
         ("data_index_sort_parameters", "Bad"),
         ("data_index_sort_sequence", "Bad"),
+        ("data_index_set", "Bad"),
+        ("data_index_carrier", "Bad"),
         ("data_index_malformed", "Bad"),
         ("data_index_fresh_sort", "Bad"),
         ("data_index_fresh_inconsistent", "Bad"),
@@ -956,6 +985,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("index_numeral_negative", "Box"),
         ("data_multi_index_undetermined", "Bad"),
         ("data_value_parameter_index_undetermined", "Bad"),
+        ("data_value_parameter_carrier", "Bad"),
+        ("data_value_parameter_compound", "Bad"),
+        ("data_value_parameter_set", "Bad"),
         ("data_multi_index_tuple", "Bad"),
         ("data_multi_index_malformed", "Bad"),
         ("data_telescope_unbound", "Bad"),

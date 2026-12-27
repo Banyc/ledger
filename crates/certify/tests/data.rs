@@ -1743,6 +1743,74 @@ fn the_value_parameter_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A carrier-sorted value parameter and index emit Lean's polymorphic `Tagged (A : Type) (x : A)`
+/// and `Eq (A : Type) : A → A → Type`, `Fresh (A : Type) : A → Type` with its implicit index
+/// variable `{k : A}`, and each declaration's four laws.
+#[test]
+fn a_carrier_parameter_value_and_index_emit_their_inductives_and_laws() {
+    let scratch = Scratch::new("carrier-parameter-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/carrier_parameter.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the carrier-parameter fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("carrier_parameter.lean")).expect("the module is written");
+    for line in [
+        "inductive Tagged (A : Type) (x : A) where\n",
+        "  | tagged : Tagged A x\n",
+        "theorem Tagged_cases {A : Type} {x : A} (u : Tagged A x) : u = Tagged.tagged",
+        "theorem Tagged_principle {A : Type} {x : A} {P : Tagged A x → Prop}",
+        "inductive Eq (A : Type) : A → A → Type where\n",
+        "  | refl : (x : A) → Eq A x x\n",
+        "theorem Eq_refl_injective {A : Type} (f0 : A)",
+        "theorem Eq_cases {A : Type} {«idx0» : A} {«idx1» : A}",
+        "theorem Eq_principle {A : Type} {P : («idx0» : A) → («idx1» : A) → Eq A «idx0» «idx1» → Prop}",
+        "inductive Fresh (A : Type) : A → Type where\n",
+        "  | fresh : {k : A} → Fresh A k\n",
+        "theorem Fresh_principle",
+        "def Tagged_read {α0 : Type} (x : α0) (u : Datatype.Tagged α0 (x)) : α0",
+        "def Symm {α6 : Type} {x : α6} {y : α6}",
+        "def Trans {α7 : Type} {x : α7} {y : α7} {z : α7}",
+        "def Eq_diag {α12 : Type} {x : α12} {y : α12}",
+        "theorem Eq_symm",
+        "theorem Eq_trans",
+        "theorem Eq_subst",
+        "theorem Eq_refl_member",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The carrier-parameter fixture builds under the pin: `Tagged`, `Eq`, `Fresh`, their laws and the
+/// definitions and dependent matches at the carrier index typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_carrier_parameter_family_builds_in_lean() {
+    let scratch = Scratch::new("carrier-parameter-lean");
+    let (_, module) = certified_direct(&scratch, "carrier_parameter.ledger", "carrier_parameter");
+    for line in [
+        "inductive Tagged (A : Type) (x : A) where",
+        "inductive Eq (A : Type) : A → A → Type where",
+        "inductive Fresh (A : Type) : A → Type where",
+        "theorem Tagged_principle",
+        "theorem Eq_principle",
+        "theorem Fresh_principle",
+        "def Tagged_read",
+        "def Symm",
+        "def Trans",
+        "def Eq_diag",
+        "theorem Eq_subst",
+        "theorem Eq_symm",
+        "theorem Eq_trans",
+        "theorem Eq_refl_member",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A telescope emits its indexed `inductive` whose constructor takes an implicit index argument and
 /// a dependent field at it, its laws, recursor, structural definition and fibre lemma.
 #[test]

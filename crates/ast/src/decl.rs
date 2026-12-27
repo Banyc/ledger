@@ -475,6 +475,12 @@ impl Data {
         self.indices = indices;
     }
 
+    /// Whether a sort is one of this declaration's own sort parameters, the opaque carrier sort a
+    /// value parameter or index may be written at.
+    pub fn carrier_parameter(&self, sort: &SortName) -> bool {
+        matches!(sort, SortName::Opaque(name) if self.params.contains(name))
+    }
+
     /// The declared data sort an index component is written at, when that is a declared data sort:
     /// a parameterless sort, or a sort applied to this family's own sort parameters.
     pub fn index_data<'a>(
@@ -603,7 +609,18 @@ impl Data {
     #[allow(clippy::too_many_lines)]
     pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
         for parameter in &self.value_params {
-            if parameter.sort != SortName::Int && self.index_data(parameter, containers).is_none() {
+            if parameter.sort != SortName::Int
+                && self.index_data(parameter, containers).is_none()
+                && !self.carrier_parameter(&parameter.sort)
+            {
+                if let SortName::Opaque(name) = &parameter.sort {
+                    return Err(format!(
+                        "{}'s value parameter {} is written at {name}, and a value parameter is an \
+                         Int, a declared data sort applied to the family's own parameters, or the \
+                         declaration's own carrier parameter",
+                        self.name, parameter.name
+                    ));
+                }
                 return Err(format!(
                     "{}'s value parameter {} is written at {}, and a value parameter is an Int or a \
                      declared data sort applied to the family's own parameters",
@@ -614,7 +631,19 @@ impl Data {
         if self.indexed() {
             for index in &self.indices {
                 let declared_index = self.index_data(index, containers);
-                if index.sort != SortName::Int && declared_index.is_none() {
+                if index.sort != SortName::Int
+                    && declared_index.is_none()
+                    && !self.carrier_parameter(&index.sort)
+                {
+                    if let SortName::Opaque(name) = &index.sort {
+                        return Err(format!(
+                            "{}'s index {} is written at {name}, and an indexed family's index is an \
+                             Int, a declared data sort applied to the family's own parameters, or the \
+                             declaration's own carrier parameter: a sort index (a family indexed by \
+                             types) stays out of scope",
+                            self.name, index.name
+                        ));
+                    }
                     if let SortName::Applied(name, _) = &index.sort
                         && containers.get(name).is_some_and(|data| !data.builtin())
                     {
@@ -772,6 +801,38 @@ impl Data {
                             &mut fresh,
                             &mut value_vars,
                         )?;
+                    } else if self.carrier_parameter(&index.sort) {
+                        let mut locals: BTreeMap<Name, SortName> = BTreeMap::new();
+                        for field in &constructor.fields {
+                            if let Some(name) = &field.name {
+                                locals.insert(name.clone(), field.sort.clone());
+                            }
+                            if let Some(name) = &field.index_var {
+                                locals.insert(name.clone(), field.sort.clone());
+                            }
+                        }
+                        for variable in &bound {
+                            locals
+                                .entry(variable.clone())
+                                .or_insert_with(|| index.sort.clone());
+                        }
+                        for parameter in &self.value_params {
+                            locals.insert(parameter.name.clone(), parameter.sort.clone());
+                        }
+                        let mut fresh = BTreeMap::new();
+                        check_carrier_index_term(
+                            self.name.as_str(),
+                            index,
+                            &self.params,
+                            containers,
+                            &constraint.name,
+                            &constraint.value,
+                            &constraint.value,
+                            &index.sort,
+                            &locals,
+                            &mut fresh,
+                            &mut value_vars,
+                        )?;
                     } else {
                         index_vars(&constraint.value, &mut value_vars);
                         for variable in &value_vars {
@@ -822,6 +883,26 @@ impl Data {
                             &index.name,
                             value,
                             value,
+                            &mut value_vars,
+                        )?;
+                    } else if self.carrier_parameter(&index.sort) {
+                        let locals: BTreeMap<Name, SortName> = self
+                            .value_params
+                            .iter()
+                            .map(|parameter| (parameter.name.clone(), parameter.sort.clone()))
+                            .collect();
+                        let mut fresh = BTreeMap::new();
+                        check_carrier_index_term(
+                            self.name.as_str(),
+                            index,
+                            &self.params,
+                            containers,
+                            &index.name,
+                            value,
+                            value,
+                            &index.sort,
+                            &locals,
+                            &mut fresh,
                             &mut value_vars,
                         )?;
                     } else {
@@ -3226,6 +3307,71 @@ pub(crate) fn index_field_sort(
     resolved
 }
 
+/// Read a carrier-sorted index constraint as a term at the carrier over the constructor's fields
+/// and constructor-introduced index variables: the carrier is opaque, so a term is a variable or a
+/// fresh variable, and a numeral, arithmetic or constructor application is refused.
+#[allow(clippy::too_many_arguments)]
+fn check_carrier_index_term(
+    family: &str,
+    index: &IndexParam,
+    params: &[Name],
+    containers: &BTreeMap<Name, Data>,
+    constraint_name: &str,
+    constraint_value: &Term,
+    term: &Term,
+    expected: &SortName,
+    locals: &BTreeMap<Name, SortName>,
+    fresh: &mut BTreeMap<Name, SortName>,
+    vars: &mut BTreeSet<Name>,
+) -> Result<(), String> {
+    match term {
+        Term::Var(name) => {
+            vars.insert(name.clone());
+            if let Some(held) = locals.get(name) {
+                if !same_index_sort(held, expected) {
+                    return Err(format!(
+                        "{family}'s constraint `{constraint_name} = {constraint_value}` uses {name} \
+                         at sort {expected}, and {name} is {held}: a carrier index constraint uses \
+                         its fields at their sorts"
+                    ));
+                }
+                return Ok(());
+            }
+            if let Some(held) = fresh.get(name) {
+                if !same_index_sort(held, expected) {
+                    return Err(format!(
+                        "{family}'s constraint `{constraint_name} = {constraint_value}` uses {name} \
+                         at both {held} and {expected}: a constructor-introduced index variable has \
+                         one sort"
+                    ));
+                }
+                return Ok(());
+            }
+            if index_constructor(containers, name).is_some() {
+                return Err(format!(
+                    "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, \
+                     which is a constructor, and the carrier index {} has no constructors",
+                    index.sort
+                ));
+            }
+            if params.contains(name) {
+                return Err(format!(
+                    "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, \
+                     which is a sort parameter, not an element of the carrier index {}",
+                    index.sort
+                ));
+            }
+            fresh.insert(name.clone(), expected.clone());
+            Ok(())
+        }
+        other => Err(format!(
+            "{family}'s constraint `{constraint_name} = {constraint_value}` writes {other}, and \
+             the carrier index {} has no constructors, arithmetic or numeral reading",
+            index.sort
+        )),
+    }
+}
+
 /// Read a declared-sort index constraint as a term typed at the index sort over the constructor's
 /// fields and constructor-introduced index variables, collecting every variable it mentions and
 /// every fresh variable with its sort.
@@ -3522,7 +3668,7 @@ pub fn constructor_fresh_vars(
     let Some(index) = data.index() else {
         return Vec::new();
     };
-    if data.index_data(index, containers).is_none() {
+    if data.index_data(index, containers).is_none() && !data.carrier_parameter(&index.sort) {
         return Vec::new();
     }
     let bound = constructor_field_vars(data, constructor, containers);

@@ -4,6 +4,7 @@ mod pairs;
 mod nat;
 mod vec;
 mod id;
+mod eq;
 mod seq;
 mod relation;
 mod described;

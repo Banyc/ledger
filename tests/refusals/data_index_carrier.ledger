@@ -1,0 +1,3 @@
+# An index is written at a second carrier `B`, not the declaration's own carrier parameter.
+carrier B
+data Bad(A, n : B) = c at n = 0

@@ -1,0 +1,80 @@
+# The equality family at the carrier parameter `A` itself: `Eq(A, x : A, y : A)` is witnessed only
+# at the diagonal (`refl at x = y`), with the common index carried as the constructor's index field.
+# The carrier is opaque; `Eq_symm`, `Eq_trans` and `Eq_subst` state its laws at the carrier and
+# `Eq_refl_member` reads the diagonal membership.
+
+data Eq(A, x : A, y : A) = refl at x = y
+
+lemma Eq_principle(P/2, x : A, y : A):
+  given 1: all k in A: P(k, k) && Eq_refl(k) = Eq_refl(k)
+  prove: all v in Eq(A, x, y): P(x, y) && v = v
+  proof:
+    2. all v in Eq(A, x, y): P(x, y) && v = v by data_induction(1, P = P(x, y) && v = v)
+
+def Symm(v : Eq(A, x, y)) : Eq(A, y, x) =
+  match v with
+  | refl(k) => Eq_refl(k)
+
+lemma Eq_symm(x : A, y : A):
+  prove: all v in Eq(A, x, y): some w in Eq(A, y, x): w = Symm(v)
+  proof:
+    1. all k in A: some w in Eq(A, k, k): w = Symm(Eq_refl(k)) by all_intro
+      2. k in A by intro
+      3. Eq_refl(k) in Eq(A, k, k) by z_in
+      4. Eq_refl(k) = Symm(Eq_refl(k)) by eq_refl
+      5. some w in Eq(A, k, k): w = Symm(Eq_refl(k)) by some_intro(3, 4) [Eq_refl(k)]
+      end
+    6. all v in Eq(A, x, y): some w in Eq(A, y, x): w = Symm(v) by data_induction(1, P = some w in Eq(A, y, x): w = Symm(v))
+
+def Trans(v : Eq(A, x, y), w : Eq(A, y, z)) : Eq(A, x, z) =
+  match v with
+  | refl(k) => w
+
+lemma Eq_trans(x : A, y : A, z : A):
+  prove: all v in Eq(A, x, y): all w in Eq(A, y, z): some u in Eq(A, x, z): u = Trans(v, w)
+  proof:
+    1. all k in A: all w in Eq(A, k, z): some u in Eq(A, k, z): u = Trans(Eq_refl(k), w) by all_intro
+      2. k in A by intro
+      3. all w in Eq(A, k, z): some u in Eq(A, k, z): u = Trans(Eq_refl(k), w) by all_intro
+        4. w in Eq(A, k, z) by intro
+        5. w = Trans(Eq_refl(k), w) by eq_refl
+        6. some u in Eq(A, k, z): u = Trans(Eq_refl(k), w) by some_intro(4, 5) [w]
+        end
+      end
+    7. all v in Eq(A, x, y): all w in Eq(A, y, z): some u in Eq(A, x, z): u = Trans(v, w) by data_induction(1, P = all w in Eq(A, y, z): some u in Eq(A, x, z): u = Trans(v, w))
+
+lemma Eq_subst(Q/1, x : A, y : A, v : Eq(A, x, y)):
+  given 1: Q(x)
+  prove: Q(y)
+  proof:
+    2. all k in A: (Q(k) => Q(k)) && Eq_refl(k) = Eq_refl(k) by all_intro
+      3. k in A by intro
+      4. Q(k) => Q(k) by imply_intro
+        5. Q(k) by suppose
+        6. Q(k) by hypothesis(5)
+        end
+      7. Eq_refl(k) = Eq_refl(k) by eq_refl
+      8. (Q(k) => Q(k)) && Eq_refl(k) = Eq_refl(k) by and_intro(4, 7)
+      end
+    9. all w in Eq(A, x, y): (Q(x) => Q(y)) && w = w by Eq_principle(2, P = Q(k1) => Q(k2), k1 = k1, k2 = k2, x = x, y = y)
+    10. v in Eq(A, x, y) by z_in
+    11. (Q(x) => Q(y)) && v = v by all_elim(9, 10) [v]
+    12. Q(x) => Q(y) by and_elim_l(11)
+    13. Q(y) by modus_ponens(1, 12)
+
+lemma Eq_refl_member(k : A):
+  prove: Eq_refl(k) in Eq(A, k, k)
+  proof:
+    1. Eq_refl(k) in Eq(A, k, k) by z_in
+
+lemma Eq_refl_member_set(k : A):
+  prove: Eq_refl(k) in Set(Eq(A, k, k))
+  proof:
+    1. Eq_refl(k) in Eq(A, k, k) by z_in
+
+lemma Eq_some(k : A):
+  prove: some v in Eq(A, k, k): v = v
+  proof:
+    1. Eq_refl(k) in Set(Eq(A, k, k)) by z_in
+    2. Eq_refl(k) = Eq_refl(k) by eq_refl
+    3. some v in Eq(A, k, k): v = v by some_intro(1, 2) [Eq_refl(k)]

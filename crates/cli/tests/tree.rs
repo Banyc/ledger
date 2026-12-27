@@ -118,6 +118,7 @@ fn the_library_tree_checks() {
         "std/data/nat.ledger: 21 checked",
         "std/data/vec.ledger: 32 checked",
         "std/data/id.ledger: 8 checked",
+        "std/data/eq.ledger: 10 checked",
         "std/data/seq.ledger: 55 checked",
         "std/data/relation.ledger: 5 checked",
         "std/data/described.ledger: 24 checked",
