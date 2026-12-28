@@ -1734,6 +1734,72 @@ fn the_indexed_bag_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A declared data sort applied to first-order sort arguments emits indexed inductives over
+/// `Bag ℤ`, `Bag (List Nat)` and `Bag (Box ℤ)`, their constructor laws and principles, the structural
+/// definitions and fibre lemma, and pattern clauses reading `Bag(Int)`'s payload at `Int`.
+#[test]
+fn an_applied_index_sort_family_emits_its_indexed_inductives_and_laws() {
+    let scratch = Scratch::new("index-applied-sort-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/index_applied_sort.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the applied-index-sort fixture emits");
+    let module = std::fs::read_to_string(out.join("index_applied_sort.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Bag (A : Type) where\n",
+        "inductive Bad (A : Type) : Bag ℤ → Type where\n",
+        "  | bad : Bad A Bag.bempty\n",
+        "theorem Bad_principle {A : Type} {P : («idx0» : Bag ℤ) → Bad A «idx0» → Prop}",
+        "inductive BagVec (A : Type) : Bag ℤ → Type where\n",
+        "  | bvnil : BagVec A Bag.bempty\n",
+        "  | bvcons : {k : Bag ℤ} → (x : ℤ) → BagVec A k → BagVec A (Bag.badd x k)\n",
+        "theorem BagVec_bvcons_injective {A : Type} {k : Bag ℤ}",
+        "exact Bag_bempty_badd_apart g0 k hn",
+        "theorem BagVec_cases",
+        "theorem BagVec_principle {A : Type} {P : («idx0» : Bag ℤ) → BagVec A «idx0» → Prop}",
+        "def BagIntSum (u : Datatype.Bag ℤ) : ℤ :=",
+        "  | Datatype.Bag.badd x xs => (x + BagIntSum xs)",
+        "def BagVec_code {α",
+        "theorem BagVec_code_bvcons",
+        "theorem BagVec_code_fibre",
+        "inductive SeqBag : Bag (_root_.List Nat) → Type where\n",
+        "  | sq_cons : {k : Bag (_root_.List Nat)} → (xs : _root_.List Nat) → SeqBag k → SeqBag (Bag.badd xs k)\n",
+        "inductive BoxBag : Bag (Box ℤ) → Type where\n",
+        "  | bx_cons : {k : Bag (Box ℤ)} → (b : Box ℤ) → BoxBag k → BoxBag (Bag.badd b k)\n",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The applied-index-sort family builds under the pin: its indexed inductives over `Bag ℤ`,
+/// `Bag (List Nat)` and `Bag (Box ℤ)`, their laws and principles, definitions and fibre lemma
+/// all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_applied_index_sort_family_builds_in_lean() {
+    let scratch = Scratch::new("index-applied-sort-lean");
+    let (_, module) = certified_direct(&scratch, "index_applied_sort.ledger", "index_applied_sort");
+    for line in [
+        "inductive Bad (A : Type) : Bag ℤ → Type where",
+        "inductive BagVec (A : Type) : Bag ℤ → Type where",
+        "theorem BagVec_bvcons_injective",
+        "theorem BagVec_bvnil_bvcons_apart",
+        "theorem BagVec_cases",
+        "theorem BagVec_principle",
+        "def BagIntSum",
+        "def BagVec_code",
+        "theorem BagVec_code_fibre",
+        "inductive SeqBag : Bag (_root_.List Nat) → Type where",
+        "inductive BoxBag : Bag (Box ℤ) → Type where",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A tuple-indexed family and the equality family emit Lean's multi-index inductives, their laws
 /// and recursors, and the structural definitions and fibre lemmas over them.
 #[test]

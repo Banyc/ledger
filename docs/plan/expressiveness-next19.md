@@ -118,6 +118,47 @@ unknown or malformed sort argument is refused with a pinned message. The `Bag(A)
 fixture stays unchanged. Fixture `tests/data/index_applied_sort.ledger` pinned in the CLI and
 certify tests with a Lean build.
 
+## X2 measured
+
+**Landed.** `Data::index_data` now accepts a declared data sort applied to any first-order sort
+arguments: the family's own parameters, concrete built-in sorts, `Set`/`Seq`/product sorts, and
+another non-indexed declared data sort applied to such arguments at its arity. `index_field_sort`
+substitutes the applied arguments recursively through every field sort former, including nested
+applied sorts, `Seq`/`Set`/product and the index sort's own recursive fields, so `Bag_badd`'s payload
+reads `Int` at `Bag(Int)` and `Seq(Nat)` at `Bag(Seq(Nat))`. `Data::refusal_with` still refuses a
+literal compound index sort (`Seq Int`, `Seq A`, `Set Int`, `Int * Rat`) with the existing Int
+message, and refuses an unknown or malformed sort argument (`Bag B`, `Bag(Int, Int)`) with the
+applied-sort message. The emitter keeps a premise's written formula for the theorem signature when
+it elaborates, so a definition unfolded during normalization does not lose the concrete index sort
+its application fixed (`Bag ℤ`, `Bag (List Nat)`, `Bag (Box ℤ)`); premises with a free carrier in a
+quantifier set keep the normalized form.
+
+**Fixture.** `tests/data/index_applied_sort.ledger` checks `18 checked, 0 refused`: `Bad(A, n :
+Bag(Int)) = bad at n = Bag_bempty`, the recursive `BagVec` over `Bag(Int)` with `data_disjoint`,
+`data_inj`, pattern clauses (`BagIntSum` reading `badd`'s payload at `Int`), structural `BagVec_code`
+and fibre `data_induction` at `Bag(Int)`, `SeqBag` over `Bag(Seq(Nat))`, and `BoxBag` over
+`Bag(Box(Int))`. It is pinned by
+`crates/cli/tests/data.rs::an_applied_index_sort_family_checks_with_its_laws_and_fibre_induction`,
+emitted by
+`crates/certify/tests/data.rs::an_applied_index_sort_family_emits_its_indexed_inductives_and_laws`,
+and builds under the pin in
+`crates/certify/tests/data.rs::the_applied_index_sort_family_builds_in_lean`. The existing
+`tests/data/indexed_bag.ledger` own-parameter fixture stays unchanged at `9 checked, 0 refused`.
+
+**Refusals pinned.** `tests/refusals/data_index_sort.ledger` (`Seq Int`), `data_index_sort_sequence.ledger`
+(`Seq A`), `data_index_set.ledger` (`Set Int`) and `data_index_product.ledger` (`Int * Rat`):
+`Bad's index n is written at <sort>, and an indexed family's index is an Int: a sort index (a family
+indexed by types) stays out of scope`. `data_index_sort_parameters.ledger` (`Bag B`) and
+`data_index_sort_argument.ledger` (`Bag(Int, Int)`): `Bad's index n is written at <sort>, and an
+indexed family's index is an Int or a declared data sort applied to first-order sort arguments: a
+sort index (a family indexed by types) stays out of scope`. `data_index_carrier.ledger` keeps the
+carrier refusal with the updated first-order-argument wording.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`
+(baseline after X1 `7ed5a912`), so `README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are
+unchanged. `certify: run` (the changed emitter's fixture Lean build and the `std/main.ledger` release gate both passed under the pin; the full certify profile is the X5 record).
+
 ## 3. A dependent match on a constructor-headed compound scrutinee
 
 Let a match term whose scrutinee is a constructor-headed term (`Nat_succ(k)`, `pair(a, b)`,

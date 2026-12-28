@@ -238,6 +238,7 @@ fn lemma_text_of(
         recorded: Recorded::default(),
         collected: Collected::default(),
         statements: BTreeMap::new(),
+        written: BTreeMap::new(),
         premises: BTreeMap::new(),
         held: BTreeMap::new(),
         scopes: BTreeMap::new(),
@@ -259,6 +260,9 @@ fn lemma_text_of(
             ));
         }
         let normalized = walk.prepare(given.number, &given.formula, scope)?;
+        if normalized != given.formula && walk.has_bare_parameterized_constructor(&normalized) {
+            walk.prepare_written(given.number, &given.formula, scope)?;
+        }
         visible.insert(given.number, (normalized, given.formula.clone()));
     }
     walk.prepare(CONCLUSION, &lemma.prove, scope)?;
@@ -330,7 +334,7 @@ fn lemma_text_of(
         givens.push(format!(
             "(h{} : {})",
             given.number,
-            walk.text(given.number, None)?
+            walk.text_written(given.number, None)?
         ));
     }
     let conclusion = walk.text(CONCLUSION, None)?;
@@ -560,6 +564,8 @@ struct Walk<'a> {
     recorded: Recorded,
     collected: Collected,
     statements: BTreeMap<u32, Box<Formula>>,
+    /// The written formula of each premise, before normalization unfolds a definition inside it.
+    written: BTreeMap<u32, Box<Formula>>,
     /// The hypotheses in force at each step, for a rule that re-reads a statement at emit time.
     premises: BTreeMap<u32, Vec<Formula>>,
     /// The Lean names those hypotheses are bound under.
@@ -610,6 +616,53 @@ impl Walk<'_> {
         self.prepare_with(number, formula, scope, Some(scope))
     }
 
+    /// Whether a premise contains a bare nullary constructor of a parameterized declared sort, the
+    /// shape whose concrete sort arguments normalization can erase when it unfolds a definition.
+    fn has_bare_parameterized_constructor(&self, formula: &Formula) -> bool {
+        let mut found = false;
+        walk_terms(formula, &mut |term| {
+            if found {
+                return;
+            }
+            if let ast::Term::Var(name) = term
+                && let Some((data, _)) = self.env.constructor(name)
+                && !data.builtin()
+                && !data.params.is_empty()
+                && data.value_params.is_empty()
+                && data.indices.is_empty()
+            {
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Keep a premise's written formula and elaborate it for the theorem signature, so a definition
+    /// unfolded during normalization does not lose the sort its application fixed.
+    fn prepare_written(
+        &mut self,
+        number: u32,
+        formula: &Formula,
+        scope: &Scope,
+    ) -> Result<(), String> {
+        let held = Box::new(formula.clone());
+        let mut trial_sorts = self.sorts.clone();
+        let mut trial_recorded = Recorded::default();
+        if translate::elaborate(
+            self.env,
+            &mut trial_sorts,
+            &mut trial_recorded,
+            &held,
+            scope,
+        )
+        .is_ok()
+        {
+            translate::elaborate(self.env, self.sorts, &mut self.recorded, &held, scope)?;
+            self.written.insert(number, held);
+        }
+        Ok(())
+    }
+
     /// A step's statement names its binders after the statement it instantiates, so no name is read
     /// from the scope here: `all t in Z: ...` after a lemma parameterised by `t` is the instance the
     /// citation spells.
@@ -643,7 +696,31 @@ impl Walk<'_> {
 
     /// One statement's Lean text, at the sorts the whole lemma finally fixed.
     fn text(&mut self, number: u32, primitive: Option<ast::PrimitiveId>) -> Result<String, String> {
-        let held = &self.statements[&number];
+        self.text_of(number, primitive, false)
+    }
+
+    /// A premise's written formula as Lean, for the theorem signature.
+    fn text_written(
+        &mut self,
+        number: u32,
+        primitive: Option<ast::PrimitiveId>,
+    ) -> Result<String, String> {
+        self.text_of(number, primitive, true)
+    }
+
+    fn text_of(
+        &mut self,
+        number: u32,
+        primitive: Option<ast::PrimitiveId>,
+        written: bool,
+    ) -> Result<String, String> {
+        let held = if written {
+            self.written
+                .get(&number)
+                .unwrap_or(&self.statements[&number])
+        } else {
+            &self.statements[&number]
+        };
         let unresolved = unresolved(held, &self.recorded, self.sorts);
         if let (Some(primitive), Some(reason)) = (primitive, unresolved) {
             return Err(format!("{primitive} reads one sort, and {reason}"));
@@ -660,7 +737,7 @@ impl Walk<'_> {
     /// parameter's arguments were applied at is decided before any line is written.
     fn settle(&mut self, lemma: &Lemma, proof: Option<&Proof>) {
         for given in &lemma.given {
-            let _ = self.text(given.number, None);
+            let _ = self.text_written(given.number, None);
         }
         let _ = self.text(CONCLUSION, None);
         if let Some(proof) = proof {

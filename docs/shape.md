@@ -639,8 +639,8 @@ the sort does not take; and a parameter written with arguments. Each message is 
 #### A value-indexed family
 
 A `data` declaration may take one value index written at the parameter list as `name : Int` or as
-`name : S` where `S` is a declared `data` sort — parameterless, or applied to the family's own sort
-parameters in a juxtaposition `Bag A` (the parenthesized `Bag(A)` is the same sort) — and its
+`name : S` where `S` is a declared `data` sort — parameterless, or applied to first-order sort
+arguments in a juxtaposition `Bag A` (the parenthesized `Bag(A)` is the same sort) — and its
 constructors write their result index with `at index = term`:
 
 ```
@@ -654,9 +654,12 @@ carries the sort parameters and the index term, so `Vec(A, 3)`, `Vec(A, k + 1)` 
 `Vec(A, Nat_succ(k))` are sorts, and `vcons(A, Vec(A, k))` names the local index variable `k` its
 recursive field determines. A recursive field must be at a local index variable, the constraint must
 mention every such variable (so the constructor determines its result index), and the index sort is
-`Int` or a declared data sort applied to the family's own sort parameters — a sort index such as
-`Seq Int` or `Seq A` is refused, so an indexed family over sorts stays out, and `Bag B` for a
-family whose parameters are not `B` is refused with the applied-sort message. On a declared-sort
+`Int` or a declared data sort applied to first-order sort arguments — the family's own sort
+parameters, concrete built-in sorts, `Set`/`Seq`/product sorts, or another non-indexed declared
+data sort applied to such arguments (`Bag(Int)`, `Bag(Seq(Nat))`, `Bag(Box(Int))`) — so a sort index
+written directly as a literal compound sort (`Seq Int`, `Seq A`, `Set Int`, `Int * Rat`) is still
+refused with the existing Int message, while an unknown or malformed sort argument (`Bag B`, or
+`Bag(Int, Int)` at the wrong arity) is refused with the applied-sort message. On a declared-sort
 index the constraint is read structurally as constructors of that sort over the constructor's
 fields and its recursive field's local index variables (`vcons(x : A, Vec(A, k)) at n = Bag_badd(x,
 k)`); a constraint naming a constructor of another sort, or applying a constructor at the wrong
@@ -665,8 +668,10 @@ and apartnesses rather than integer arithmetic. A field may be named (`x : A`), 
 the constraint uses; the constraint must still mention every recursive field's index variable.
 `tests/refusals/data_index_undetermined.ledger`, `data_index_fresh_non_affine.ledger`,
 `data_index_fresh_outside.ledger`, `data_index_field_outside.ledger`,
-`data_index_sort.ledger` and `data_index_malformed.ledger` pin the Int messages;
-`data_index_sort_parameters.ledger` (`Bag B`) and `data_index_sort_sequence.ledger` (`Seq A`) pin the
+`data_index_sort.ledger`, `data_index_sort_sequence.ledger`, `data_index_set.ledger` and
+`data_index_product.ledger` (`Seq Int`, `Seq A`, `Set Int`, `Int * Rat`) pin the literal compound
+messages, and `data_index_malformed.ledger` pins the Int message;
+`data_index_sort_parameters.ledger` (`Bag B`) and `data_index_sort_argument.ledger` (`Bag(Int, Int)`) pin the
 applied-sort refusals; `data_index_constraint_constructor.ledger` pins a constructor of another sort
 and `data_index_constraint_constructor_applied.ledger` the same at an applied index sort;
 `tests/refusals/data_index_fresh_sort.ledger` pins a fresh constructor-introduced index variable
@@ -817,7 +822,14 @@ Lean build in `crates/certify/tests/data.rs`. `tests/data/indexed_bag.ledger` st
 index sort (`data Bag(A) = bempty | badd(A, Bag(A))`, `data Vec(A, n : Bag A) = vnil at n =
 Bag_bempty | vcons(x : A, Vec(A, k)) at n = Bag_badd(x, k)`, its laws, `Length`, `Elements` and the
 fibre lemma `Vec_elements`), pinned at `9 checked, 0 refused` in `crates/cli/tests/data.rs` and with
-its emission and Lean build in `crates/certify/tests/data.rs`.
+its emission and Lean build in `crates/certify/tests/data.rs`. `tests/data/index_applied_sort.ledger`
+states a declared data sort at first-order arguments: `Bag(Int)` indexing `Bad` and the recursive
+`BagVec` (with `BagIntSum`'s pattern clauses reading `Bag(Int)`'s payload at `Int`, `BagVec_apart`,
+`BagVec_bvcons_inj`, `BagVec_code` and the fibre lemma `BagVec_code_fibre`), `Bag(Seq(Nat))`
+indexing `SeqBag`, and `Bag(Box(Int))` indexing `BoxBag`; pinned at `18 checked, 0 refused` in
+`crates/cli/tests/data.rs` and emitted/built by
+`crates/certify/tests/data.rs::an_applied_index_sort_family_emits_its_indexed_inductives_and_laws`
+and `the_applied_index_sort_family_builds_in_lean`.
 
 Lean emission writes the indexed `inductive Vec (A : Type) : ℤ → Type` with
 `| vnil : Vec A 0` and `| vcons : {k : ℤ} → A → Vec A k → Vec A (k + 1)`, and at a declared-sort
@@ -825,7 +837,9 @@ index the same over the sort's own Lean type: `inductive Vec (A : Type) : Nat �
 `| vnil : Vec A Nat.zero` and `| vcons : {k : Nat} → A → Vec A k → Vec A (Nat.succ k)`, and at an
 applied index sort over that sort at the family's parameter: `inductive Vec (A : Type) : Bag A →
 Type` with `| vnil : Vec A Bag.bempty` and `| vcons : {k : Bag A} → (x : A) → Vec A k → Vec A
-(Bag.badd x k)`. The constructor law's conclusion is over all fields; a field the result index
+(Bag.badd x k)`; at concrete arguments the same indexed inductive writes the argument through —
+`Bad (A : Type) : Bag ℤ → Type`, `BagVec (A : Type) : Bag ℤ → Type` with `(x : ℤ)` and
+`Bag.badd x k`, `SeqBag : Bag (_root_.List Nat) → Type`, and `BoxBag : Bag (Box ℤ) → Type`. The constructor law's conclusion is over all fields; a field the result index
 names is forced in Lean's equality and the injectivity law binds it once (`Vec_vcons_injective
 {A : Type} {k : Bag A} (f0 : A) (f1 : Vec A k) (g1 : Vec A k) (h : Vec.vcons f0 f1 = Vec.vcons f0 g1) :
 f0 = f0 ∧ f1 = g1`), while the kernel's `data_inj` still reads the field equality as the trivial one
@@ -2747,8 +2761,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
 | a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`, `data_index_set`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
-| a `data` index written at a second carrier (`data_index_carrier`) | `<X>'s index <n> is written at <B>, and an indexed family's index is an Int, a declared data sort applied to the family's own parameters, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope` |
-| an applied index sort that is not a declared data sort applied to the family's own parameters (`data_index_sort_parameters`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to the family's own parameters: a sort index (a family indexed by types) stays out of scope` |
+| a `data` index written at a second carrier (`data_index_carrier`) | `<X>'s index <n> is written at <B>, and an indexed family's index is an Int, a declared data sort applied to first-order sort arguments, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope` |
+| a declared data index sort applied to an unknown or malformed sort argument at the wrong arity (`data_index_sort_parameters` `Bag B`, `data_index_sort_argument` `Bag(Int, Int)`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to first-order sort arguments: a sort index (a family indexed by types) stays out of scope` |
+| a `data` index written at a literal compound product sort (`data_index_product`, `Int * Rat`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
 | an `Int` index constraint whose fresh variable cancels with zero coefficient (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |
 | a non-affine constructor-introduced `Int` index constraint (`data_index_fresh_non_affine`) | `<c>'s constraint `<n> = <term>` is not affine, and an Int index constraint is affine over Int variables and numerals` |
 | a constructor-introduced `Int` index term outside integer arithmetic (`data_index_fresh_outside`) | `<c>'s constraint `<n> = <term>` writes <term>, and an Int index constraint is integer arithmetic over Int variables and numerals` |

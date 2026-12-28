@@ -1045,6 +1045,37 @@ fn an_indexed_bag_family_checks_with_its_laws_and_structural_definition() {
     }
 }
 
+/// A declared data sort applied to first-order sort arguments is an index sort: `Bag(Int)`,
+/// `Bag(Seq(Nat))` and `Bag(Box(Int))` index families whose constructors, laws, pattern clauses and
+/// fibre induction read the index sort's constructors at those arguments.
+#[test]
+fn an_applied_index_sort_family_checks_with_its_laws_and_fibre_induction() {
+    let file = tree("data/index_applied_sort.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bag",
+        "ok   data   Bad",
+        "ok   data   BagVec",
+        "ok   lemma BagVec_apart",
+        "ok   lemma BagVec_bvcons_inj",
+        "ok   fun    BagIntSum",
+        "ok   lemma BagIntSum_badd",
+        "ok   fun    BagVec_code",
+        "ok   lemma BagVec_code_bvcons",
+        "ok   lemma BagVec_code_fibre",
+        "ok   data   SeqBag",
+        "ok   fun    SeqBag_read",
+        "ok   lemma SeqBag_read_cons",
+        "ok   data   BoxBag",
+        "ok   fun    BoxBag_read",
+        "ok   lemma BoxBag_read_cons",
+        "18 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A value parameter: `Box(x)` and `Tag(A, x)` have one element at every value, `Vec2(A, x, n)`
 /// fixes `x` while constructors constrain index `n`; the laws, definitions and fibre induction check.
 #[test]

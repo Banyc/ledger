@@ -1,0 +1,2 @@
+# An index written at a literal compound product sort: `Int * Rat` stays out of scope.
+data Bad(A, n : Int * Rat) = c at n = 0

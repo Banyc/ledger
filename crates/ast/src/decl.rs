@@ -495,7 +495,7 @@ impl Data {
     }
 
     /// The declared data sort an index component is written at, when that is a declared data sort:
-    /// a parameterless sort, or a sort applied to this family's own sort parameters.
+    /// a parameterless sort, or a sort applied to first-order sort arguments.
     pub fn index_data<'a>(
         &self,
         index: &IndexParam,
@@ -513,11 +513,52 @@ impl Data {
                     && data.indices.is_empty()
                     && data.value_params.is_empty()
                     && data.params.len() == arguments.len()
-                    && arguments.iter().all(|argument| {
-                        matches!(argument, SortName::Opaque(param) if self.params.contains(param))
-                    })
+                    && arguments
+                        .iter()
+                        .all(|argument| self.first_order_sort_argument(argument, containers))
             }),
             _ => None,
+        }
+    }
+
+    /// Whether a sort written as an index sort's argument is a first-order sort: one of the
+    /// declaration's own sort parameters, a built-in sort, `Set`/`Seq`/product of such, or another
+    /// non-indexed declared data sort applied to such.
+    fn first_order_sort_argument(
+        &self,
+        sort: &SortName,
+        containers: &BTreeMap<Name, Data>,
+    ) -> bool {
+        match sort {
+            SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+                true
+            }
+            SortName::Opaque(name) => {
+                self.params.contains(name)
+                    || containers.get(name).is_some_and(|data| {
+                        !data.builtin()
+                            && data.params.is_empty()
+                            && data.indices.is_empty()
+                            && data.value_params.is_empty()
+                    })
+            }
+            SortName::Applied(name, arguments) => containers.get(name).is_some_and(|data| {
+                !data.builtin()
+                    && data.indices.is_empty()
+                    && data.value_params.is_empty()
+                    && data.params.len() == arguments.len()
+                    && arguments
+                        .iter()
+                        .all(|argument| self.first_order_sort_argument(argument, containers))
+            }),
+            SortName::Seq(inner) | SortName::Set(inner) => {
+                self.first_order_sort_argument(inner, containers)
+            }
+            SortName::Product(left, right) => {
+                self.first_order_sort_argument(left, containers)
+                    && self.first_order_sort_argument(right, containers)
+            }
+            SortName::Indexed(..) => false,
         }
     }
 
@@ -631,7 +672,7 @@ impl Data {
                     if let SortName::Opaque(name) = &index.sort {
                         return Err(format!(
                             "{}'s index {} is written at {name}, and an indexed family's index is an \
-                             Int, a declared data sort applied to the family's own parameters, or the \
+                             Int, a declared data sort applied to first-order sort arguments, or the \
                              declaration's own carrier parameter: a sort index (a family indexed by \
                              types) stays out of scope",
                             self.name, index.name
@@ -642,7 +683,7 @@ impl Data {
                     {
                         return Err(format!(
                             "{}'s index {} is written at {}, and an indexed family's index is an Int \
-                             or a declared data sort applied to the family's own parameters: a sort \
+                             or a declared data sort applied to first-order sort arguments: a sort \
                              index (a family indexed by types) stays out of scope",
                             self.name, index.name, index.sort
                         ));
@@ -3352,52 +3393,52 @@ pub(crate) fn index_field_sort(
     field: &Field,
     containers: &BTreeMap<Name, Data>,
 ) -> SortName {
-    let substitute = |sort: &SortName| match sort {
-        SortName::Opaque(name) => {
-            if let SortName::Applied(_, arguments) = index_sort
-                && let Some(position) = index_data.params.iter().position(|param| param == name)
-            {
-                return arguments
-                    .get(position)
-                    .cloned()
-                    .unwrap_or_else(|| sort.clone());
+    fn substitute(sort: &SortName, index_sort: &SortName, index_data: &Data) -> SortName {
+        match sort {
+            SortName::Opaque(name) => {
+                if let SortName::Applied(_, arguments) = index_sort
+                    && let Some(position) = index_data.params.iter().position(|param| param == name)
+                {
+                    return arguments
+                        .get(position)
+                        .cloned()
+                        .unwrap_or_else(|| sort.clone());
+                }
+                if name == &index_data.name {
+                    return index_sort.clone();
+                }
+                sort.clone()
             }
-            if name == &index_data.name && field.arguments.is_empty() {
-                return index_sort.clone();
+            SortName::Applied(name, arguments) => SortName::Applied(
+                name.clone(),
+                arguments
+                    .iter()
+                    .map(|argument| substitute(argument, index_sort, index_data))
+                    .collect(),
+            ),
+            SortName::Seq(inner) => {
+                SortName::Seq(Box::new(substitute(inner, index_sort, index_data)))
             }
-            sort.clone()
-        }
-        other => other.clone(),
-    };
-    let mut resolved = field.sort.clone();
-    if let SortName::Opaque(name) = &field.sort
-        && name == &index_data.name
-    {
-        return index_sort.clone();
-    }
-    match &mut resolved {
-        SortName::Opaque(name) => {
-            if let SortName::Applied(_, arguments) = index_sort
-                && let Some(position) = index_data.params.iter().position(|param| param == name)
-            {
-                return arguments
-                    .get(position)
-                    .cloned()
-                    .unwrap_or_else(|| resolved.clone());
+            SortName::Set(inner) => {
+                SortName::Set(Box::new(substitute(inner, index_sort, index_data)))
             }
+            SortName::Product(left, right) => SortName::Product(
+                Box::new(substitute(left, index_sort, index_data)),
+                Box::new(substitute(right, index_sort, index_data)),
+            ),
+            SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+                name.clone(),
+                arguments
+                    .iter()
+                    .map(|argument| substitute(argument, index_sort, index_data))
+                    .collect(),
+                terms.clone(),
+            ),
+            other => other.clone(),
         }
-        SortName::Applied(_, arguments) => {
-            for argument in arguments.iter_mut() {
-                *argument = substitute(argument);
-            }
-        }
-        SortName::Seq(inner) | SortName::Set(inner) => {
-            **inner = substitute(inner);
-        }
-        _ => {}
     }
     let _ = containers;
-    resolved
+    substitute(&field.sort_name(), index_sort, index_data)
 }
 
 /// Read a carrier-sorted index constraint as a term at the carrier over the constructor's fields

@@ -1,0 +1,90 @@
+# A declared data sort applied to first-order sort arguments is an index sort: `Bag(Int)` indexes
+# `Bad` and `BagVec`, `Bag(Seq(Nat))` indexes `SeqBag`, and `Bag(Box(Int))` indexes `BoxBag`.
+# `docs/shape.md` §2.4 states the applied index-sort form, its laws, its fibre induction and its
+# emission.
+data Bag(A) = bempty | badd(A, Bag(A))
+
+# The family indexed at a declared data sort applied to a concrete built-in sort.
+data Bad(A, n : Bag(Int)) = bad at n = Bag_bempty
+
+# A recursive family at `Bag(Int)`: the payload field is `Int`, as `Bag`'s constructor field is at
+# its concrete argument, and the recursive field is at the tail index `Bag(Int)`.
+data BagVec(A, n : Bag(Int)) =
+  bvnil at n = Bag_bempty |
+  bvcons(x : Int, BagVec(A, k)) at n = Bag_badd(x, k)
+
+# The two constructors constrain disjoint index fibres by `Bag`'s own apartness.
+lemma BagVec_apart(x : Int, xs : BagVec(A, k)):
+  given 1: BagVec_bvnil = BagVec_bvcons(x, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# The recursive constructor is injective at its fields.
+lemma BagVec_bvcons_inj(x : Int, xs : BagVec(A, k), ys : BagVec(A, k)):
+  given 1: BagVec_bvcons(x, xs) = BagVec_bvcons(x, ys)
+  prove: x = x && xs = ys
+  proof:
+    2. x = x && xs = ys by data_inj(1)
+
+# Pattern clauses on `Bag(Int)` read its constructors at `Int`: `badd`'s payload is an `Int`.
+def BagIntSum(u : Bag(Int)) : Int =
+  match u with
+  | bempty => 0
+  | badd(x, xs) => x + BagIntSum(xs)
+
+lemma BagIntSum_badd(x : Int, xs : Bag(Int)):
+  prove: BagIntSum(Bag_badd(x, xs)) = x + BagIntSum(xs)
+  proof:
+    1. BagIntSum(Bag_badd(x, xs)) = x + BagIntSum(xs) by eq_refl
+
+# A structural definition at the fibre, and its recursive equation.
+def BagVec_code(u : BagVec(A, n)) : Bag(Int) =
+  match u with
+  | bvnil => Bag_bempty
+  | bvcons(x, xs) => Bag_badd(x, BagVec_code(xs))
+
+lemma BagVec_code_bvcons(x : Int, xs : BagVec(A, k)):
+  prove: BagVec_code(BagVec_bvcons(x, xs)) = Bag_badd(x, BagVec_code(xs))
+  proof:
+    1. BagVec_code(BagVec_bvcons(x, xs)) = Bag_badd(x, BagVec_code(xs)) by eq_refl
+
+# Fibre induction binds the index at `Bag(Int)`, each step at its `Bag` constraint.
+lemma BagVec_code_fibre(n : Bag(Int)):
+  given 1: BagVec_code(BagVec_bvnil) = Bag_bempty
+  given 2: all k in Bag(Z): all x in Z: all xs in BagVec(A, k): BagVec_code(xs) = k => BagVec_code(BagVec_bvcons(x, xs)) = Bag_badd(x, k)
+  prove: all u in BagVec(A, n): BagVec_code(u) = n
+  proof:
+    3. all u in BagVec(A, n): BagVec_code(u) = n by data_induction(1, 2, P = BagVec_code(u) = n)
+
+# A family indexed at a declared data sort applied to a sequence of a declared sort.
+data Nat = zero | succ(Nat)
+data SeqBag(n : Bag(Seq(Nat))) =
+  sq_nil at n = Bag_bempty |
+  sq_cons(xs : Seq(Nat), SeqBag(k)) at n = Bag_badd(xs, k)
+
+def SeqBag_read(u : SeqBag(n)) : Int =
+  match u with
+  | sq_nil => 0
+  | sq_cons(xs, tail) => 1 + SeqBag_read(tail)
+
+lemma SeqBag_read_cons(xs : Seq(Nat), tail : SeqBag(k)):
+  prove: SeqBag_read(SeqBag_sq_cons(xs, tail)) = 1 + SeqBag_read(tail)
+  proof:
+    1. SeqBag_read(SeqBag_sq_cons(xs, tail)) = 1 + SeqBag_read(tail) by eq_refl
+
+# A family indexed at a declared data sort applied to another declared sort applied to `Int`.
+data Box(A) = box(A)
+data BoxBag(n : Bag(Box(Int))) =
+  bx_nil at n = Bag_bempty |
+  bx_cons(b : Box(Int), BoxBag(k)) at n = Bag_badd(b, k)
+
+def BoxBag_read(u : BoxBag(n)) : Int =
+  match u with
+  | bx_nil => 0
+  | bx_cons(b, tail) => 1 + BoxBag_read(tail)
+
+lemma BoxBag_read_cons(b : Box(Int), tail : BoxBag(k)):
+  prove: BoxBag_read(BoxBag_bx_cons(b, tail)) = 1 + BoxBag_read(tail)
+  proof:
+    1. BoxBag_read(BoxBag_bx_cons(b, tail)) = 1 + BoxBag_read(tail) by eq_refl

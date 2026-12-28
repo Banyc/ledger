@@ -1,0 +1,4 @@
+# A declared data sort applied to the wrong number of sort arguments: an index sort carries one
+# first-order sort argument per parameter.
+data Bag(A) = bempty | badd(A, Bag(A))
+data Bad(A, n : Bag(Int, Int)) = c at n = Bag_bempty

@@ -386,8 +386,19 @@ fn each_refusal_names_its_reason() {
         (
             "data_index_sort_parameters",
             "Bad's index n is written at Bag(B), and an indexed family's index is an Int or a declared \
-             data sort applied to the family's own parameters: a sort index (a family indexed by \
+             data sort applied to first-order sort arguments: a sort index (a family indexed by \
              types) stays out of scope",
+        ),
+        (
+            "data_index_sort_argument",
+            "Bad's index n is written at Bag(Int, Int), and an indexed family's index is an Int or a \
+             declared data sort applied to first-order sort arguments: a sort index (a family indexed \
+             by types) stays out of scope",
+        ),
+        (
+            "data_index_product",
+            "Bad's index n is written at Int * Rat, and an indexed family's index is an Int: a sort \
+             index (a family indexed by types) stays out of scope",
         ),
         (
             "data_index_sort_sequence",
@@ -402,7 +413,7 @@ fn each_refusal_names_its_reason() {
         (
             "data_index_carrier",
             "Bad's index n is written at B, and an indexed family's index is an Int, a declared data \
-             sort applied to the family's own parameters, or the declaration's own carrier \
+             sort applied to first-order sort arguments, or the declaration's own carrier \
              parameter: a sort index (a family indexed by types) stays out of scope",
         ),
         (
@@ -983,6 +994,8 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_field_outside", "Bad"),
         ("data_index_sort", "Bad"),
         ("data_index_sort_parameters", "Bad"),
+        ("data_index_sort_argument", "Bad"),
+        ("data_index_product", "Bad"),
         ("data_index_sort_sequence", "Bad"),
         ("data_index_set", "Bad"),
         ("data_index_carrier", "Bad"),
