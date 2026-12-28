@@ -1,5 +1,9 @@
 # What is left of first-order expressiveness, after the product, nested patterns, multi-parameter containers and carrier parameters
 
+> Historical tally: the counts in this file are those at the end of next18 (1404 declarations,
+> 1168 proved, 38 rules), superseded by `docs/plan/expressiveness-next19.md` §Final tally (1404
+> declarations, 1168 proved, 38 rules).
+
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The last plan closed the product sort's `pair` elimination (Z1),
 nested constructor patterns (Z2), nested fields under a multi-parameter declared container (Z3),

@@ -66,6 +66,8 @@ in the CLI and certify tests with a Lean build.
 
 ## X1 measured
 
+**Measured at `7ed5a912`.**
+
 **Landed.** `ast::constructor_fresh_vars` now reads every component constraint independently, each
 fresh variable typed at that component's index sort; `Data::refusal_with` validates each component
 through `check_declared_index_term` / `check_carrier_index_term` / `int_index_affine` with one
@@ -119,6 +121,8 @@ fixture stays unchanged. Fixture `tests/data/index_applied_sort.ledger` pinned i
 certify tests with a Lean build.
 
 ## X2 measured
+
+**Measured at `1bc86e59`.**
 
 **Landed.** `Data::index_data` now accepts a declared data sort applied to any first-order sort
 arguments: the family's own parameters, concrete built-in sorts, `Set`/`Seq`/product sorts, and
@@ -176,6 +180,8 @@ accepts them; the first-order boundary stays unchanged. Fixture
 `tests/data/compound_scrutinee_match.ledger` pinned in the CLI and certify tests with a Lean build.
 
 ## X3 measured
+
+**Measured at `4dffcd4a`.**
 
 **Landed.** `kernel::env` reads a match scrutinee's constructor head with `Clauses::of_term` for a
 declared sort, the sequence (`nil`/`cons`), and the product (`pair`) — including a nullary
@@ -240,6 +246,8 @@ If the symbolic recursive form is blocked, take the smaller sound form where nor
 a constructor term and record the exact statement, obstruction and measurement in this file.
 
 ## X4 measured
+
+**Measured at `079a0c59`.**
 
 **Landed.** `kernel::schedule::IndexNormalizer` normalizes the index terms of every local and
 imported `data` declaration before the index validation and the kernel's `materialize_data` read
@@ -322,3 +330,40 @@ Each item: `ledger check std/main.ledger` exits 0 with 0 refused and 0 attribute
 builds under the pin, existing statements are unchanged, and any law that resists is recorded with
 its exact statement and obstruction rather than weakened. `ledger rules` stays **38** and
 `primitives` **5** unless a fact becomes a definition, which is recorded with its arithmetic.
+
+## Final tally
+
+**Measured at the X5 tree (the tree of `079a0c59` plus this record).** `ledger rules` prints **38**
+rules — the same 38 before and after: no rule was added or retired in X1–X4; `ledger primitives`
+prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
+std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
+std/main.ledger` ends `tree: 1168 proved, 0 attributed`, and `ledger check --audit std/main.ledger`
+exits 0 with **0 `unbacked`** lines; no `axiom`, no `source: lean:`/`from: lean:`, and no `opaque`
+in `std/`.
+
+Stage measurements: **X1 at `7ed5a912`** measured 63 files, 1404 declarations / 0 refused, 1168
+proved / 0 attributed; **X2 at `1bc86e59`** measured the same 63 files, 1404 / 0, 1168 / 0; **X3 at
+`4dffcd4a`** measured the same 63 files, 1404 / 0, 1168 / 0; **X4 at `079a0c59`** measured the same
+63 files, 1404 / 0, 1168 / 0. Baseline at **`2e6859a2`**: 63 files, 1404 declarations, 1168 proved,
+38 rules, 5 primitives, 0 unbacked. Arithmetic: files **63 → 63** (no `std/` file changed or added
+in X1–X4); declarations **1404 → 1404** and proved **1168 → 1168** (the four items add kernel/emitter
+forms, fixtures and refusals, not library declarations). Every stage kept `ledger rules` **38**,
+`primitives` **5**, 0 refused, 0 attributed and 0 unbacked.
+
+**X5 — the boundary.** All boundary fixtures still exit 1 with their pinned messages:
+`boundary_term_family` (`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a
+statement`), `boundary_quantified_function` (`f is a Int, not a statement`), `boundary_funext`
+(`funext is not a lemma`), `data_field_set`, `data_field_non_container`, `data_index_sort`,
+`data_index_sort_sequence`, `data_index_set`, `data_index_product`, `data_indexed_family`,
+`data_index_sort_parameters` and the inline `the_first_order_boundary_has_no_surface_form` test
+(parser exit 2, `a declaration was expected`); coinduction and a propositional index equality
+between sorts have no surface form, and no decision beyond the five primitives was added. Every
+X1–X4 refusal fixture (including X4's symbolic recursive `Double(k)` boundary and X3's unreachable
+non-`absurd` arm boundary) still exits 1 with its pinned message. Nothing became writable, no
+`std/` statement was weakened, and `docs/shape.md` carries the library map and the X1–X4 forms and
+refusal rows. Every count in `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` equals the binary.
+
+**The release gate at the tip.** Pending: the full certify profile
+(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
+is run to completion at the tip after this record and its tally is appended below.
