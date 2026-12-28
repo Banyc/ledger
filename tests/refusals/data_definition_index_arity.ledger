@@ -1,0 +1,5 @@
+# A definition call applied to the wrong number of arguments is no term at the index sort, so it
+# stays as written and names no constructor of the index sort.
+data Nat = zero | succ(Nat)
+def Flip(n : Nat) : Nat = Nat_succ(n)
+data Bad(A, n : Nat) = c at n = Flip(k, k)

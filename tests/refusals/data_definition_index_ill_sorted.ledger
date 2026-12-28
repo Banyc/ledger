@@ -1,0 +1,6 @@
+# A definition call whose result is at another sort does not write a term at the field's index:
+# `Three` unfolds to the integer `3`, and `Box`'s term component is `Nat`.
+data Nat = zero | succ(Nat)
+data Box(A, n : Nat) = box(A)
+def Three(n : Nat) : Int = 3
+data Bad(A) = bad(Box(A, Three(Nat_zero)))

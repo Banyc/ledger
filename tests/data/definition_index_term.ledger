@@ -1,0 +1,84 @@
+# A definition call is an index term: `Flip` and `Double` normalize to constructor terms in a
+# declared-sort constructor constraint and in a computed field index, and the normalized term
+# carries through the laws, match refinement, fibre induction and Lean emission.
+data Nat = zero | succ(Nat)
+
+def Flip(n : Nat) : Nat = Nat_succ(n)
+
+# Both constructors constrain the result index by `Flip(k)`, which normalizes to `Nat_succ(k)`:
+# `ezero` introduces the fresh index variable `k`, and `esucc` binds it at its recursive field.
+data Even(n : Nat) = ezero at n = Flip(k) | esucc(Even(k)) at n = Flip(k)
+
+lemma Even_esucc_inj(xs : Even(k), ys : Even(k)):
+  given 1: Even_esucc(xs) = Even_esucc(ys)
+  prove: xs = ys
+  proof:
+    2. xs = ys by data_inj(1)
+
+lemma Even_apart(xs : Even(k)):
+  given 1: Even_ezero = Even_esucc(xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def Even_count(v : Even(n)) : Nat =
+  match v with
+  | ezero => Nat_zero
+  | esucc(xs) => Nat_succ(Even_count(xs))
+
+lemma Even_count_esucc(xs : Even(k)):
+  prove: Even_count(Even_esucc(xs)) = Nat_succ(Even_count(xs))
+  proof:
+    1. Even_count(Even_esucc(xs)) = Nat_succ(Even_count(xs)) by eq_refl
+
+lemma Even_count_ezero:
+  prove: Even_count(Even_ezero) = Nat_zero
+  proof:
+    1. Even_count(Even_ezero) = Nat_zero by eq_refl
+
+# Match refinement reads the normalized constraint: both arms stay at the scrutinee's fibre.
+def Even_keep(v : Even(n)) : Even(n) =
+  match v with
+  | ezero => Even_ezero
+  | esucc(xs) => Even_esucc(xs)
+
+# At `Nat_zero`, both normalized constraints `Nat_succ(k)` are apart, so both arms write `absurd`.
+def Even_empty(v : Even(Nat_zero)) : Nat =
+  match v with
+  | ezero => absurd
+  | esucc(xs) => absurd
+
+lemma Even_fibre(n : Nat):
+  given 1: all k in Nat: Even_count(Even_ezero) = Nat_zero && Nat_succ(k) = Nat_succ(k)
+  given 2: all k in Nat: all xs in Even(k): (Even_count(xs) = Even_count(xs) && k = k) => (Even_count(Even_esucc(xs)) = Nat_succ(Even_count(xs)) && Nat_succ(k) = Nat_succ(k))
+  prove: all v in Even(n): Even_count(v) = Even_count(v) && n = n
+  proof:
+    3. all v in Even(n): Even_count(v) = Even_count(v) && n = n by data_induction(1, 2, P = Even_count(v) = Even_count(v) && n = n)
+
+# A structural definition whose body normalizes on a concrete constructor argument.
+def Double(n : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(k) => Nat_succ(Nat_succ(Double(k)))
+
+# The computed field index `Double(Nat_zero)` normalizes to `Nat_zero`, and `Flip` normalizes to
+# `Nat_succ` at the index.
+data Box(A, n : Nat) = box(A)
+data Wrap(A) = wrap(Box(A, Double(Nat_zero)))
+data WrapFlip(A) = wrapflip(Box(A, Flip(Nat_zero)))
+data WrapDouble(A) = wrapdouble(Box(A, Double(Nat_succ(Nat_zero))))
+
+def Unwrap(w : Wrap(A)) : Box(A, Nat_zero) =
+  match w with
+  | wrap(b) => b
+
+lemma Unwrap_wrap(b : Box(A, Nat_zero)):
+  prove: Unwrap(Wrap_wrap(b)) = b
+  proof:
+    1. Unwrap(Wrap_wrap(b)) = b by eq_refl
+
+lemma Wrap_box(b : Box(A, Nat_zero)):
+  given 1: Wrap_wrap(b) = Wrap_wrap(b)
+  prove: Wrap_wrap(b) = Wrap_wrap(b)
+  proof:
+    2. Wrap_wrap(b) = Wrap_wrap(b) by hypothesis(1)

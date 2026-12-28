@@ -1870,6 +1870,81 @@ fn the_compound_scrutinee_match_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A definition call as an index term emits the normalized constructor term in the indexed
+/// inductive's constraints and fields, with its laws, match refinement and fibre principle.
+#[test]
+fn a_definition_index_term_emits_the_normalized_constraints_and_fields() {
+    let scratch = Scratch::new("definition-index-term-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/definition_index_term.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the definition-index-term fixture emits");
+    let module = std::fs::read_to_string(out.join("definition_index_term.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Even : Nat → Type where\n",
+        "  | ezero : {k : Nat} → Even (Nat.succ k)\n",
+        "  | esucc : {k : Nat} → Even k → Even (Nat.succ k)\n",
+        "theorem Even_esucc_injective",
+        "theorem Even_ezero_esucc_apart",
+        "theorem Even_principle",
+        "def Even_count {n : Datatype.Nat}",
+        "def Even_keep {n : Datatype.Nat}",
+        "def Even_empty (v : Datatype.Even (Datatype.Nat.zero)) : Datatype.Nat :=",
+        "  nomatch v",
+        "theorem Even_count_esucc",
+        "theorem Even_fibre",
+        "def Double (n : Datatype.Nat) : Datatype.Nat :=",
+        "inductive Wrap (A : Type) where\n",
+        "  | wrap : Box A Nat.zero → Wrap A\n",
+        "inductive WrapFlip (A : Type) where\n",
+        "  | wrapflip : Box A (Nat.succ Nat.zero) → WrapFlip A\n",
+        "inductive WrapDouble (A : Type) where\n",
+        "  | wrapdouble : Box A (Nat.succ (Nat.succ Nat.zero)) → WrapDouble A\n",
+        "def Unwrap {α0 : Type} (w : Datatype.Wrap α0) : Datatype.Box α0 (Datatype.Nat.zero)",
+        "theorem Unwrap_wrap",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+    assert!(!module.contains("\naxiom "), "{module}");
+}
+
+/// The definition-index-term fixture builds under the pin: the normalized constraints, computed
+/// field indices, laws, match refinement and fibre principle all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_definition_index_term_fixture_builds_in_lean() {
+    let scratch = Scratch::new("definition-index-term-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "definition_index_term.ledger",
+        "definition_index_term",
+    );
+    for line in [
+        "inductive Even : Nat → Type where",
+        "| ezero : {k : Nat} → Even (Nat.succ k)",
+        "theorem Even_esucc_injective",
+        "theorem Even_ezero_esucc_apart",
+        "theorem Even_principle",
+        "def Even_count",
+        "def Even_keep",
+        "def Even_empty",
+        "theorem Even_fibre",
+        "def Double",
+        "inductive Wrap (A : Type) where",
+        "| wrap : Box A Nat.zero → Wrap A",
+        "inductive WrapFlip (A : Type) where",
+        "| wrapflip : Box A (Nat.succ Nat.zero) → WrapFlip A",
+        "inductive WrapDouble (A : Type) where",
+        "| wrapdouble : Box A (Nat.succ (Nat.succ Nat.zero)) → WrapDouble A",
+        "def Unwrap",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A tuple-indexed family and the equality family emit Lean's multi-index inductives, their laws
 /// and recursors, and the structural definitions and fibre lemmas over them.
 #[test]

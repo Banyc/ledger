@@ -1,0 +1,8 @@
+# A recursive definition call on a symbolic variable stays unreduced, so the index constraint
+# names the definition and no constructor of the index sort.
+data Nat = zero | succ(Nat)
+def Double(n : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(k) => Nat_succ(Nat_succ(Double(k)))
+data Bad(A, n : Nat) = c at n = Double(k)

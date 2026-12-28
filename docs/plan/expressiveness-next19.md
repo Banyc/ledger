@@ -239,6 +239,59 @@ variable, and a non-term/ill-sorted call stay refused with pinned messages. Fixt
 If the symbolic recursive form is blocked, take the smaller sound form where normalization reaches
 a constructor term and record the exact statement, obstruction and measurement in this file.
 
+## X4 measured
+
+**Landed.** `kernel::schedule::IndexNormalizer` normalizes the index terms of every local and
+imported `data` declaration before the index validation and the kernel's `materialize_data` read
+them: a `Def` macro substitutes its value parameters into its term body, and a recursive
+`Function` rewrites a constructor-headed matched argument through the arm its clause picks (with
+nested pattern binders instantiated), recursing with a step budget so a symbolic call terminates.
+The normalization runs after numeral normalization, so an ill-sorted definition call that unfolds
+to an integer literal is still refused rather than read as a declared-sort numeral, and it
+recursively normalizes field sorts (`SortName::Indexed` terms under every former). The normalized
+constraints and field index terms are what `ordered.declarations` and the kernel's `Datatype`
+registry carry into `data_inj`/`data_disjoint`, match refinement, fibre `data_induction` and Lean
+emission. `check::import` normalizes imported `data` declarations with the imported definitions too.
+
+**Fixture.** `tests/data/definition_index_term.ledger` checks `19 checked, 0 refused`: `Flip`
+normalizing to `Nat_succ` in `Even`'s two constraints (fresh `k` at `ezero`, bound `k` at `esucc`),
+`Even_esucc_inj`/`Even_apart`, `Even_count`, `Even_keep` match refinement, `Even_empty`'s impossible
+arms, `Even_fibre` induction, `Double` normalizing `Double(Nat_zero)` to `Nat_zero` in `Wrap`,
+`Flip(Nat_zero)` in `WrapFlip` and `Double(Nat_succ(Nat_zero))` in `WrapDouble`, and `Unwrap` at
+`Box(A, Nat_zero)`. It is pinned by
+`crates/cli/tests/data.rs::a_definition_call_index_term_checks_in_constraints_fields_and_laws`,
+emitted by
+`crates/certify/tests/data.rs::a_definition_index_term_emits_the_normalized_constraints_and_fields`,
+and builds under the pin in
+`crates/certify/tests/data.rs::the_definition_index_term_fixture_builds_in_lean`. The emitter also
+binds a non-indexed sort's value parameters in its injectivity/apartness laws and ascribes the
+constructor equality (`Box_box_injective {A : Type} {n : Nat}`) so the normalized `Box A Nat.zero`
+field builds.
+
+**Reduced / kept out.** The sound form is the one where normalization reaches a constructor term or
+a local variable; a recursive definition call on a symbolic variable (`Double(k)`) cannot be
+decided without reducing a variable's clause, so it stays as written and is refused with
+`Bad's constraint `n = Double(k)` names Double, which is no constructor of the index sort Nat: a
+declared-sort index compares constructors of its own sort`. A definition unfolding to a symbol call
+(`Stay(k)` → `Raw(k)`) is refused with the same wording naming `Raw`; a wrong-arity call
+(`Flip(k, k)`) stays as written and is refused naming `Flip`; a call at another sort in a constraint
+(`BadN(Nat_zero)` → `3`) is refused with `Bad's constraint `n = 3` writes 3, which is no constructor
+application at the index sort Nat: a declared-sort index compares constructors of its own sort`; and
+at a computed field index (`Three(Nat_zero)` → `3`) with `bad's field writes Box(A, 3) and its term 3
+has sort Int, and Box's term component 0 is Nat`. The residual symbolic form is a documented
+refusal, not a weakened statement.
+
+**Refusals pinned.** `tests/refusals/data_definition_index_symbol.ledger`,
+`data_definition_index_symbolic.ledger`, `data_definition_index_arity.ledger`,
+`data_definition_index_ill_sorted.ledger` and `data_definition_index_constraint_sort.ledger` are
+pinned in `crates/cli/tests/refusals.rs` both by their exact messages and as data refusals naming
+`Bad`.
+
+**Counts.** No `std/` file changed and no law was added or weakened: after the change the binary
+reports `63 files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
+unbacked` (baseline after X3 `4dffcd4a`), so `README.md`, `docs/` and `crates/cli/tests/tree.rs`
+counts are unchanged. `certify: run` (the changed emitter's fixture Lean build runs under the pin).
+
 ## 5. The boundary and the record
 
 Unchanged and still refused with their fixtures: a function sort, lambdas, `funext`, a term-family

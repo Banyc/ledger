@@ -1,0 +1,5 @@
+# A definition call at another sort unfolds to an integer literal, which is no constructor
+# application at the declared index sort.
+data Nat = zero | succ(Nat)
+def BadN(n : Nat) : Int = 3
+data Bad(A, n : Nat) = c at n = BadN(Nat_zero)

@@ -782,13 +782,14 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
     let mut functions: Vec<&Function> = Vec::new();
     let mut relations: Vec<&ast::Relation> = Vec::new();
     let mut quotients: Vec<&ast::Quotient> = Vec::new();
-    let datas: Vec<ast::Data> = imported
+    let mut datas: Vec<ast::Data> = imported
         .iter()
         .filter_map(|declaration| match declaration {
             Decl::Data(data) => Some(data.clone()),
             _ => None,
         })
         .collect();
+    schedule::normalize_imported_data(&mut datas, imported);
     env.declare_datatypes(&datas)?;
     for declaration in imported {
         match declaration {

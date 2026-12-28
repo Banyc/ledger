@@ -3857,6 +3857,32 @@ fn laws_text(
     text
 }
 
+/// The value-parameter binders a non-indexed law writes, so a constructor's implicit parameter is
+/// in scope where no field's sort mentions it: `{n : Nat}` for `Box(A, n : Nat) = box(A)`. With a
+/// value parameter the sort parameters are written too, because the law's ascription names them.
+fn value_parameter_binders(
+    data: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    if data.value_params.is_empty() {
+        return String::new();
+    }
+    let mut text = if data.params.is_empty() {
+        String::new()
+    } else {
+        format!("{{{} : Type}} ", data.params.join(" "))
+    };
+    for parameter in &data.value_params {
+        text.push_str(&format!(
+            "{{{} : {}}} ",
+            parameter.name,
+            value_param_sort_text(data, parameter, containers, named)
+        ));
+    }
+    text
+}
+
 /// The injectivity, apartness and case laws of a declared sort, without its principle.
 fn laws_without_principle(
     data: &ast::Data,
@@ -3867,6 +3893,24 @@ fn laws_without_principle(
     if data.indexed() {
         return indexed_laws_without_principle(data, name, containers, named);
     }
+    let params = value_parameter_binders(data, containers, named);
+    let applied = applied_text(name, data);
+    let ascribe = |call: &str| {
+        if data.value_params.is_empty() {
+            call.to_owned()
+        } else {
+            format!("({call} : {applied})")
+        }
+    };
+    let named_params: String = if data.value_params.is_empty() {
+        String::new()
+    } else {
+        data.params
+            .iter()
+            .chain(data.value_params.iter().map(|parameter| &parameter.name))
+            .map(|parameter| format!("({parameter} := {parameter}) "))
+            .collect()
+    };
     let mut text = String::new();
     for constructor in &data.constructors {
         if constructor.fields.is_empty() {
@@ -3884,13 +3928,13 @@ fn laws_without_principle(
         let mut head = vec![first.binders.join(" "), second.binders.join(" ")];
         head.retain(|part| !part.is_empty());
         text.push_str(&format!(
-            "theorem {}_{}_injective {} (h : {} = {}) : {conclusion} := by\n  \
-             exact ({name}.{}.injEq {} {}).mp h\n\n",
+            "theorem {}_{}_injective {params}{} (h : {} = {}) : {conclusion} := by\n  \
+             exact ({name}.{}.injEq {named_params}{} {}).mp h\n\n",
             data.name,
             constructor.name,
             head.join(" "),
-            first.call,
-            second.call,
+            ascribe(&first.call),
+            ascribe(&second.call),
             constructor.name,
             first.names.join(" "),
             second.names.join(" "),
@@ -3903,14 +3947,14 @@ fn laws_without_principle(
             let mut head = vec![left.binders.join(" "), right.binders.join(" ")];
             head.retain(|part| !part.is_empty());
             text.push_str(&format!(
-                "theorem {}_{}_{}_apart {} (h : {} = {}) : False := by\n  \
+                "theorem {}_{}_{}_apart {params}{} (h : {} = {}) : False := by\n  \
                  cases h\n\n",
                 data.name,
                 first.name,
                 second.name,
                 head.join(" "),
-                left.call,
-                right.call,
+                ascribe(&left.call),
+                ascribe(&right.call),
             ));
         }
     }

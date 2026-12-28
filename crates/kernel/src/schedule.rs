@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{
-    Atom, Body, Constructor, Data, Decl, Field, Formula, Justification, LemmaBody, Name, SortName,
-    Term, Value,
+    Atom, Body, Constructor, Data, Decl, Def, Field, Formula, Function, Justification, LemmaBody,
+    Name, Param, SortName, Term, Value, decl::Pattern,
 };
 
 use crate::quotient::QuotientInfo;
@@ -58,7 +58,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     let mut alias_errors = ast::alias::expand(&mut declarations, external);
     ast::normalize_indexed(&mut declarations);
     ast::alias::validate_targets(&mut declarations, external, &mut alias_errors);
-    let declared_data: BTreeMap<Name, Data> = declarations
+    let raw_data: BTreeMap<Name, Data> = declarations
         .iter()
         .chain(external.iter().copied())
         .filter_map(|declaration| match declaration {
@@ -66,6 +66,26 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => None,
         })
         .collect();
+    let mut numeral_errors: Vec<Option<String>> = Vec::with_capacity(declarations.len());
+    for declaration in &mut declarations {
+        numeral_errors
+            .push(ast::numeral::normalize_numeral_declaration(declaration, &raw_data).err());
+    }
+    let normalizer = IndexNormalizer::new(&declarations, external, &raw_data);
+    for declaration in &mut declarations {
+        if let Decl::Data(data) = declaration {
+            normalizer.normalize_data(data);
+        }
+    }
+    let mut declared_data = raw_data;
+    for data in declared_data.values_mut() {
+        normalizer.normalize_data(data);
+    }
+    for declaration in &declarations {
+        if let Decl::Data(data) = declaration {
+            declared_data.insert(data.name.clone(), data.clone());
+        }
+    }
     resolve_arm_patterns(&mut declarations, &declared_data);
     let data_groups = mutual_data_groups(&declarations);
     let mut refused: Vec<Option<String>> = Vec::new();
@@ -73,8 +93,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
     for (position, declaration) in declarations.iter_mut().enumerate() {
         let alias_error = alias_errors[position].take();
-        let numeral =
-            ast::numeral::normalize_numeral_declaration(declaration, &declared_data).err();
+        let numeral = numeral_errors[position].take();
         if let Decl::Data(data) = declaration {
             for name in names_of(data) {
                 introduced.insert(name, position);
@@ -222,6 +241,429 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         datatypes,
         data_groups,
         function_groups,
+    }
+}
+
+/// The terms a declaration's indices write, with definition calls unfolded: a macro substitutes its
+/// parameters into its term body, a structural definition rewrites a constructor-headed matched
+/// argument through its arm, and a symbolic recursive call stays as written.
+struct IndexNormalizer {
+    defs: BTreeMap<Name, Def>,
+    functions: BTreeMap<Name, Function>,
+    containers: BTreeMap<Name, Data>,
+}
+
+impl IndexNormalizer {
+    fn new(declarations: &[Decl], external: &[&Decl], containers: &BTreeMap<Name, Data>) -> Self {
+        let mut normalizer = IndexNormalizer {
+            defs: BTreeMap::new(),
+            functions: BTreeMap::new(),
+            containers: containers.clone(),
+        };
+        for declaration in declarations.iter().chain(external.iter().copied()) {
+            normalizer.record(declaration);
+        }
+        normalizer
+    }
+
+    fn record(&mut self, declaration: &Decl) {
+        match declaration {
+            Decl::Def(def) => {
+                self.defs.insert(def.name.clone(), def.clone());
+            }
+            Decl::Function(function) if function.result.is_some() => {
+                self.functions
+                    .insert(function.name.clone(), function.clone());
+            }
+            _ => {}
+        }
+    }
+
+    fn normalize_data(&self, data: &mut Data) {
+        for constructor in &mut data.constructors {
+            for constraint in &mut constructor.constraints {
+                constraint.value = self.normalize_term(&constraint.value, 1024);
+            }
+            for field in &mut constructor.fields {
+                self.normalize_sort(&mut field.sort);
+            }
+        }
+    }
+
+    fn normalize_sort(&self, sort: &mut SortName) {
+        match sort {
+            SortName::Indexed(_, arguments, terms) => {
+                for argument in arguments {
+                    self.normalize_sort(argument);
+                }
+                for term in terms {
+                    *term = self.normalize_term(term, 1024);
+                }
+            }
+            SortName::Applied(_, arguments) => {
+                for argument in arguments {
+                    self.normalize_sort(argument);
+                }
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => self.normalize_sort(inner),
+            SortName::Product(left, right) => {
+                self.normalize_sort(left);
+                self.normalize_sort(right);
+            }
+            _ => {}
+        }
+    }
+
+    fn normalize_term(&self, term: &Term, budget: usize) -> Term {
+        let term_at = |held: &Term| self.normalize_term(held, budget);
+        match term {
+            Term::Var(name) => {
+                if let Some(def) = self.defs.get(name)
+                    && def.params.is_empty()
+                    && budget > 0
+                    && let Body::Term(body) = &def.body
+                {
+                    return self.normalize_term(body, budget - 1);
+                }
+                Term::Var(name.clone())
+            }
+            Term::Call(name, args) => {
+                let args: Vec<Term> = args.iter().map(term_at).collect();
+                if let Some(reduced) = self.unfold_call(name, &args, budget) {
+                    return reduced;
+                }
+                Term::Call(name.clone(), args)
+            }
+            Term::Apply(name, args) => {
+                Term::Apply(name.clone(), args.iter().map(term_at).collect())
+            }
+            Term::Int(value) => Term::Int(*value),
+            Term::Rat(value) => Term::Rat(*value),
+            Term::Imag(value) => Term::Imag(*value),
+            Term::Ints => Term::Ints,
+            Term::Rats => Term::Rats,
+            Term::Reals => Term::Reals,
+            Term::Complexes => Term::Complexes,
+            Term::Any => Term::Any,
+            Term::Opaque(name) => Term::Opaque(name.clone()),
+            Term::Empty => Term::Empty,
+            Term::Add(left, right) => Term::Add(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Mul(left, right) => Term::Mul(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Sub(left, right) => Term::Sub(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Union(left, right) => Term::Union(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Inter(left, right) => Term::Inter(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Power(inner) => Term::Power(term_at(inner).boxed()),
+            Term::Universe(inner) => Term::Universe(term_at(inner).boxed()),
+            Term::SUnion(inner) => Term::SUnion(term_at(inner).boxed()),
+            Term::PairSet(left, right) => {
+                Term::PairSet(term_at(left).boxed(), term_at(right).boxed())
+            }
+            Term::Pair(left, right) => Term::Pair(term_at(left).boxed(), term_at(right).boxed()),
+            Term::Seq(sort) => Term::Seq(sort.clone()),
+            Term::Nil => Term::Nil,
+            Term::Cons(head, tail) => Term::Cons(term_at(head).boxed(), term_at(tail).boxed()),
+            Term::Product(inner) => Term::Product(term_at(inner).boxed()),
+            Term::Length(inner) => Term::Length(term_at(inner).boxed()),
+            Term::Nth(list, index) => Term::Nth(term_at(list).boxed(), term_at(index).boxed()),
+            Term::Append(left, right) => {
+                Term::Append(term_at(left).boxed(), term_at(right).boxed())
+            }
+            Term::Repeat(head, count) => {
+                Term::Repeat(term_at(head).boxed(), term_at(count).boxed())
+            }
+            Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+                term_at(carrier).boxed(),
+                term_at(op).boxed(),
+                term_at(identity).boxed(),
+                term_at(sequence).boxed(),
+            ),
+            Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+                term_at(carrier).boxed(),
+                term_at(op).boxed(),
+                term_at(identity).boxed(),
+                term_at(head).boxed(),
+                term_at(count).boxed(),
+            ),
+            Term::OfFn(count, index) => Term::OfFn(
+                term_at(count).boxed(),
+                Box::new(ast::TBind {
+                    var: index.var.clone(),
+                    body: term_at(&index.body).boxed(),
+                }),
+            ),
+            Term::Filter(sequence, entry) => Term::Filter(
+                term_at(sequence).boxed(),
+                Box::new(ast::FBind {
+                    var: entry.var.clone(),
+                    body: entry.body.clone(),
+                }),
+            ),
+            Term::The(described) => Term::The(Box::new(ast::FBind {
+                var: described.var.clone(),
+                body: described.body.clone(),
+            })),
+            Term::Cond(condition, first, second) => Term::Cond(
+                condition.clone(),
+                term_at(first).boxed(),
+                term_at(second).boxed(),
+            ),
+            Term::Fold(sequence, identity, bind) => Term::Fold(
+                term_at(sequence).boxed(),
+                term_at(identity).boxed(),
+                Box::new(ast::FoldBind {
+                    entry: bind.entry.clone(),
+                    acc: bind.acc.clone(),
+                    body: term_at(&bind.body).boxed(),
+                }),
+            ),
+            Term::Match(scrutinee, arms) => {
+                let scrutinee = term_at(scrutinee);
+                if budget > 0
+                    && let Some(reduced) = self.reduce_match(&scrutinee, arms, budget - 1)
+                {
+                    return reduced;
+                }
+                Term::Match(
+                    scrutinee.boxed(),
+                    arms.iter()
+                        .map(|arm| ast::MatchArm {
+                            constructor: arm.constructor.clone(),
+                            patterns: arm.patterns.clone(),
+                            binders: arm.binders.clone(),
+                            term: term_at(&arm.term).boxed(),
+                        })
+                        .collect(),
+                )
+            }
+            Term::Let(bind) => Term::Let(Box::new(ast::TermLet {
+                var: bind.var.clone(),
+                value: term_at(&bind.value).boxed(),
+                body: term_at(&bind.body).boxed(),
+            })),
+            Term::Comprehend(bind) => Term::Comprehend(bind.clone()),
+            Term::Absurd => Term::Absurd,
+        }
+    }
+
+    fn unfold_call(&self, name: &str, args: &[Term], budget: usize) -> Option<Term> {
+        if budget == 0 {
+            return None;
+        }
+        if let Some(def) = self.defs.get(name) {
+            if def.params.len() != args.len()
+                || def
+                    .params
+                    .iter()
+                    .any(|param| !matches!(param, Param::Value { .. }))
+            {
+                return None;
+            }
+            let Body::Term(body) = &def.body else {
+                return None;
+            };
+            let names: Vec<&str> = def.params.iter().map(Param::name).collect();
+            let formals: Vec<(&str, &Term)> = names.into_iter().zip(args.iter()).collect();
+            let instantiated =
+                crate::subst::instantiate_term(body, &formals, &mut crate::subst::Fresh::default())
+                    .ok()?;
+            return Some(self.normalize_term(&instantiated, budget - 1));
+        }
+        let function = self.functions.get(name)?;
+        if function.params.len() != args.len()
+            || function
+                .params
+                .iter()
+                .any(|param| !matches!(param, Param::Value { .. }))
+        {
+            return None;
+        }
+        let position = function.matched_position()?;
+        let Param::Value {
+            sort: Some(sort), ..
+        } = &function.params[position]
+        else {
+            return None;
+        };
+        let clauses = self.clauses_for_sort(sort)?;
+        let (index, fields) = clauses.of_term(&args[position])?;
+        let clause = clauses.clause(index);
+        for arm in &function.arms {
+            if clauses.position(&arm.constructor) != Some(index) {
+                continue;
+            }
+            let mut binders = Vec::new();
+            if fields.len() != clause.fields.len()
+                || arm.patterns.len() != clause.fields.len()
+                || !self.match_patterns(&clauses, &arm.patterns, &fields, &clause, &mut binders)
+            {
+                continue;
+            }
+            let Body::Term(body) = &arm.body else {
+                return None;
+            };
+            let names: Vec<&str> = function.params.iter().map(Param::name).collect();
+            let mut formals: Vec<(&str, &Term)> = names.into_iter().zip(args.iter()).collect();
+            if binders.len() != arm.binders.len() {
+                return None;
+            }
+            for (binder, value) in arm.binders.iter().zip(&binders) {
+                formals.push((binder.as_str(), value));
+            }
+            let instantiated =
+                crate::subst::instantiate_term(body, &formals, &mut crate::subst::Fresh::default())
+                    .ok()?;
+            return Some(self.normalize_term(&instantiated, budget - 1));
+        }
+        None
+    }
+
+    fn reduce_match(
+        &self,
+        scrutinee: &Term,
+        arms: &[ast::MatchArm],
+        budget: usize,
+    ) -> Option<Term> {
+        let clauses = self.clauses_for_term(scrutinee)?;
+        let (index, fields) = clauses.of_term(scrutinee)?;
+        let clause = clauses.clause(index);
+        let name = clause.name.clone();
+        for arm in arms {
+            if arm.constructor != name {
+                continue;
+            }
+            let mut binders = Vec::new();
+            if fields.len() != clause.fields.len()
+                || arm.patterns.len() != clause.fields.len()
+                || !self.match_patterns(&clauses, &arm.patterns, &fields, &clause, &mut binders)
+            {
+                continue;
+            }
+            if binders.len() != arm.binders.len() {
+                return None;
+            }
+            let formals: Vec<(&str, &Term)> = arm
+                .binders
+                .iter()
+                .map(String::as_str)
+                .zip(binders.iter())
+                .collect();
+            let instantiated = crate::subst::instantiate_term(
+                &arm.term,
+                &formals,
+                &mut crate::subst::Fresh::default(),
+            )
+            .ok()?;
+            return Some(self.normalize_term(&instantiated, budget - 1));
+        }
+        None
+    }
+
+    fn clauses_for_sort(&self, sort: &SortName) -> Option<ast::Clauses> {
+        match sort {
+            SortName::Opaque(name) => self.containers.get(name).map(ast::Clauses::declared),
+            SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => self
+                .containers
+                .get(name)
+                .map(|data| ast::Clauses::declared(&crate::datatype::at(data, arguments))),
+            SortName::Seq(element) => Some(ast::Clauses::sequence((**element).clone())),
+            SortName::Product(left, right) => {
+                Some(ast::Clauses::product((**left).clone(), (**right).clone()))
+            }
+            SortName::Int => Some(ast::Clauses::Integer),
+            _ => None,
+        }
+    }
+
+    fn clauses_for_term(&self, term: &Term) -> Option<ast::Clauses> {
+        match term {
+            Term::Nil | Term::Cons(..) => Some(ast::Clauses::sequence(SortName::Any)),
+            Term::Pair(..) => Some(ast::Clauses::product(SortName::Any, SortName::Any)),
+            Term::Int(_) => Some(ast::Clauses::Integer),
+            Term::Var(name) | Term::Call(name, _) => {
+                let data = self.containers.values().find(|data| {
+                    data.constructors
+                        .iter()
+                        .any(|constructor| data.term_name(constructor) == *name)
+                })?;
+                Some(ast::Clauses::declared(data))
+            }
+            _ => None,
+        }
+    }
+
+    fn match_patterns(
+        &self,
+        clauses: &ast::Clauses,
+        patterns: &[Pattern],
+        values: &[Term],
+        clause: &ast::Clause,
+        out: &mut Vec<Term>,
+    ) -> bool {
+        if patterns.len() != clause.fields.len() || values.len() != clause.fields.len() {
+            return false;
+        }
+        for ((pattern, field), value) in patterns.iter().zip(&clause.fields).zip(values) {
+            if !self.match_pattern(pattern, value, &field.sort, out) {
+                return false;
+            }
+        }
+        let _ = clauses;
+        true
+    }
+
+    fn match_pattern(
+        &self,
+        pattern: &Pattern,
+        value: &Term,
+        sort: &SortName,
+        out: &mut Vec<Term>,
+    ) -> bool {
+        match pattern {
+            Pattern::Wild => true,
+            Pattern::Name(_) => {
+                out.push(value.clone());
+                true
+            }
+            Pattern::Ctor(name, fields) => {
+                let Some(clauses) = self.clauses_for_sort(sort) else {
+                    return false;
+                };
+                let Some(index) = clauses.position(name) else {
+                    return false;
+                };
+                let Some((value_index, values)) = clauses.of_term(value) else {
+                    return false;
+                };
+                if value_index != index {
+                    return false;
+                }
+                let clause = clauses.clause(index);
+                self.match_patterns(&clauses, fields, &values, &clause, out)
+            }
+        }
+    }
+}
+
+/// Normalize the index terms of imported `data` declarations before an importer registers them,
+/// so a definition in the imported file reaches the constraints and field indices it names.
+pub(crate) fn normalize_imported_data(datas: &mut [Data], imported: &[&Decl]) {
+    let containers: BTreeMap<Name, Data> = imported
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Decl::Data(data) => Some((data.name.clone(), data.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut normalizer = IndexNormalizer {
+        defs: BTreeMap::new(),
+        functions: BTreeMap::new(),
+        containers,
+    };
+    for declaration in imported {
+        normalizer.record(declaration);
+    }
+    for data in datas {
+        normalizer.normalize_data(data);
     }
 }
 

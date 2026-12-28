@@ -1,0 +1,6 @@
+# A definition call that unfolds to a symbol application does not reduce to a constructor term of
+# the index sort: a declared-sort index constraint compares constructors of its own sort.
+data Nat = zero | succ(Nat)
+symbol Raw : Nat -> Nat
+def Stay(n : Nat) : Nat = Raw(n)
+data Bad(A, n : Nat) = c at n = Stay(k)

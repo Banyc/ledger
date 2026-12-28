@@ -458,6 +458,31 @@ fn each_refusal_names_its_reason() {
              sort",
         ),
         (
+            "data_definition_index_symbol",
+            "Bad's constraint `n = Raw(k)` names Raw, which is no constructor of the index sort \
+             Nat: a declared-sort index compares constructors of its own sort",
+        ),
+        (
+            "data_definition_index_symbolic",
+            "Bad's constraint `n = Double(k)` names Double, which is no constructor of the index \
+             sort Nat: a declared-sort index compares constructors of its own sort",
+        ),
+        (
+            "data_definition_index_arity",
+            "Bad's constraint `n = Flip(k, k)` names Flip, which is no constructor of the index \
+             sort Nat: a declared-sort index compares constructors of its own sort",
+        ),
+        (
+            "data_definition_index_ill_sorted",
+            "bad's field writes Box(A, 3) and its term 3 has sort Int, and Box's term component 0 \
+             is Nat",
+        ),
+        (
+            "data_definition_index_constraint_sort",
+            "Bad's constraint `n = 3` writes 3, which is no constructor application at the index \
+             sort Nat: a declared-sort index compares constructors of its own sort",
+        ),
+        (
             "index_numeral_no_form",
             "3 is a numeral at the index sort Token, and Token has no numeral form: a numeral at a \
              declared sort reads its nullary and unary recursive constructors",
@@ -1016,6 +1041,11 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_multi_fresh_cancelling", "Bad"),
         ("data_index_constraint_constructor", "Bad"),
         ("data_index_constraint_constructor_applied", "Bad"),
+        ("data_definition_index_symbol", "Bad"),
+        ("data_definition_index_symbolic", "Bad"),
+        ("data_definition_index_arity", "Bad"),
+        ("data_definition_index_ill_sorted", "Bad"),
+        ("data_definition_index_constraint_sort", "Bad"),
         ("index_numeral_no_form", "Box"),
         ("index_numeral_negative", "Box"),
         ("data_multi_index_undetermined", "Bad"),

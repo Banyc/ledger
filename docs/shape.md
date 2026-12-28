@@ -704,6 +704,30 @@ under the pin. `tests/data/index_numeral.ledger` (`Three`, `Box`, `Vec_three_sel
 `the_index_numeral_builds_in_lean`; `index_numeral_no_form` and `index_numeral_negative` pin the two
 refusals.
 
+A definition call in a declared-sort constructor constraint or a computed field index is an index
+term: the scheduled declarations unfold macros (`Def`) by substituting their parameters and
+structural definitions (`Function`) by rewriting a constructor-headed matched argument through the
+arm it picks, recursively, before the constraint or field term is read as a constructor term. With
+`def Flip(n : Nat) : Nat = Nat_succ(n)`, `data Even(n : Nat) = ezero at n = Flip(k) |
+esucc(Even(k)) at n = Flip(k)` normalizes both constraints to `Nat_succ(k)` (so `ezero` introduces
+`k`, `esucc` binds it, and the laws, match refinement and fibre induction read the normalized
+constraint), and `Box(A, Double(Nat_zero))` normalizes the field index through the structural
+`Double` to `Nat.zero`. The normalized term is what the `data` declaration carries into
+`data_inj`/`data_disjoint`, match refinement, fibre `data_induction` and Lean emission. A call that
+still leaves a non-constructor term (`Raw(k)`), a recursive call on a symbolic variable (`Double(k)`),
+a wrong-arity call (`Flip(k, k)`) and a call at another sort whose result is no term at the target
+index (`Three(Nat_zero)` at `Nat`, unfolding to the integer `3`) stay refused; the exact messages are
+pinned below. `tests/data/definition_index_term.ledger` checks `19 checked, 0 refused`, pinned by
+`crates/cli/tests/data.rs::a_definition_call_index_term_checks_in_constraints_fields_and_laws` and
+emitted/built by
+`crates/certify/tests/data.rs::a_definition_index_term_emits_the_normalized_constraints_and_fields`
+and `the_definition_index_term_fixture_builds_in_lean`. A non-indexed law over a sort with a value
+parameter writes its value-parameter binders and ascribes the constructor equality in Lean, so its
+implicit parameter is in scope (`Box_box_injective {A : Type} {n : Nat}`). The refusal fixtures are
+`data_definition_index_symbol.ledger`, `data_definition_index_symbolic.ledger`,
+`data_definition_index_arity.ledger`, `data_definition_index_ill_sorted.ledger` and
+`data_definition_index_constraint_sort.ledger`.
+
 #### A sort alias
 
 `sort Name(params) = Sort` is a declaration that names a sort for reuse: `sort V0(A) = Vec(A,
@@ -2792,6 +2816,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a non-affine `Int` component constraint (`data_multi_fresh_non_affine`) | `<c>'s constraint `<n> = <term>` is not affine, and an Int index constraint is affine over Int variables and numerals` |
 | an `Int` component constraint whose fresh variable cancels (`data_multi_fresh_cancelling`) | `<c>'s constraint for component <n> mentions <v>, which no field's index binds, so it does not determine component <n>` |
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
+| a definition call in a declared-sort index constraint that leaves a non-constructor call (`data_definition_index_symbol`, `data_definition_index_symbolic`, `data_definition_index_arity`) | `<X>'s constraint `<n> = <term>` names <c>, which is no constructor of the index sort <S>: a declared-sort index compares constructors of its own sort` |
+| a definition call in a declared-sort index constraint at another sort (`data_definition_index_constraint_sort`) | `<X>'s constraint `<n> = <term>` writes <term>, which is no constructor application at the index sort <S>: a declared-sort index compares constructors of its own sort` |
+| a definition call in a computed field index whose normalized term has another sort (`data_definition_index_ill_sorted`) | `<c>'s field writes <sort> and its term <t> has sort <S>, and <F>'s term component <i> is <T>` |
 | a numeral at a declared index sort with no numeral form (`index_numeral_no_form`) | `<n> is a numeral at the index sort <S>, and <S> has no numeral form: a numeral at a declared sort reads its nullary and unary recursive constructors` |
 | a negative numeral at a declared index sort (`index_numeral_negative`) | `<n> is a negative numeral at the index sort <S>, and a numeral at <S> is nonnegative` |
 | a cyclic sort alias (`alias_cycle_self`, `alias_cycle_mutual`) | `sort <S> is cyclic: <S> -> <S>` or `sort <A> is cyclic: <A> -> <B> -> <A>` |

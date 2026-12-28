@@ -881,6 +881,40 @@ fn a_dependent_match_on_a_compound_scrutinee_refines_the_result_sort() {
     }
 }
 
+/// A definition call as an index term: `Flip` and `Double` normalize to constructor terms in a
+/// declared-sort constraint and a computed field index, and the normalized term carries through
+/// `data_inj`/`data_disjoint`, match refinement, fibre induction and the laws.
+#[test]
+fn a_definition_call_index_term_checks_in_constraints_fields_and_laws() {
+    let file = tree("data/definition_index_term.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   def   Flip",
+        "ok   data   Even",
+        "ok   lemma Even_esucc_inj",
+        "ok   lemma Even_apart",
+        "ok   fun    Even_count",
+        "ok   lemma Even_count_esucc",
+        "ok   lemma Even_count_ezero",
+        "ok   fun    Even_keep",
+        "ok   fun    Even_empty",
+        "ok   lemma Even_fibre",
+        "ok   fun    Double",
+        "ok   data   Box",
+        "ok   data   Wrap",
+        "ok   data   WrapFlip",
+        "ok   data   WrapDouble",
+        "ok   fun    Unwrap",
+        "ok   lemma Unwrap_wrap",
+        "ok   lemma Wrap_box",
+        "19 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A numeral at a declared-sort index reads the index sort's constructor chain in every position:
 /// a `data` field sort, a constructor constraint, a lemma statement, a definition signature and an
 /// indexed-family term application.
