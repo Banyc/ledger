@@ -1,0 +1,4 @@
+# A fresh index variable has one sort: `k` is a Nat in the first index component and an Int in the
+# second, so the tuple-indexed constraint does not introduce one variable.
+data Nat = zero | succ(Nat)
+data Bad(A, n : Nat, m : Int) = c at n = Nat_succ(k), m = k + 1

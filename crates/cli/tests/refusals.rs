@@ -426,6 +426,21 @@ fn each_refusal_names_its_reason() {
              constructor-introduced index variable has one sort",
         ),
         (
+            "data_multi_fresh_sort",
+            "c's constraint `m = k + 1` uses k at both Nat and Int: a constructor-introduced index \
+             variable has one sort",
+        ),
+        (
+            "data_multi_fresh_non_affine",
+            "c's constraint `n = k * k` is not affine, and an Int index constraint is affine over \
+             Int variables and numerals",
+        ),
+        (
+            "data_multi_fresh_cancelling",
+            "c's constraint for component n mentions k, which no field's index binds, so it does \
+             not determine component n",
+        ),
+        (
             "data_index_constraint_constructor",
             "Bad's constraint `n = Other_here` names Other_here, which constructs Other, and the \
              index sort Flag is not Other: a declared-sort index compares constructors of its own \
@@ -974,6 +989,9 @@ fn a_data_refusal_names_the_declaration_it_refuses() {
         ("data_index_malformed", "Bad"),
         ("data_index_fresh_sort", "Bad"),
         ("data_index_fresh_inconsistent", "Bad"),
+        ("data_multi_fresh_sort", "Bad"),
+        ("data_multi_fresh_non_affine", "Bad"),
+        ("data_multi_fresh_cancelling", "Bad"),
         ("data_index_constraint_constructor", "Bad"),
         ("data_index_constraint_constructor_applied", "Bad"),
         ("index_numeral_no_form", "Box"),

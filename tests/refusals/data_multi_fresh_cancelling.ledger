@@ -1,0 +1,3 @@
+# A fresh Int index variable that cancels in a component constraint (`k - k` has coefficient zero):
+# the constraint does not determine that component.
+data Bad(A, n : Int, m : Int) = c at n = k - k, m = 0

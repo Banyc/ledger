@@ -1,0 +1,90 @@
+# Every component of a tuple-indexed family can introduce a fresh index variable, in the
+# declared-sort form and in the affine `Int` form. `docs/shape.md` §2.4 states the fresh
+# index-variable form, its laws and its emission.
+data Nat = zero | succ(Nat)
+
+# Two fresh declared-sort variables, one in each index component.
+data PairIdx(A, x : Nat, y : Nat) = mk at x = Nat_succ(k), y = Nat_succ(j)
+
+# One fresh declared-sort variable shared by both index components.
+data PairShared(A, x : Nat, y : Nat) = both at x = Nat_succ(k), y = Nat_succ(k)
+
+# Affine fresh `Int` variables across components: one shared `k` determines both components.
+data IPair(n : Int, m : Int) = ip at n = k * 2, m = k + 1
+
+# A recursive family whose base constructor introduces a fresh variable in one component and a
+# constant in the other, and whose step constructor binds both component variables in its recursive
+# field.
+data PairRec(A, x : Nat, y : Nat) =
+  rzero at x = Nat_succ(k), y = Nat_zero |
+  rsucc(A, PairRec(A, j, k)) at x = Nat_succ(j), y = Nat_succ(k)
+
+# Applications solve each component's fresh variable against the expected index tuple.
+def PairIdx_at(k : Nat, j : Nat) : PairIdx(A, Nat_succ(k), Nat_succ(j)) = PairIdx_mk
+def PairShared_at(k : Nat) : PairShared(A, Nat_succ(k), Nat_succ(k)) = PairShared_both
+def IPair_at(k : Int) : IPair(k * 2, k + 1) = IPair_ip
+def IPair_six : IPair(6, 4) = IPair_ip
+
+lemma PairIdx_at_self(k : Nat, j : Nat, v : PairIdx(A, Nat_succ(k), Nat_succ(j))):
+  given 1: v = PairIdx_mk
+  prove: v = PairIdx_mk
+  proof:
+    2. v = PairIdx_mk by hypothesis(1)
+
+lemma IPair_at_self(k : Int, v : IPair(k * 2, k + 1)):
+  given 1: v = IPair_ip
+  prove: v = IPair_ip
+  proof:
+    2. v = IPair_ip by hypothesis(1)
+
+# The recursive constructor is injective in its fields, and the two constructors are apart by the
+# second component's index constraint.
+lemma PairRec_rsucc_inj(a : A, xs : PairRec(A, j, k), b : A, ys : PairRec(A, j, k)):
+  given 1: PairRec_rsucc(a, xs) = PairRec_rsucc(b, ys)
+  prove: a = b && xs = ys
+  proof:
+    2. a = b && xs = ys by data_inj(1)
+
+lemma PairRec_apart(a : A, xs : PairRec(A, j, k)):
+  given 1: PairRec_rzero = PairRec_rsucc(a, xs)
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+# Match refinement reads both components: each arm at its own constraint tuple.
+def PairRec_keep(v : PairRec(A, x, y)) : PairRec(A, x, y) =
+  match v with
+  | rzero => PairRec_rzero
+  | rsucc(a, xs) => PairRec_rsucc(a, xs)
+
+# Both arms are unreachable at the impossible index tuple `(Nat_zero, Nat_succ(k))`.
+def PairRec_empty(v : PairRec(A, Nat_zero, Nat_succ(k))) : Nat =
+  match v with
+  | rzero => absurd
+  | rsucc(a, xs) => absurd
+
+# A structural definition over the multi-index family, and its recursive equation.
+def PairRec_count(v : PairRec(A, x, y)) : Nat =
+  match v with
+  | rzero => Nat_zero
+  | rsucc(a, xs) => Nat_succ(PairRec_count(xs))
+
+lemma PairRec_count_rsucc(a : A, xs : PairRec(A, j, k)):
+  prove: PairRec_count(PairRec_rsucc(a, xs)) = Nat_succ(PairRec_count(xs))
+  proof:
+    1. PairRec_count(PairRec_rsucc(a, xs)) = Nat_succ(PairRec_count(xs)) by eq_refl
+
+# Fibre induction binds the base constructor's fresh variable over the first component's sort, and
+# the step constructor's variables over both component sorts.
+lemma PairRec_fibre(x : Nat, y : Nat):
+  given 1: all k in Nat: PairRec_count(PairRec_rzero) = PairRec_count(PairRec_rzero) && Nat_succ(k) = Nat_succ(k) && Nat_zero = Nat_zero
+  given 2: all j in Nat: all k in Nat: all a in A: all xs in PairRec(A, j, k): (PairRec_count(xs) = PairRec_count(xs) && j = j && k = k) => (PairRec_count(PairRec_rsucc(a, xs)) = PairRec_count(PairRec_rsucc(a, xs)) && Nat_succ(j) = Nat_succ(j) && Nat_succ(k) = Nat_succ(k))
+  prove: all v in PairRec(A, x, y): PairRec_count(v) = PairRec_count(v) && x = x && y = y
+  proof:
+    3. all v in PairRec(A, x, y): PairRec_count(v) = PairRec_count(v) && x = x && y = y by data_induction(1, 2, P = PairRec_count(v) = PairRec_count(v) && x = x && y = y)
+
+lemma IPair_six_at(v : IPair(6, 4)):
+  given 1: v = IPair_ip
+  prove: v = IPair_ip
+  proof:
+    2. v = IPair_ip by hypothesis(1)

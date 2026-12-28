@@ -1,0 +1,3 @@
+# A fresh Int index variable in a non-affine component constraint (`k * k`): only the affine form
+# is introduced in a tuple-indexed family.
+data Bad(A, n : Int, m : Int) = c at n = k * k, m = k + 1

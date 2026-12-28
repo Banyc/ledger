@@ -64,6 +64,45 @@ variable used at two component sorts, a cancelling constraint and a non-affine `
 constraint stay refused with pinned messages. Fixture `tests/data/multi_index_fresh.ledger` pinned
 in the CLI and certify tests with a Lean build.
 
+## X1 measured
+
+**Landed.** `ast::constructor_fresh_vars` now reads every component constraint independently, each
+fresh variable typed at that component's index sort; `Data::refusal_with` validates each component
+through `check_declared_index_term` / `check_carrier_index_term` / `int_index_affine` with one
+shared fresh-variable sort table; `resolve_multi_constraints` keeps fresh terms in the resolved
+constraints, and the emitter allocates a fresh term metavariable per fresh variable, solves the
+`Int` component equations component by component, and writes each solved implicit argument
+(`IPair.ip (k := 3)`), while declared-sort fresh variables stay implicit in each component's Lean
+index binder. Kernel constructor application, `data_inj`, `data_disjoint`, match
+refinement/`absurd` and fibre `data_induction` already read the index tuple component by component
+and now receive every component's fresh variables from `constructor_fresh_vars`.
+
+**Fixture.** `tests/data/multi_index_fresh.ledger` checks `19 checked, 0 refused, 0 attributed`:
+`PairIdx` (two fresh declared-sort variables), `PairShared` (one shared fresh declared-sort
+variable), `IPair` (affine fresh `Int` variables across components, including shared `k`),
+`PairRec` (fresh base component, recursive step binding both components, `data_inj`,
+`data_disjoint`, match refinement, impossible arm, structural definition and fibre induction), and
+applications at symbolic and concrete indices. It is pinned by
+`crates/cli/tests/data.rs::a_multi_index_fresh_family_checks_with_its_laws_and_fibre`, emitted by
+`crates/certify/tests/data.rs::a_multi_index_fresh_family_emits_its_indexed_inductives_and_laws`,
+and builds under the pin in
+`crates/certify/tests/data.rs::the_multi_index_fresh_family_builds_in_lean`.
+
+**Refusals pinned.** `tests/refusals/data_multi_fresh_sort.ledger`: `c's constraint `m = k + 1`
+uses k at both Nat and Int: a constructor-introduced index variable has one sort`.
+`tests/refusals/data_multi_fresh_non_affine.ledger`: `c's constraint `n = k * k` is not affine, and
+an Int index constraint is affine over Int variables and numerals`.
+`tests/refusals/data_multi_fresh_cancelling.ledger`: `c's constraint for component n mentions k,
+which no field's index binds, so it does not determine component n`. The existing missing/unbound
+component fixtures (`data_multi_index_undetermined`, `data_multi_index_tuple`,
+`data_multi_index_malformed`) are unchanged.
+
+**Counts.** No `std/` file changed and no law was added or weakened: after the change the binary
+still reports `63 files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5
+primitives, 0 unbacked` (baseline `2e6859a2`, next19 plan `cb682d35`), so `README.md`, `docs/` and
+`crates/cli/tests/tree.rs` counts are unchanged. `certify: run` (the changed emitter and fixture
+Lean build run under the pin).
+
 ## 2. A declared data index sort at concrete sort arguments
 
 Generalize `Data::index_data`: a declared data sort applied to any first-order sort arguments

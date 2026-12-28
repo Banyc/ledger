@@ -815,6 +815,40 @@ fn an_int_fresh_index_checks_with_its_applications_laws_and_fibre() {
     }
 }
 
+/// Fresh index variables in every component: the declared-sort and affine `Int` forms, applications
+/// solving each component, `data_inj`/`data_disjoint`, match refinement and absurdity, a structural
+/// definition and fibre induction binding every component's fresh variable.
+#[test]
+fn a_multi_index_fresh_family_checks_with_its_laws_and_fibre() {
+    let file = tree("data/multi_index_fresh.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   PairIdx",
+        "ok   data   PairShared",
+        "ok   data   IPair",
+        "ok   data   PairRec",
+        "ok   def   PairIdx_at",
+        "ok   def   PairShared_at",
+        "ok   def   IPair_at",
+        "ok   def   IPair_six",
+        "ok   lemma PairIdx_at_self",
+        "ok   lemma IPair_at_self",
+        "ok   lemma PairRec_rsucc_inj",
+        "ok   lemma PairRec_apart",
+        "ok   fun    PairRec_keep",
+        "ok   fun    PairRec_empty",
+        "ok   fun    PairRec_count",
+        "ok   lemma PairRec_count_rsucc",
+        "ok   lemma PairRec_fibre",
+        "ok   lemma IPair_six_at",
+        "19 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A numeral at a declared-sort index reads the index sort's constructor chain in every position:
 /// a `data` field sort, a constructor constraint, a lemma statement, a definition signature and an
 /// indexed-family term application.

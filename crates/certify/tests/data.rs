@@ -1414,6 +1414,95 @@ fn the_int_fresh_index_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// Fresh index variables in every component of a tuple-indexed family emit each inductive with its
+/// per-component implicit index arguments, their laws and principles, the affine `Int` constructor
+/// solved at concrete and symbolic indices, and the structural definitions and fibre lemma.
+#[test]
+fn a_multi_index_fresh_family_emits_its_indexed_inductives_and_laws() {
+    let scratch = Scratch::new("multi-index-fresh-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/multi_index_fresh.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the multi-index fresh fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("multi_index_fresh.lean")).expect("the module is written");
+    for line in [
+        "inductive PairIdx (A : Type) : Nat → Nat → Type where\n",
+        "  | mk : {k : Nat} → {j : Nat} → PairIdx A (Nat.succ k) (Nat.succ j)\n",
+        "inductive PairShared (A : Type) : Nat → Nat → Type where\n",
+        "  | both : {k : Nat} → PairShared A (Nat.succ k) (Nat.succ k)\n",
+        "inductive IPair : ℤ → ℤ → Type where\n",
+        "  | ip : {k : ℤ} → IPair (k * 2) (k + 1)\n",
+        "inductive PairRec (A : Type) : Nat → Nat → Type where\n",
+        "  | rzero : {k : Nat} → PairRec A (Nat.succ k) Nat.zero\n",
+        "  | rsucc : {j : Nat} → {k : Nat} → A → PairRec A j k → PairRec A (Nat.succ j) (Nat.succ k)\n",
+        "theorem PairIdx_mk_injective",
+        "theorem PairIdx_cases",
+        "theorem PairIdx_principle",
+        "theorem PairShared_both_injective",
+        "theorem PairShared_cases",
+        "theorem IPair_ip_injective",
+        "theorem IPair_cases",
+        "theorem IPair_principle",
+        "theorem PairRec_rsucc_injective",
+        "theorem PairRec_rzero_rsucc_apart",
+        "theorem PairRec_cases",
+        "theorem PairRec_principle",
+        "def PairRec_keep",
+        "def PairRec_empty",
+        "nomatch v",
+        "def PairRec_count",
+        "theorem PairRec_fibre",
+        "Datatype.IPair.ip (k := k)",
+        "Datatype.IPair.ip (k := 3)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The multi-index fresh fixture builds under the pin: each indexed inductive with its per-component
+/// fresh implicit index arguments, its laws and principle, the affine `Int` constructor application
+/// at a concrete index, the structural definitions, the impossible arm and the fibre lemma typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_multi_index_fresh_family_builds_in_lean() {
+    let scratch = Scratch::new("multi-index-fresh-lean");
+    let (_, module) = certified_direct(&scratch, "multi_index_fresh.ledger", "multi_index_fresh");
+    for line in [
+        "inductive PairIdx (A : Type) : Nat → Nat → Type where",
+        "| mk : {k : Nat} → {j : Nat} → PairIdx A (Nat.succ k) (Nat.succ j)",
+        "inductive PairShared (A : Type) : Nat → Nat → Type where",
+        "| both : {k : Nat} → PairShared A (Nat.succ k) (Nat.succ k)",
+        "inductive IPair : ℤ → ℤ → Type where",
+        "| ip : {k : ℤ} → IPair (k * 2) (k + 1)",
+        "inductive PairRec (A : Type) : Nat → Nat → Type where",
+        "| rzero : {k : Nat} → PairRec A (Nat.succ k) Nat.zero",
+        "| rsucc : {j : Nat} → {k : Nat} → A → PairRec A j k → PairRec A (Nat.succ j) (Nat.succ k)",
+        "theorem PairIdx_cases",
+        "theorem PairIdx_principle",
+        "theorem PairShared_cases",
+        "theorem PairShared_principle",
+        "theorem IPair_cases",
+        "theorem IPair_principle",
+        "theorem PairRec_rsucc_injective",
+        "theorem PairRec_rzero_rsucc_apart",
+        "theorem PairRec_cases",
+        "theorem PairRec_principle",
+        "def PairRec_keep",
+        "def PairRec_empty",
+        "nomatch v",
+        "def PairRec_count",
+        "theorem PairRec_fibre",
+        "Datatype.IPair.ip (k := k)",
+        "Datatype.IPair.ip (k := 3)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The fresh-index-variable `Fin` family builds under the pin: its indexed inductive with the
 /// implicit `{k : Nat}` constructor binder, its laws, recursor principle, structural definition,
 /// impossible-arm `nomatch` and fibre induction all typecheck.

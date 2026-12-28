@@ -727,34 +727,47 @@ is refused (`sort Bad's right-hand side is Box_box, and Box_box is a constructor
 sort`) and a right-hand side that is no sort expression is a parser refusal (`a declaration was
 expected`).
 
-#### A constructor's result index introduces a fresh index variable (the `Fin` and `Int` forms)
+#### A constructor's result index introduces a fresh index variable (the `Fin`, `Int` and tuple forms)
 
 A variable in a declared-sort index constraint that **no field binds** is a constructor-introduced
 (implicitly quantified) index variable: `data Nat = zero | succ(Nat)`, `data Fin(A, n : Nat) =
 fzero at n = Nat_succ(k) | fsucc(Fin(A, k)) at n = Nat_succ(k)`. `fzero`'s constraint names the
 fresh `k` at the index sort, so `Fin_fzero` has sort `Fin(A, Nat_succ(k))` for any `k`; `fsucc`'s
 recursive field `Fin(A, k)` binds `k` as before and its constraint determines `Nat_succ(k)`. The
-freshness is structural (`ast::constructor_fresh_vars` is the variables of the constraint no field's
-index binds, typed at the index sort) and the constraint's constructors type each fresh variable at
-its position: `Bag_badd(Bag_bempty, k)` refuses `k` at the payload sort `A` rather than the index
-sort `Bag A`, and `Bag_badd(k, k)` refuses one variable at two sorts.
+freshness is structural (`ast::constructor_fresh_vars` is the variables of every component's
+constraint no field binds, each typed at that component's index sort): for a tuple-indexed family
+`data PairIdx(A, x : Nat, y : Nat) = mk at x = Nat_succ(k), y = Nat_succ(j)` `mk` introduces two
+fresh declared-sort variables, and `data PairShared(A, x : Nat, y : Nat) = both at x = Nat_succ(k),
+y = Nat_succ(k)` introduces one shared fresh variable typed at the one sort both components name.
+The constraint's constructors type each fresh variable at its position: `Bag_badd(Bag_bempty, k)`
+refuses `k` at the payload sort `A` rather than the index sort `Bag A`, `Bag_badd(k, k)` refuses
+one variable at two sorts, and a tuple-indexed fresh variable used at two different component sorts
+(`data Bad(A, n : Nat, m : Int) = c at n = Nat_succ(k), m = k + 1`) refuses `c's constraint `m = k +
+1` uses k at both Nat and Int: a constructor-introduced index variable has one sort`.
 
 At an `Int` index the same variable is introduced when the constraint is affine over `Int` variables
 and numerals: `data Step(n : Int) = here at n = k * 2 | next(Step(k)) at n = k + 1` and
 `data Window(n : Int) = win at n = k + k` introduce `k` at `Int`, so `Step_here` has sort
-`Step(k * 2)` and `Window_win` has sort `Window(k + k)`. A constraint whose fresh variable cancels
-(coefficient zero) keeps `data_index_undetermined`, a non-affine constraint (or product of
+`Step(k * 2)` and `Window_win` has sort `Window(k + k)`. A tuple of `Int` components introduces
+affine fresh variables in each component, including one variable shared across components:
+`data IPair(n : Int, m : Int) = ip at n = k * 2, m = k + 1` has `IPair_ip` at `IPair(k * 2, k +
+1)`. A constraint whose fresh variable cancels (coefficient zero) keeps `data_index_undetermined`
+on a single index and `c's constraint for component n mentions k, which no field's index binds, so
+it does not determine component n` on a tuple component, a non-affine constraint (or product of
 variables) is refused as `... is not affine, and an Int index constraint is affine over Int
 variables and numerals`, and a term outside integer arithmetic is refused as `... writes <term>,
 and an Int index constraint is integer arithmetic over Int variables and numerals`. A constructor
 application allocates a fresh term metavariable for each constructor-introduced variable and unifies
-it with the expected result index; the affine solver solves `k * 2 = 6` as `k = 3` and `k * 2 =
-j * 2` as `k = j`, and compares affine indices up to ring equality (`k * 2` and `k + k`).
-`data_inj`, `data_disjoint`, match refinement works by the same refinement, `absurd` accepts an arm
-whose affine index equation has no integer solution (`affine_conflict`), and fibre `data_induction`
-binds the fresh variable over `Int` in each constructor's step. The emitted Lean builds the
+it with the expected result index tuple component by component; the affine solver solves `k * 2 =
+6` as `k = 3`, `k * 2 = j * 2` as `k = j`, and the two tuple equations `n = k * 2`, `m = k + 1`
+jointly for the shared `k`, and compares affine indices up to ring equality (`k * 2` and `k + k`).
+`data_inj`, `data_disjoint`, match refinement works by the same independent component refinement,
+`absurd` accepts an arm whose affine index equation has no integer solution (`affine_conflict`) or
+whose declared-sort component is apart, and fibre `data_induction` binds every component's fresh
+variable over that component's index sort in each constructor's step. The emitted Lean builds the
 implicit index arguments explicitly when the solved term is a closed or local Lean term, so
-`Step_here` at `Step(6)` writes `(Step.here (k := 3) : Step 6)`.
+`Step_here` at `Step(6)` writes `(Step.here (k := 3) : Step 6)` and `IPair_ip` at `IPair(6, 4)`
+writes `(IPair.ip (k := 3) : IPair 6 4)`.
 
 Lean emission writes `inductive Fin (A : Type) : Nat → Type where | fzero : {k : Nat} → Fin A
 (Nat.succ k) | fsucc : {k : Nat} → Fin A k → Fin A (Nat.succ k)`, with `Fin_fzero_injective`
@@ -775,7 +788,21 @@ refused`, pinned by
 `crates/cli/tests/data.rs::an_int_fresh_index_checks_with_its_applications_laws_and_fibre` and
 emitted/built by
 `crates/certify/tests/data.rs::an_int_fresh_index_emits_its_indexed_inductives_and_laws` and
-`the_int_fresh_index_builds_in_lean`.
+`the_int_fresh_index_builds_in_lean`. The tuple form emits each fresh implicit index binder per
+component: `inductive PairIdx (A : Type) : Nat → Nat → Type where | mk : {k : Nat} → {j : Nat} →
+PairIdx A (Nat.succ k) (Nat.succ j)`, `inductive PairShared (A : Type) : Nat → Nat → Type where |
+both : {k : Nat} → PairShared A (Nat.succ k) (Nat.succ k)` and `inductive IPair : ℤ → ℤ → Type
+where | ip : {k : ℤ} → IPair (k * 2) (k + 1)`; the recursive `PairRec` emits `| rzero : {k : Nat} →
+PairRec A (Nat.succ k) Nat.zero` and `| rsucc : {j : Nat} → {k : Nat} → A → PairRec A j k →
+PairRec A (Nat.succ j) (Nat.succ k)`. `tests/data/multi_index_fresh.ledger` checks `19 checked, 0
+refused`: `PairIdx`/`PairShared`/`IPair` applications, `PairRec` with `data_inj`, `data_disjoint`,
+match refinement and impossible-arm `absurd`, a structural definition and fibre induction binding
+both component variables, crossing `PairIdx`/`PairShared`/`IPair` and `PairRec` into Lean's indexed
+inductives, cases, principles, `nomatch`, and solved `(k := 3)` arguments; pinned by
+`crates/cli/tests/data.rs::a_multi_index_fresh_family_checks_with_its_laws_and_fibre` and
+emitted/built by
+`crates/certify/tests/data.rs::a_multi_index_fresh_family_emits_its_indexed_inductives_and_laws`
+and `the_multi_index_fresh_family_builds_in_lean`.
 
 A constructor application infers its result index from its recursive fields: `vcons(x, xs)` has
 sort `Vec(A, k + 1)` when `xs : Vec(A, k)`, and a term whose index does not match a constructor's
@@ -901,8 +928,13 @@ component m is undetermined`, a recursive index tuple whose variable no componen
 determines is refused with `c's recursive field index tuple binds j, and its constraints do not
 mention it, so they do not determine component m`, and a recursive field whose index tuple has the
 wrong arity is refused with `c's recursive field writes Bad(A, k), and a recursive field is at a
-local index variable tuple of 2 component(s)`. `tests/refusals/data_multi_index_undetermined.ledger`,
-`data_multi_index_tuple.ledger` and `data_multi_index_malformed.ledger` pin those messages.
+local index variable tuple of 2 component(s)`. A variable in a component constraint that no field
+binds is a fresh constructor-introduced index variable typed at that component's index sort (the
+`Fin`/`Int`/tuple form above), so `PairIdx`, `PairShared`, `IPair` and `PairRec` in
+`tests/data/multi_index_fresh.ledger` check `19 checked, 0 refused`, pinned in
+`crates/cli/tests/data.rs` and emitted/built in `crates/certify/tests/data.rs`.
+`tests/refusals/data_multi_index_undetermined.ledger`, `data_multi_index_tuple.ledger` and
+`data_multi_index_malformed.ledger` pin the missing and unbound component messages.
 `tests/data/indexed_multi.ledger` states `Pair` with its injectivity, disjointness, structural
 recursion and fibre induction, `Id` with its match refinement and fibre induction, and an
 `Int`-tuple `IPair(A, 0, 1)` sort (`16 checked, 0 refused`), pinned in `crates/cli/tests/data.rs`
@@ -2722,6 +2754,9 @@ Each of these is a refusal with a message, not a silent pass:
 | a constructor-introduced `Int` index term outside integer arithmetic (`data_index_fresh_outside`) | `<c>'s constraint `<n> = <term>` writes <term>, and an Int index constraint is integer arithmetic over Int variables and numerals` |
 | a constructor-introduced index variable at a sort other than the index sort (`data_index_fresh_sort`) | `<X>'s constraint `<n> = <term>` introduces <v> at sort <S>, and the index sort is <I>: a constructor-introduced index variable is typed at the index sort` |
 | a constructor-introduced index variable used at two sorts in one constraint (`data_index_fresh_inconsistent`) | `<X>'s constraint `<n> = <term>` uses <v> at both <S> and <T>: a constructor-introduced index variable has one sort` |
+| a constructor-introduced index variable used at two different component sorts (`data_multi_fresh_sort`) | `<c>'s constraint `<m> = <term>` uses <v> at both <S> and <T>: a constructor-introduced index variable has one sort` |
+| a non-affine `Int` component constraint (`data_multi_fresh_non_affine`) | `<c>'s constraint `<n> = <term>` is not affine, and an Int index constraint is affine over Int variables and numerals` |
+| an `Int` component constraint whose fresh variable cancels (`data_multi_fresh_cancelling`) | `<c>'s constraint for component <n> mentions <v>, which no field's index binds, so it does not determine component <n>` |
 | a declared-sort index constraint naming a constructor of another sort (`data_index_constraint_constructor`, `data_index_constraint_constructor_applied`) | `<X>'s constraint `<n> = <term>` names <c>, which constructs <Y>, and the index sort <S> is not <Y>: a declared-sort index compares constructors of its own sort` |
 | a numeral at a declared index sort with no numeral form (`index_numeral_no_form`) | `<n> is a numeral at the index sort <S>, and <S> has no numeral form: a numeral at a declared sort reads its nullary and unary recursive constructors` |
 | a negative numeral at a declared index sort (`index_numeral_negative`) | `<n> is a negative numeral at the index sort <S>, and a numeral at <S> is nonnegative` |

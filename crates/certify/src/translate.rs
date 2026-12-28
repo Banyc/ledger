@@ -1288,21 +1288,29 @@ impl<'a> Ctx<'a> {
                 .unwrap_or_else(|| data.params.iter().cloned().map(Sort::Opaque).collect());
             let index_sort = data.indices.first().map(|index| index.sort.clone());
             let mut fresh_arguments: Vec<(Name, Term)> = Vec::new();
-            if !fresh_vars.is_empty()
-                && matches!(&index_sort, Some(SortName::Int))
+            let int_fresh = fresh_vars
+                .iter()
+                .any(|(_, sort)| matches!(sort, SortName::Int));
+            if int_fresh
                 && let Some(terms) = &expected_terms
                 && terms.len() == data.term_arity()
             {
                 let mut temporary = self.sorts.clone();
                 let mut bindings = BTreeMap::new();
                 let mut metas = Vec::new();
-                for (variable, _) in &fresh_vars {
+                for (variable, sort) in &fresh_vars {
                     let meta = temporary.fresh_term();
                     bindings.insert(variable.clone(), meta.clone());
-                    metas.push((variable.clone(), meta));
+                    metas.push((variable.clone(), sort.clone(), meta));
                 }
                 let mut solved_all = true;
                 for (component, constraint) in constructor.constraints.iter().enumerate() {
+                    if !matches!(
+                        data.indices.get(component).map(|index| &index.sort),
+                        Some(SortName::Int)
+                    ) {
+                        continue;
+                    }
                     let Ok(term) = kernel::datatype::substitute_index(&constraint.value, &bindings)
                     else {
                         solved_all = false;
@@ -1319,7 +1327,10 @@ impl<'a> Ctx<'a> {
                     }
                 }
                 if solved_all {
-                    for (variable, meta) in metas {
+                    for (variable, sort, meta) in metas {
+                        if !matches!(sort, SortName::Int) {
+                            continue;
+                        }
                         let resolved = temporary.resolve_term(&meta);
                         if self.fresh_term_ready(&temporary, &resolved) {
                             fresh_arguments.push((variable, resolved));
