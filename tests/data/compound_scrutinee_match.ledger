@@ -1,0 +1,87 @@
+# A dependent `match` on a constructor-headed compound scrutinee refines the result sort through
+# the constructor's equality with each arm's pattern: a matching constructor arm reads its fields
+# unified with the scrutinee's fields, an impossible constructor arm accepts `absurd`, and a
+# non-dependent compound match keeps checking. `docs/shape.md` §2.4 states the form.
+carrier A
+
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+data Box(n : Nat) = box
+
+data Choice = left | right(Nat)
+
+def BoxOf(n : Nat) : Box(n) =
+  match n with
+  | zero => Box_box
+  | succ(m) => Box_box
+
+def IdVec(n : Nat, v : Vec(A, n)) : Vec(A, n) =
+  match v with
+  | vnil => Vec_vnil
+  | vcons(x, xs) => Vec_vcons(x, xs)
+
+# `succ(j)` on `Nat_succ(k)` has `j = k`: the arm body is read at `Vec(A, Nat_succ(k))`, and the
+# impossible `zero` arm writes `absurd`.
+lemma Shift_arm(k : Nat, a : A, v : Vec(A, k)):
+  prove: (match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vcons(a, IdVec(j, v))) = Vec_vcons(a, IdVec(k, v))
+  proof:
+    1. (match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vcons(a, IdVec(j, v))) = Vec_vcons(a, IdVec(k, v)) by eq_refl
+
+# The product constructor `pair(k, Nat_succ(k))` unifies `x = k` with the `pair(x, y)` arm.
+lemma PairKeep_arm(k : Nat, v : Vec(A, k)):
+  prove: (match pair(k, Nat_succ(k)) with | pair(x, y) => IdVec(x, v)) = IdVec(k, v)
+  proof:
+    1. (match pair(k, Nat_succ(k)) with | pair(x, y) => IdVec(x, v)) = IdVec(k, v) by eq_refl
+
+# The exact dependent result sort example: `absurd` on the impossible `zero` arm and `Vec_vnil` on
+# `Nat_succ(k)`'s `succ` arm.
+lemma Compound_nil(k : Nat, x : A):
+  prove: (match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vnil) = Vec_vnil
+  proof:
+    1. (match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vnil) = Vec_vnil by eq_refl
+
+# A nullary constructor scrutinee is constructor-headed too, and the sequence `cons` head unifies
+# its head binder with the scrutinee's element.
+lemma Zero_scrutinee(x : A):
+  prove: (match Nat_zero with | zero => Vec_vnil | succ(j) => absurd) = Vec_vnil
+  proof:
+    1. (match Nat_zero with | zero => Vec_vnil | succ(j) => absurd) = Vec_vnil by eq_refl
+
+lemma Seq_head(k : Nat):
+  prove: (match [k] with | nil => absurd | cons(x, xs) => x) = k
+  proof:
+    1. (match [k] with | nil => absurd | cons(x, xs) => x) = k by eq_refl
+
+# An indexed constructor scrutinee refines the result fibre and its field binders.
+lemma Vec_scrutinee(a : A, xs : Vec(A, k)):
+  prove: (match Vec_vcons(a, xs) with | vnil => absurd | vcons(x, ys) => Vec_vcons(x, ys)) = Vec_vcons(a, xs)
+  proof:
+    1. (match Vec_vcons(a, xs) with | vnil => absurd | vcons(x, ys) => Vec_vcons(x, ys)) = Vec_vcons(a, xs) by eq_refl
+
+# The arm result sort reads in the enclosing scope: `BoxOf(j)` under `j = k` is `Box(k)`.
+lemma Box_scrutinee(k : Nat):
+  prove: (match Nat_succ(k) with | zero => BoxOf(Nat_zero) | succ(j) => BoxOf(j)) = BoxOf(k)
+  proof:
+    1. (match Nat_succ(k) with | zero => BoxOf(Nat_zero) | succ(j) => BoxOf(j)) = BoxOf(k) by eq_refl
+
+# A non-dependent compound match keeps checking, including a nested pattern the scrutinee's field
+# does not determine: the emitted Lean is a `match` over the normalized scrutinee.
+def Pick(c : Choice, k : Nat) : Int =
+  match c with
+  | left => (match Nat_succ(k) with
+      | zero => 1
+      | succ(zero()) => 2
+      | succ(succ(j)) => 3)
+  | right(m) => 0
+
+lemma Nested_compound(k : Nat):
+  prove: (match Nat_succ(k) with | zero => 1 | succ(zero()) => 2 | succ(succ(j)) => 3) = (match Nat_succ(k) with | zero => 1 | succ(zero()) => 2 | succ(succ(j)) => 3)
+  proof:
+    1. (match Nat_succ(k) with | zero => 1 | succ(zero()) => 2 | succ(succ(j)) => 3) = (match Nat_succ(k) with | zero => 1 | succ(zero()) => 2 | succ(succ(j)) => 3) by eq_refl
+
+lemma Pick_right(m : Nat, k : Nat):
+  prove: Pick(Choice_right(m), k) = 0
+  proof:
+    1. Pick(Choice_right(m), k) = 0 by eq_refl

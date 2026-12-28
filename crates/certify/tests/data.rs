@@ -1800,6 +1800,76 @@ fn the_applied_index_sort_family_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A `match` on a constructor-headed compound scrutinee emits Lean's `match` over the normalized
+/// scrutinee, and its field unification lets the dependent arm and nested pattern build.
+#[test]
+fn a_compound_scrutinee_match_emits_lean_match_over_the_normalized_scrutinee() {
+    let scratch = Scratch::new("compound-scrutinee-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/compound_scrutinee_match.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the compound scrutinee fixture emits");
+    let module = std::fs::read_to_string(out.join("compound_scrutinee_match.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Vec (A : Type) : Nat → Type where",
+        "inductive Box (n : Nat) where",
+        "theorem Vec_vnil_vcons_apart",
+        "theorem Vec_principle",
+        "def BoxOf (n : Datatype.Nat)",
+        "def IdVec {α0 : Type} (n : Datatype.Nat)",
+        "theorem Shift_arm",
+        "theorem PairKeep_arm",
+        "theorem Compound_nil",
+        "theorem Zero_scrutinee",
+        "theorem Seq_head",
+        "theorem Vec_scrutinee",
+        "theorem Box_scrutinee",
+        "def Pick (c : Datatype.Choice) (k : Datatype.Nat) : ℤ",
+        "(match Datatype.Nat.succ k with | Datatype.Nat.zero => (1 : ℤ) | Datatype.Nat.succ \
+         Datatype.Nat.zero => (2 : ℤ) | Datatype.Nat.succ (Datatype.Nat.succ «match.0») => (3 : \
+         ℤ) : ℤ)",
+        "theorem Nested_compound",
+        "theorem Pick_right",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("\naxiom "), "{module}");
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The compound-scrutinee fixture builds under the pin, including the emitted `match` over the
+/// normalized constructor-headed scrutinee.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_compound_scrutinee_match_builds_in_lean() {
+    let scratch = Scratch::new("compound-scrutinee-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "compound_scrutinee_match.ledger",
+        "compound_scrutinee_match",
+    );
+    for line in [
+        "inductive Vec (A : Type) : Nat → Type where",
+        "def BoxOf",
+        "def IdVec",
+        "theorem Shift_arm",
+        "theorem PairKeep_arm",
+        "theorem Compound_nil",
+        "theorem Zero_scrutinee",
+        "theorem Seq_head",
+        "theorem Vec_scrutinee",
+        "theorem Box_scrutinee",
+        "def Pick",
+        "(match Datatype.Nat.succ k with",
+        "theorem Nested_compound",
+        "theorem Pick_right",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// A tuple-indexed family and the equality family emit Lean's multi-index inductives, their laws
 /// and recursors, and the structural definitions and fibre lemmas over them.
 #[test]

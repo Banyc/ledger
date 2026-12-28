@@ -1,0 +1,16 @@
+# A compound scrutinee's arm pattern `succ(succ(j))` against the field `k` determines no equation
+# between `j` and `k`, so the arm result sort `Box(j)` mentions a binder outside the pattern and is
+# refused.
+data Nat = zero | succ(Nat)
+
+data Box(n : Nat) = box
+
+def BoxOf(n : Nat) : Box(n) =
+  match n with
+  | zero => Box_box
+  | succ(m) => Box_box
+
+lemma Bad(k : Nat):
+  prove: (match Nat_succ(k) with | zero => BoxOf(Nat_zero) | succ(zero()) => BoxOf(Nat_zero) | succ(succ(j)) => BoxOf(j)) = BoxOf(Nat_zero)
+  proof:
+    1. (match Nat_succ(k) with | zero => BoxOf(Nat_zero) | succ(zero()) => BoxOf(Nat_zero) | succ(succ(j)) => BoxOf(j)) = BoxOf(Nat_zero) by eq_refl

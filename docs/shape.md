@@ -236,7 +236,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
-| `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort, at `Seq T`, or at a product `T * U` (one arm `pair(a, b)`), every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable, or whose arm pattern does not determine the result sort, is refused, and a match over any other sort is refused |
+| `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort, at `Seq T`, or at a product `T * U` (one arm `pair(a, b)`), every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable or a constructor-headed term, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine; a constructor-headed arm whose pattern constructor matches `t`'s head unifies its fields with `t`'s fields, and a differing arm is unreachable and accepts only `absurd` | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches, and a constructor-headed scrutinee's fields are unified with the matching arm's pattern fields; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable and no constructor-headed term, an unreachable arm that is not `absurd` at a different result sort, or an arm pattern that does not determine the result sort is refused, and a match over any other sort is refused |
 | `let y = t in u` | a term `t` well sorted in the enclosing scope, and a term `u` well sorted under `y : t`'s sort; `y` is a fresh binder (a shadowed parameter or binder is refused with the binder-shadow message) | `u`'s sort: the abbreviation reduces to `u[t/y]` by capture-avoiding substitution, and `y` is out of scope outside `u`; `t` is checked once in the enclosing scope even when `u` never reads `y` |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
@@ -889,11 +889,28 @@ normalizes the result sort's index terms with it, so `def Fin_of_nat(n : Nat) : 
 (the outer refinement stays in force): each arm's sort is generalized back over its pattern to the
 common result family, which is the match's sort. A value parameter's name is substituted by its
 argument term in a definition's result sort, so a recursive call at `k` has sort
-`Fin(A, Nat_succ(k))` rather than the declaration's formal `n`. A dependent match whose scrutinee is
-a compound term is refused (`match on Nat_succ(k) refines the result sort, and the scrutinee is no
-variable`), and an arm sort whose binder stands outside its pattern is refused (`the fsucc arm of
-match on Fin has sort Fin[Nat_succ(Fin_to_nat(xs))], and its pattern Fin_fsucc(xs) does not
-determine the result sort: xs stands outside the pattern`). Emission is Lean's dependent match with
+`Fin(A, Nat_succ(k))` rather than the declaration's formal `n`. A constructor-headed compound
+scrutinee (`Nat_succ(k)`, `pair(a, b)`, `Vec_vcons(x, xs)`, a nullary constructor, or a sequence
+`nil`/`cons`) refines the result sort through the constructor's equality with each arm's pattern:
+the matching arm reads its fields unified with the scrutinee's fields (`succ(j)` on `Nat_succ(k)`
+has `j = k`) and its result sort is generalized back to the enclosing scope, while an arm whose
+pattern constructor differs is unreachable and accepts `absurd` — the absurd-body rule reads the
+constructor discrepancy as the contradiction. Thus `(match Nat_succ(k) with | zero => absurd |
+succ(j) => Vec_vnil)` checks at a dependent result sort, a non-dependent compound match keeps
+checking, and an unreachable arm that writes a term at another result sort is refused (`the zero
+arm of match on Nat is unreachable, and an unreachable arm writes absurd`). A dependent match whose
+scrutinee is neither a variable nor constructor-headed is refused (`match on NatId(k) refines the
+result sort, and the scrutinee is no variable`), and an arm sort whose binder stands outside its
+pattern is refused (`the fsucc arm of match on Fin has sort Fin[Nat_succ(Fin_to_nat(xs))], and its
+pattern Fin_fsucc(xs) does not determine the result sort: xs stands outside the pattern`; and on a
+compound scrutinee `the succ arm of match on Nat has sort Box[j], and its pattern
+Nat_succ(Nat_succ(j)) does not determine the result sort: j stands outside the pattern`).
+`tests/data/compound_scrutinee_match.ledger` checks `17 checked, 0 refused`: declaration, product,
+sequence, nullary and indexed constructor heads, field unification, the impossible `absurd` arm, a
+non-dependent nested compound match and its emitted Lean `match` over the normalized scrutinee
+`Datatype.Nat.succ k`, pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with
+its Lean build; `tests/refusals/dependent_match_nonconstructor_scrutinee.ledger` and
+`dependent_match_compound_pattern.ledger` pin the two new refusals. Emission is Lean's dependent match with
 the arm's refined result sort written at the motive — `(match n with | Datatype.Nat.zero =>
 (Datatype.Fin.fzero : Datatype.Fin α (Datatype.Nat.succ Datatype.Nat.zero)) | Datatype.Nat.succ k
 => Datatype.Fin.fsucc ((Fin_of_nat k : Datatype.Fin α (Datatype.Nat.succ k))) : Datatype.Fin α
@@ -902,7 +919,8 @@ result sort when every index variable it writes is a bound Lean name. `std/data/
 `Fin_of_nat_zero`, `Fin_of_nat_succ`, `Fin_of_nat_to_nat`; `tests/data/dependent_match.ledger`
 states them with `Match_statement` (`8 checked, 0 refused`), pinned in `crates/cli/tests/data.rs`
 and `crates/certify/tests/data.rs` with its Lean build; `tests/refusals/
-dependent_match_scrutinee.ledger` and `dependent_match_pattern.ledger` pin the two refusals in
+dependent_match_scrutinee.ledger`, `dependent_match_nonconstructor_scrutinee.ledger`,
+`dependent_match_pattern.ledger` and `dependent_match_compound_pattern.ledger` pin those refusals in
 `crates/cli/tests/refusals.rs`. `tests/data/head_positive_index.ledger`
 states that `Nat`-indexed form with `Head`, `Head_vcons`, the nested forms and the injectivity case
 (`11 checked, 0 refused`);
@@ -1353,9 +1371,10 @@ constructor's index constraint (`match_index_refinement.ledger`). A nested match
 since `|` separates both arms and set union. Emission is Lean's own `match`, one constructor pattern
 per arm with the constructor's field binders; reduction is the kernel's arm equation, and the
 structural check admits a recursive call on a recursive-field binder a nested match introduces, as it
-does for a `fold`'s entry. An arm's body `absurd` is accepted only when the arm's index constraint
+does for a `fold`'s entry. An arm's body `absurd` is accepted when the arm's index constraint
 contradicts the scrutinee's index by the index sort's apartness — different constructors, or
-injectivity down a shared constructor — and refused otherwise.
+injectivity down a shared constructor — or when a constructor-headed scrutinee's head differs from
+the arm's pattern constructor, and refused otherwise.
 
 | rule | premises | conclusion |
 | --- | --- | --- |

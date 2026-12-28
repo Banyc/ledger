@@ -808,7 +808,7 @@ pub fn affine_conflict(left: &Term, right: &Term) -> bool {
 }
 
 /// One variable in an index term replaced by a term, for an arm's refinement.
-fn replace_index_var(term: &Term, hole: &str, to: &Term) -> Term {
+pub(crate) fn replace_index_var(term: &Term, hole: &str, to: &Term) -> Term {
     match term {
         Term::Var(name) if name == hole => to.clone(),
         Term::Var(_) => term.clone(),

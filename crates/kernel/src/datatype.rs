@@ -844,3 +844,12 @@ pub fn unindexed_absurd_arm(constructor: &str, sort: &str) -> String {
          index constraint to contradict"
     )
 }
+
+/// The refusal for a match arm whose pattern constructor disagrees with a constructor-headed
+/// scrutinee, when the arm writes a term instead of `absurd`.
+pub fn unreachable_arm_body(constructor: &str, family: &str) -> String {
+    format!(
+        "the {constructor} arm of match on {family} is unreachable, and an unreachable arm writes \
+         absurd"
+    )
+}

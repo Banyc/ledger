@@ -1,0 +1,15 @@
+# A dependent match whose scrutinee is no constructor-headed term and no variable: a function call
+# on a variable cannot refine the result sort through a constructor equality.
+data Nat = zero | succ(Nat)
+
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+def NatId(n : Nat) : Nat =
+  match n with
+  | zero => Nat_zero
+  | succ(k) => Nat_succ(k)
+
+lemma Bad(k : Nat, x : A):
+  prove: (match NatId(k) with | zero => Vec_vnil | succ(j) => Vec_vcons(x, Vec_vnil)) = Vec_vnil
+  proof:
+    1. (match NatId(k) with | zero => Vec_vnil | succ(j) => Vec_vcons(x, Vec_vnil)) = Vec_vnil by eq_refl

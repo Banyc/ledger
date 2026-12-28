@@ -2154,6 +2154,40 @@ fn generalize_term(term: &Term, scrutinee: &Name, pattern: &Term) -> Term {
     }
 }
 
+/// One arm binder's term substituted in a sort's indices, so an arm's result sort reads in the
+/// enclosing scope after the arm's own binders are generalized away.
+fn substitute_sort_var(sort: &Sort, hole: &str, to: &Term) -> Sort {
+    match sort {
+        Sort::Applied(name, arguments) => Sort::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_var(argument, hole, to))
+                .collect(),
+        ),
+        Sort::Indexed(name, arguments, terms) => Sort::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_var(argument, hole, to))
+                .collect(),
+            terms
+                .iter()
+                .map(|term| {
+                    crate::sort::normalize_index(&crate::sort::replace_index_var(term, hole, to))
+                })
+                .collect(),
+        ),
+        Sort::Set(inner) => Sort::Set(Box::new(substitute_sort_var(inner, hole, to))),
+        Sort::Seq(inner) => Sort::Seq(Box::new(substitute_sort_var(inner, hole, to))),
+        Sort::Product(left, right) => Sort::Product(
+            Box::new(substitute_sort_var(left, hole, to)),
+            Box::new(substitute_sort_var(right, hole, to)),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn sort_mentions(sort: &Sort, name: &str) -> bool {
     match sort {
         Sort::Applied(_, arguments) => arguments.iter().any(|a| sort_mentions(a, name)),
@@ -3146,8 +3180,13 @@ fn sort_of_unrecorded(
                 _ => None,
             };
             let clauses = env.match_clauses(&found, sorts)?;
+            let scrutinee_head = if clauses.integer() {
+                None
+            } else {
+                clauses.of_term(scrutinee)
+            };
             let scrutinee_var = match scrutinee.as_ref() {
-                Term::Var(name) => Some(name.clone()),
+                Term::Var(name) if scrutinee_head.is_none() => Some(name.clone()),
                 _ => None,
             };
             let shapes: Vec<crate::env::pattern::ArmShape> = arms
@@ -3185,11 +3224,54 @@ fn sort_of_unrecorded(
             let mut fibre: Option<(Name, Vec<Sort>, Vec<Term>)> = None;
             let mut dependent = false;
             let mut templates: Vec<(Name, Sort)> = Vec::new();
+            let mut unreachable_bodies: Vec<(Name, Sort)> = Vec::new();
             for arm in arms {
                 let constructor = clauses
                     .position(&arm.constructor)
                     .expect("the arm set was validated");
                 let clause = clauses.clause(constructor);
+                let mut head_unreachable = false;
+                let mut head_refinements: Vec<(Name, Term)> = Vec::new();
+                let mut head_back: Vec<(Name, Term)> = Vec::new();
+                if let Some((head_index, head_fields)) = &scrutinee_head {
+                    if constructor != *head_index {
+                        head_unreachable = true;
+                    } else {
+                        let (matched, values) = crate::env::pattern::match_arm_values(
+                            env.datatypes(),
+                            &clauses,
+                            &arm.constructor,
+                            &arm.patterns,
+                            head_fields,
+                        );
+                        match matched {
+                            crate::env::pattern::Matched::No => head_unreachable = true,
+                            crate::env::pattern::Matched::Yes
+                                if values.len() == arm.binders.len() =>
+                            {
+                                for (binder, value) in arm.binders.iter().zip(values) {
+                                    head_back.push((binder.clone(), value.clone()));
+                                    let outer_var = match &value {
+                                        Term::Var(name)
+                                            if name != binder
+                                                && scope.sort(name).is_some()
+                                                && env.constructor(name).is_none() =>
+                                        {
+                                            Some(name.clone())
+                                        }
+                                        _ => None,
+                                    };
+                                    if let Some(name) = outer_var {
+                                        head_refinements.push((name, Term::Var(binder.clone())));
+                                    } else if !matches!(&value, Term::Var(name) if name == binder) {
+                                        head_refinements.push((binder.clone(), value));
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 let field_terms: Vec<Term> = arm
                     .patterns
                     .iter()
@@ -3263,8 +3345,11 @@ fn sort_of_unrecorded(
                 {
                     sorts.refine(var.clone(), pattern.clone());
                 }
+                for (name, value) in &head_refinements {
+                    sorts.refine(name.clone(), value.clone());
+                }
                 if matches!(&*arm.term, Term::Absurd) {
-                    if apartness.is_none() {
+                    if !head_unreachable && apartness.is_none() {
                         return Err(if let Some((family, _, index)) = &indexed {
                             let constraint = constraint
                                 .as_ref()
@@ -3298,7 +3383,13 @@ fn sort_of_unrecorded(
                     continue;
                 }
                 let arm_sort = sort_of_shadowed(&arm.term, &inner, env, sorts, recorded, &deeper)?;
-                let arm_sort = sorts.find(&arm_sort);
+                let mut arm_sort = sorts.find(&arm_sort);
+                if scrutinee_head.is_some() {
+                    for (binder, value) in &head_back {
+                        arm_sort = substitute_sort_var(&arm_sort, binder, value);
+                    }
+                    arm_sort = sorts.find(&arm_sort);
+                }
                 if let Some(var) = &scrutinee_var {
                     let template = generalize_sort(&arm_sort, var, &pattern);
                     if template != arm_sort {
@@ -3329,6 +3420,11 @@ fn sort_of_unrecorded(
                         arm.constructor,
                         clauses.name()
                     ));
+                }
+                if head_unreachable {
+                    unreachable_bodies.push((arm.constructor.clone(), arm_sort));
+                    sorts.restore_refinements(saved);
+                    continue;
                 }
                 let is_fibre = if let Some((family, _, index)) = &indexed {
                     let expected = refined.clone().unwrap_or_else(|| {
@@ -3376,7 +3472,7 @@ fn sort_of_unrecorded(
                             Some(held) => {
                                 let held = sorts.find(held);
                                 sorts.unify(&held, &arm_sort).map_err(|_| {
-                                    if scrutinee_var.is_none() {
+                                    if scrutinee_var.is_none() && scrutinee_head.is_none() {
                                         format!(
                                             "match on {scrutinee} refines the result sort, and \
                                              the scrutinee is no variable"
@@ -3395,7 +3491,7 @@ fn sort_of_unrecorded(
                 }
                 sorts.restore_refinements(saved);
             }
-            if let Some((family, sort_args, index)) = fibre {
+            let result = if let Some((family, sort_args, index)) = fibre {
                 Sort::Indexed(family, sort_args, index)
             } else if scrutinee_var.is_some() && dependent {
                 let mut held = templates.into_iter();
@@ -3420,7 +3516,13 @@ fn sort_of_unrecorded(
                         clauses.name()
                     )
                 })?
+            };
+            for (constructor, arm_sort) in unreachable_bodies {
+                sorts.unify(&result, &arm_sort).map_err(|_| {
+                    crate::datatype::unreachable_arm_body(&constructor, clauses.name())
+                })?;
             }
+            result
         }
     })
 }

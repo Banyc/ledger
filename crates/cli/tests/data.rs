@@ -849,6 +849,38 @@ fn a_multi_index_fresh_family_checks_with_its_laws_and_fibre() {
     }
 }
 
+/// A dependent `match` on a constructor-headed compound scrutinee refines the result sort through
+/// the constructor equality with each arm's pattern; an impossible arm accepts `absurd`, and a
+/// non-dependent compound match keeps checking.
+#[test]
+fn a_dependent_match_on_a_compound_scrutinee_refines_the_result_sort() {
+    let file = tree("data/compound_scrutinee_match.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   carrier A",
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   data   Box",
+        "ok   data   Choice",
+        "ok   fun    BoxOf",
+        "ok   fun    IdVec",
+        "ok   lemma Shift_arm",
+        "ok   lemma PairKeep_arm",
+        "ok   lemma Compound_nil",
+        "ok   lemma Zero_scrutinee",
+        "ok   lemma Seq_head",
+        "ok   lemma Vec_scrutinee",
+        "ok   lemma Box_scrutinee",
+        "ok   fun    Pick",
+        "ok   lemma Nested_compound",
+        "ok   lemma Pick_right",
+        "17 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A numeral at a declared-sort index reads the index sort's constructor chain in every position:
 /// a `data` field sort, a constructor constraint, a lemma statement, a definition signature and an
 /// indexed-family term application.

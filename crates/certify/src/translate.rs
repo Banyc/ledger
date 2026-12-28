@@ -998,8 +998,13 @@ impl<'a> Ctx<'a> {
                 let scrutinee_text = self.term(scrutinee, &scrutinee_sort)?;
                 let found = self.sorts.find(&scrutinee_sort);
                 let clauses = self.env.match_clauses(&found, self.sorts)?;
+                let scrutinee_head = if clauses.integer() {
+                    None
+                } else {
+                    clauses.of_term(scrutinee)
+                };
                 let scrutinee_var = match scrutinee.as_ref() {
-                    Term::Var(name) => Some(name.clone()),
+                    Term::Var(name) if scrutinee_head.is_none() => Some(name.clone()),
                     _ => None,
                 };
                 let index_texts: Vec<String> = match &found {
@@ -1046,6 +1051,28 @@ impl<'a> Ctx<'a> {
                     }
                     let pattern =
                         self.arm_pattern(&clauses, &arm.constructor, &arm.patterns, &synthetic);
+                    let mut head_bindings: Vec<(ast::Name, ast::Term)> = Vec::new();
+                    if let Some((head_index, head_fields)) = &scrutinee_head
+                        && clauses.position(&arm.constructor) == Some(*head_index)
+                    {
+                        let (matched, values) = kernel::env::pattern::match_arm_values(
+                            self.env.datatypes(),
+                            &clauses,
+                            &arm.constructor,
+                            &arm.patterns,
+                            head_fields,
+                        );
+                        if matches!(matched, kernel::env::pattern::Matched::Yes)
+                            && values.len() == arm.binders.len()
+                        {
+                            for (binder, value) in arm.binders.iter().cloned().zip(values) {
+                                let same = matches!(&value, Term::Var(name) if name == &binder);
+                                if !same {
+                                    head_bindings.push((binder, value));
+                                }
+                            }
+                        }
+                    }
                     let saved = self.sorts.refinements().to_vec();
                     if let Some(var) = &scrutinee_var
                         && !arm.binders.contains(var)
@@ -1058,6 +1085,9 @@ impl<'a> Ctx<'a> {
                         )?;
                         self.sorts.refine(var.clone(), pattern);
                     }
+                    for (binder, value) in &head_bindings {
+                        self.sorts.refine(binder.clone(), value.clone());
+                    }
                     let arm_at = self.env.normalize_sort_indices(self.sorts, &at);
                     let body = self.term(&arm.term, &arm_at);
                     self.sorts.restore_refinements(saved);
@@ -1067,7 +1097,14 @@ impl<'a> Ctx<'a> {
                     let body = body?;
                     patterns.push(format!("| {} => {body}", pattern?));
                 }
-                if !self.in_function || self.sort_bound(&at) {
+                if patterns.is_empty() {
+                    if !self.in_function || self.sort_bound(&at) {
+                        let at_text = self.sort(&at)?;
+                        format!("(nomatch {scrutinee_text} : {at_text})")
+                    } else {
+                        format!("(nomatch {scrutinee_text})")
+                    }
+                } else if !self.in_function || self.sort_bound(&at) {
                     let at_text = self.sort(&at)?;
                     format!(
                         "(match {scrutinee_text} with {} : {at_text})",

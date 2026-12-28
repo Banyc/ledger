@@ -825,7 +825,16 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "dependent_match_scrutinee",
-            "match on Nat_succ(k) refines the result sort, and the scrutinee is no variable",
+            "the zero arm of match on Nat is unreachable, and an unreachable arm writes absurd",
+        ),
+        (
+            "dependent_match_nonconstructor_scrutinee",
+            "match on NatId(k) refines the result sort, and the scrutinee is no variable",
+        ),
+        (
+            "dependent_match_compound_pattern",
+            "the succ arm of match on Nat has sort Box[j], and its pattern Nat_succ(Nat_succ(j)) \
+             does not determine the result sort: j stands outside the pattern",
         ),
         (
             "dependent_match_pattern",

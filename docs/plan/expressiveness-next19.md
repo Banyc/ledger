@@ -175,6 +175,55 @@ a pattern that does not determine the result sort, stay refused with pinned mess
 accepts them; the first-order boundary stays unchanged. Fixture
 `tests/data/compound_scrutinee_match.ledger` pinned in the CLI and certify tests with a Lean build.
 
+## X3 measured
+
+**Landed.** `kernel::env` reads a match scrutinee's constructor head with `Clauses::of_term` for a
+declared sort, the sequence (`nil`/`cons`), and the product (`pair`) — including a nullary
+constructor — and excludes the integer clauses (`Int` literals and `t + 1`) from that reading
+because `t + 1` is not a guaranteed-positive constructor and the `Int` index and affine apartness
+forms stay as before. For an arm whose pattern constructor matches the head,
+`pattern::match_arm_values` unifies the pattern's fields with the scrutinee's fields (binding
+`succ(j)` on `Nat_succ(k)` as `j = k`), refines the arm's result sort through the field equation,
+generalizes the field binders back to the enclosing scope, and refuses a binder that stands
+outside its pattern with the existing `does not determine the result sort` message. An arm whose
+pattern constructor differs at the head or a known nested constructor is unreachable: `absurd`
+closes it regardless of index apartness, while a non-absurd body at another result sort is refused
+with `the <ctor> arm of match on <sort> is unreachable, and an unreachable arm writes absurd`. A
+non-dependent compound match with an unreachable arm at the same result sort keeps checking. The
+emitter applies the same head field unification and emits `match` over the normalized scrutinee,
+with a `nomatch` form for an all-absurd arm set.
+
+**Fixture.** `tests/data/compound_scrutinee_match.ledger` checks `17 checked, 0 refused`: the exact
+`(match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vnil)` dependent-sort form, `Shift_arm`
+using `j = k` in `IdVec`'s index, product `pair(k, Nat_succ(k))` in `PairKeep_arm`, sequence `[k]`,
+nullary `Nat_zero`, indexed `Vec_vcons(a, xs)`, the enclosing-scope result `Box(k)`, and a non-dependent
+nested compound match whose emitted Lean is `(match Datatype.Nat.succ k with | Datatype.Nat.zero
+=> (1 : ℤ) | Datatype.Nat.succ Datatype.Nat.zero => (2 : ℤ) | Datatype.Nat.succ (Datatype.Nat.succ
+«match.0») => (3 : ℤ) : ℤ)`. It is pinned by
+`crates/cli/tests/data.rs::a_dependent_match_on_a_compound_scrutinee_refines_the_result_sort`,
+emitted by
+`crates/certify/tests/data.rs::a_compound_scrutinee_match_emits_lean_match_over_the_normalized_scrutinee`,
+and builds under the pin in
+`crates/certify/tests/data.rs::the_compound_scrutinee_match_builds_in_lean`.
+
+**Refusals pinned.** `tests/refusals/dependent_match_scrutinee.ledger` now refuses with `the zero arm
+of match on Nat is unreachable, and an unreachable arm writes absurd` (the old compound-scrutinee
+fixture stays refused because its unreachable `zero` arm writes a non-absurd body at another sort).
+`tests/refusals/dependent_match_nonconstructor_scrutinee.ledger` pins `match on NatId(k) refines the
+result sort, and the scrutinee is no variable`; `tests/refusals/dependent_match_pattern.ledger`
+keeps `the fsucc arm of match on Fin has sort Fin[Nat_succ(Fin_to_nat(xs))], and its pattern
+Fin_fsucc(xs) does not determine the result sort: xs stands outside the pattern`;
+`tests/refusals/dependent_match_compound_pattern.ledger` pins `the succ arm of match on Nat has sort
+Box[j], and its pattern Nat_succ(Nat_succ(j)) does not determine the result sort: j stands outside
+the pattern`; and `tests/refusals/absurd_outside_arm.ledger` is unchanged. All are pinned in
+`crates/cli/tests/refusals.rs`.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`
+(baseline after X2 `1bc86e59`), so `README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are
+unchanged. `certify: run` (the changed emitter's fixture Lean build and the `std/main.ledger`
+release gate run under the pin).
+
 ## 4. A definition call as an index term in declared-sort constraints and field indices
 
 Let an index term in a declared-sort constructor constraint and in a computed field index be any
