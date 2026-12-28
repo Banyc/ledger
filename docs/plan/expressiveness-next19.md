@@ -333,7 +333,7 @@ its exact statement and obstruction rather than weakened. `ledger rules` stays *
 
 ## Final tally
 
-**Measured at the X5 tree (the tree of `079a0c59` plus this record).** `ledger rules` prints **38**
+**Measured at `02a31e09` (the X4 tree plus this record).** `ledger rules` prints **38**
 rules — the same 38 before and after: no rule was added or retired in X1–X4; `ledger primitives`
 prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
 std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
@@ -364,6 +364,14 @@ non-`absurd` arm boundary) still exits 1 with its pinned message. Nothing became
 refusal rows. Every count in `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
 `docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` equals the binary.
 
-**The release gate at the tip.** Pending: the full certify profile
-(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
-is run to completion at the tip after this record and its tally is appended below.
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at the tree of
+`02a31e09`: **89 tests run, 89 passed, 619 skipped** (wall 3248 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`, the X1–X4 ignored Lean build tests
+(`the_multi_index_fresh_family_builds_in_lean`, `the_applied_index_sort_family_builds_in_lean`,
+`the_compound_scrutinee_match_builds_in_lean`, `the_definition_index_term_fixture_builds_in_lean`),
+and the cross-module tree test. Alongside it at the tip: `cargo fmt --all` 0, `cargo clippy
+--workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50` 619 passed (179 s),
+`ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1404 checked / 0 refused
+across 63 files, `ledger report` 1168 proved / 0 attributed, `ledger check --audit` 0 unbacked, `ax
+comments .` 0, `ax gate` 0, and `ledger certify std/main.ledger` exit 0.
