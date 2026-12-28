@@ -1,0 +1,142 @@
+# What is left of first-order expressiveness, after concrete sort arguments, value parameters, multi-position containers and affine integer fresh indices
+
+The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
+base of the definition form. The last plan closed a declared sort's concrete sort arguments and
+ordinary applied-sort fields (W1), a value parameter at any first-order sort (W2), a nested field
+under a container at several recursive or fixed declared-sort positions (W3), and a
+constructor-introduced fresh index variable at an `Int` index in the affine form (W4), recording
+**63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
+unbacked** at `2e6859a2`. Probing the tip binary for this plan found four remaining first-order
+shapes, each measured:
+
+- **a multi-index constructor cannot introduce a fresh index variable** —
+  `data PairIdx(A, x : Nat, y : Nat) = mk at x = Nat_succ(k), y = Nat_succ(j)` refuses `mk's
+  constraint for component x mentions k, which no field's index binds, so it does not determine
+  component x`; using the same fresh variable in both components refuses the same way, and
+  `data IPair(n : Int, m : Int) = ip at n = k * 2, m = k + 1` refuses `ip's constraint for component
+  n mentions k, which no field's index binds, so it does not determine component n`. The next13 U1
+  declared-sort form and W4 affine `Int` form both land for one `index` component only; a tuple of
+  indices cannot introduce a variable in any component;
+- **a declared data sort applied to concrete sort arguments cannot be an index sort** —
+  `data Bag(A) = bempty | badd(A, Bag(A))` with `data Bad(A, n : Bag(Int)) = bad at n =
+  Bag_bempty` refuses `Bad's index n is written at Bag(Int), and an indexed family's index is an
+  Int or a declared data sort applied to the family's own parameters: a sort index (a family
+  indexed by types) stays out of scope`; `Bag(A)` indexed at the family's own parameter works, and
+  W1 now carries concrete sort arguments through declared sorts, so a family indexed by `Bag(Int)`
+  (a declared data sort at concrete arguments) stays unwritable;
+- **a dependent match cannot take a constructor-headed compound scrutinee** —
+  `(match Nat_succ(k) with | zero => Vec_vnil | succ(j) => Vec_vcons(x, Vec_vnil))` refuses `match
+  on Nat_succ(k) refines the result sort, and the scrutinee is no variable`, and writing the
+  impossible `zero` arm as `absurd` refuses `the zero arm of match on Nat writes an absurd body, and
+  Nat carries no index constraint to contradict`. A match term on a compound scrutinee already
+  checks at a constant result sort; only the dependent result sort and the unreachable-arm reading
+  need the scrutinee's constructor head;
+- **a definition call cannot be an index term in a declared-sort constraint or field** — with
+  `def Flip(n : Nat) : Nat = Nat_succ(n)`, `data Even(n : Nat) = ezero at n = Flip(k) | esucc(Even(k))
+  at n = Flip(k)` refuses `Even's constraint n = Flip(k) names Flip, which is no constructor of the
+  index sort Nat: a declared-sort index compares constructors of its own sort`, and with
+  `def Double(n : Nat) : Nat = match n with | zero => Nat_zero | succ(k) => Nat_succ(Nat_succ(Double(k)))`,
+  `data Box(A, n : Nat) = box(A)` with `data Wrap(A) = wrap(Box(A, Double(Nat_zero)))` refuses
+  `wrap's field writes Box(A, Double(Nat_zero)) and its term Double(Nat_zero) is no term at Nat,
+  Box's term component 0`. Function signatures and arguments already normalize a definition call in
+  an index term (`Add(m, n)`); data index constraints and computed field indices still accept only
+  constructor terms.
+
+Already working at the baseline (so not gaps): nested container composition
+`Bag(Two(Tree(A), Tree(A)))`; a definition over a concrete `Tree(Int)` with a nested pattern;
+a value-parameter-indexed field `data Tag(n : Nat) = tag(Vec(Int, n))`; mutual concrete data
+(`Even(Int)`/`Odd(Int)`); and the W1–W4 concrete sort, value-parameter, multi-position container
+and affine fresh-index fixtures.
+
+## 1. Fresh index variables in every component of a multi-index family
+
+Extend the declared-sort fresh-variable form (`Fin`) and the affine `Int` fresh-variable form (W4)
+from one index component to every component of a tuple-indexed family: a variable in one component's
+constraint that no field's index binds is introduced at that component's index sort; a constructor
+application allocates a fresh term metavariable per introduced variable and unifies it with the
+expected index tuple; `data_inj`, `data_disjoint`, match refinement/`absurd` and fibre
+`data_induction` read each component's constraint independently. Then `data PairIdx(A, x : Nat, y :
+Nat) = mk at x = Nat_succ(k), y = Nat_succ(j)` (two fresh declared-sort variables, and a shared
+variable if written) and `data IPair(n : Int, m : Int) = ip at n = k * 2, m = k + 1` (affine fresh
+`Int` variables across components) check, with emitted Lean indexed inductives carrying each fresh
+implicit index argument and building under the pin. A component with no determining constraint, a
+variable used at two component sorts, a cancelling constraint and a non-affine `Int` fresh
+constraint stay refused with pinned messages. Fixture `tests/data/multi_index_fresh.ledger` pinned
+in the CLI and certify tests with a Lean build.
+
+## 2. A declared data index sort at concrete sort arguments
+
+Generalize `Data::index_data`: a declared data sort applied to any first-order sort arguments
+(its own parameters, concrete built-in sorts, `Set`/`Seq`/product sorts, or another declared sort
+applied to arguments) is a valid index sort, not only the declaration's own sort parameters. Then
+`data Bag(A) = bempty | badd(A, Bag(A))` with `data Bad(A, n : Bag(Int)) = bad at n = Bag_bempty`
+checks, its `data_induction` binds the index at `Bag(Int)` and its pattern clauses read
+`Bag(Int)`'s constructors at `Int`; a family indexed by a sequence of a declared sort used as the
+argument of a declared data sort also checks, and the emitted Lean indexed inductive builds under
+the pin. The literal compound-sort boundary stays exactly: an index sort written directly as `Seq
+Int`, `Set Int` or a product `Int * Rat` is still refused with the existing messages, and an
+unknown or malformed sort argument is refused with a pinned message. The `Bag(A)` own-parameter
+fixture stays unchanged. Fixture `tests/data/index_applied_sort.ledger` pinned in the CLI and
+certify tests with a Lean build.
+
+## 3. A dependent match on a constructor-headed compound scrutinee
+
+Let a match term whose scrutinee is a constructor-headed term (`Nat_succ(k)`, `pair(a, b)`,
+`Vec_vcons(x, xs)`) refine the result sort through the constructor's equality with each arm's
+pattern: the arm whose pattern constructor matches the scrutinee head is read at the pattern's
+fields unified with the scrutinee's fields (`succ(j)` on `Nat_succ(k)` has `j = k`), and an arm whose
+pattern constructor differs is unreachable and accepts `absurd` (the absurd-body rule reads the
+constructor discrepancy as the contradiction, as an indexed arm reads index apartness). Then
+`(match Nat_succ(k) with | zero => absurd | succ(j) => Vec_vnil)` checks at a dependent result sort,
+a non-dependent compound match keeps checking, and the emitted Lean is a `match`/`nomatch` over the
+normalized scrutinee building under the pin. A genuinely unreachable arm that is not `absurd`, and
+a pattern that does not determine the result sort, stay refused with pinned messages. The old
+`dependent_match_scrutinee`/`absurd_outside_arm` fixtures are updated only where the new form
+accepts them; the first-order boundary stays unchanged. Fixture
+`tests/data/compound_scrutinee_match.ledger` pinned in the CLI and certify tests with a Lean build.
+
+## 4. A definition call as an index term in declared-sort constraints and field indices
+
+Let an index term in a declared-sort constructor constraint and in a computed field index be any
+well-sorted term at the target index sort, including a call to a defined function: normalize the
+term by unfolding definitions before reading it as a constructor term (so a definition whose body
+reduces to constructors, such as `def Flip(n : Nat) : Nat = Nat_succ(n)`, works in `data Even(n :
+Nat) = ezero at n = Flip(k) | esucc(Even(k)) at n = Flip(k)` and `Box(A, Double(Nat_zero))`), and
+carry the normalized index term through match refinement, `data_inj`/`data_disjoint`, fibre
+`data_induction` and Lean emission. A definition call that still does not reduce to a constructor
+term where an index constraint or apartness is required, a recursive definition call on a symbolic
+variable, and a non-term/ill-sorted call stay refused with pinned messages. Fixture
+`tests/data/definition_index_term.ledger` pinned in the CLI and certify tests with a Lean build.
+If the symbolic recursive form is blocked, take the smaller sound form where normalization reaches
+a constructor term and record the exact statement, obstruction and measurement in this file.
+
+## 5. The boundary and the record
+
+Unchanged and still refused with their fixtures: a function sort, lambdas, `funext`, a term-family
+parameter (`f/1`), quantification over a function or a relation; a sort/type index written at a
+literal compound sort (`Seq Int`, `Set Int`, `Int * Rat`); coinduction; a `Set` field of a recursive
+sort; a propositional index equality between sorts; a general termination prover; a decision beyond
+the five primitives. The W4 reduced affine parity-absurd emission boundary is recorded and kept as
+the kernel-side affine form; nothing in this plan weakens a `std/` statement. `ledger rules` stays
+**38**, `ledger primitives` **5**, no `axiom`, no `source: lean:`/`from: lean:`, no name-keyed
+branch. `docs/plan/expressiveness-next19.md` records each item's landed / reduced / kept outcome with
+its exact statement, refusal message and measured effect: counts before (at `2e6859a2`: 63 files,
+1404 declarations, 1168 proved, 38 rules, 5 primitives, 0 unbacked) and after with the arithmetic,
+the fixtures and refusals, and the library map in `docs/shape.md`. Every count in `README.md`,
+`docs/` and `crates/cli/tests/tree.rs` equals the binary. The full certify profile
+(`LEDGER_LEAN="$PWD/crates/certify/lean" cargo nextest run --profile certify --run-ignored only`)
+is run to completion at the tip and recorded.
+
+## Order and acceptance
+
+**X1** fresh index variables in every component of a multi-index family → **X2** a declared data
+index sort at concrete sort arguments → **X3** a dependent match on a constructor-headed compound
+scrutinee → **X4** a definition call as an index term in declared-sort constraints and field indices
+→ **X5** the boundary, record and release gate. X1 builds on the W4 affine fresh form and the
+declared-sort fresh form; X2 builds on W1 concrete sort arguments; X3 is independent; X4 builds on
+the existing index normalization.
+
+Each item: `ledger check std/main.ledger` exits 0 with 0 refused and 0 attributed, the emitted Lean
+builds under the pin, existing statements are unchanged, and any law that resists is recorded with
+its exact statement and obstruction rather than weakened. `ledger rules` stays **38** and
+`primitives` **5** unless a fact becomes a definition, which is recorded with its arithmetic.
