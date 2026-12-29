@@ -14,6 +14,7 @@ pub struct Datatypes {
     constructors: BTreeMap<Name, (Name, usize)>,
     /// Every sort parameter a declaration names.
     parameters: BTreeSet<Name>,
+    carriers: BTreeSet<Name>,
 }
 
 /// The built-in sequence family's declaration: `nil` and `cons`, the two terms the language writes at
@@ -65,6 +66,15 @@ impl Datatypes {
         datatypes
     }
 
+    /// Record a declared carrier sort, so a data index may be written at it.
+    pub fn record_carrier(&mut self, name: &Name) {
+        self.carriers.insert(name.clone());
+    }
+
+    pub fn carriers(&self) -> &BTreeSet<Name> {
+        &self.carriers
+    }
+
     /// Record one declaration. A sort and a constructor term each name one declaration, so a name the
     /// registry already holds is refused rather than shadowed.
     pub fn declare(&mut self, data: &Data) -> Result<(), String> {
@@ -86,7 +96,7 @@ impl Datatypes {
         }
         containers.insert(data.name.clone(), data.clone());
         let shadowed = shadowed(data);
-        let materialized = ast::materialize_data(&shadowed, &containers)?;
+        let materialized = ast::materialize_data(&shadowed, &containers, &self.carriers)?;
         let data = &materialized;
         if let Some(held) = self.sorts.get(&data.name) {
             return Err(if held.builtin() {

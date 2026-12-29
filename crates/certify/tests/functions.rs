@@ -518,7 +518,8 @@ fn definitions(declarations: &[(String, Decl)]) -> Vec<(String, ast::Function, a
     let mut sorts: std::collections::BTreeMap<String, ast::Data> =
         std::collections::BTreeMap::new();
     for (name, data) in &raw {
-        let materialized = ast::materialize_data(data, &raw).unwrap_or_else(|_| data.clone());
+        let materialized = ast::materialize_data(data, &raw, &std::collections::BTreeSet::new())
+            .unwrap_or_else(|_| data.clone());
         sorts.insert(name.clone(), materialized);
     }
     let mut found = Vec::new();

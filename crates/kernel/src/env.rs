@@ -603,6 +603,7 @@ impl Env {
             ));
         }
         self.carriers.insert(name.clone());
+        self.datatypes.record_carrier(name);
         Ok(())
     }
 
@@ -618,8 +619,19 @@ impl Env {
             ));
         }
         self.carriers.insert(name.clone());
+        self.datatypes.record_carrier(name);
         self.bound.insert(name.clone());
         Ok(())
+    }
+
+    /// The declared carrier sorts, whose names an index may be written at.
+    pub fn declared_carriers(&self) -> &BTreeSet<Name> {
+        self.datatypes.carriers()
+    }
+
+    /// Record a carrier sort name before its declaration is gated, for a data line registered first.
+    pub fn reserve_carrier_sort(&mut self, name: &Name) {
+        self.datatypes.record_carrier(name);
     }
 
     /// Whether a name is a parameter of a declared sort, a `data` line's or the built-in sequence
@@ -2740,9 +2752,12 @@ fn sort_of_unrecorded(
                     if data.indexed() {
                         let constructor = &data.constructors[index];
                         let mut bindings = BTreeMap::new();
-                        for (variable, _) in
-                            ast::constructor_fresh_vars(data, constructor, env.datatypes().all())
-                        {
+                        for (variable, _) in ast::constructor_fresh_vars(
+                            data,
+                            constructor,
+                            env.datatypes().all(),
+                            env.declared_carriers(),
+                        ) {
                             bindings.insert(variable, sorts.fresh_term());
                         }
                         let result =
@@ -3148,9 +3163,12 @@ fn sort_of_unrecorded(
                 if data.indexed() {
                     let constructor = &data.constructors[index];
                     let mut bindings = indices.clone();
-                    for (variable, _) in
-                        ast::constructor_fresh_vars(data, constructor, env.datatypes().all())
-                    {
+                    for (variable, _) in ast::constructor_fresh_vars(
+                        data,
+                        constructor,
+                        env.datatypes().all(),
+                        env.declared_carriers(),
+                    ) {
                         bindings.insert(variable, sorts.fresh_term());
                     }
                     let result = crate::datatype::constructor_result_index(data, index, &bindings)?

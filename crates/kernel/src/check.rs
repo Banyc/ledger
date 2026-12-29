@@ -931,6 +931,16 @@ impl Checker {
     /// declaration and not a dependency, so nothing it names has to stand above it. A declaration
     /// the schedule already refused is not registered, so its reason is not every other line's.
     fn declare_sorts(&mut self, ordered: &Order) -> Result<(), String> {
+        for (position, declaration) in ordered.declarations.iter().enumerate() {
+            if ordered.refused[position].is_some() {
+                continue;
+            }
+            match declaration {
+                Decl::Carrier(carrier) => self.env.reserve_carrier_sort(&carrier.name),
+                Decl::Opaque(opaque) => self.env.reserve_carrier_sort(&opaque.name),
+                _ => {}
+            }
+        }
         let datas: Vec<ast::Data> = ordered
             .declarations
             .iter()

@@ -1653,3 +1653,30 @@ fn a_let_bound_scrutinee_reads_its_constructor_head() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A declared carrier `B` as an index sort: `Bad`, `EqB`, `TwoB`, their laws, `data_inj`,
+/// `data_disjoint`, match refinement and fibre `data_induction` at the carrier index.
+#[test]
+fn an_index_at_a_declared_carrier_checks_with_its_laws() {
+    let file = tree("data/carrier_index.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   carrier B",
+        "ok   data   Bad",
+        "ok   data   EqB",
+        "ok   data   TwoB",
+        "ok   def   Bad_at",
+        "ok   def   EqB_at",
+        "ok   fun    EqB_diag",
+        "ok   lemma Bad_principle",
+        "ok   lemma EqB_principle",
+        "ok   lemma TwoB_left_injective",
+        "ok   lemma TwoB_apart",
+        "ok   fun    TwoB_keep",
+        "ok   lemma TwoB_keep_left",
+        "13 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

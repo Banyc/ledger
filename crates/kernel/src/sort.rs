@@ -1001,6 +1001,10 @@ impl Scope {
         self.bindings.iter().map(|(name, _)| name.clone()).collect()
     }
 
+    pub fn bindings(&self) -> &[(Name, Sort)] {
+        &self.bindings
+    }
+
     /// How many bindings the scope holds: the depth a statement stated in it records, so a citation can
     /// tell a name it still reads from one a block has taken since.
     pub fn depth(&self) -> usize {

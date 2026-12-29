@@ -35,7 +35,8 @@ pub fn normalize_numeral_declaration(
             for constructor in &mut data.constructors {
                 for constraint in &mut constructor.constraints {
                     if let Some(sort) = index_sorts.get(&constraint.name) {
-                        constraint.value = convert_index_term(&constraint.value, sort, containers)?;
+                        let value = convert_index_term(&constraint.value, sort, containers)?;
+                        constraint.set_value(value);
                     }
                 }
                 for field in &mut constructor.fields {

@@ -1,0 +1,53 @@
+# A declared carrier `B` as an index sort: `Bad(A, n : B) = c at n = k` introduces the fresh carrier
+# variable `k`, `EqB(A, x : B, y : B) = refl at x = k, y = k` is the carriers-equal family at its
+# diagonal, and `TwoB` has two constructors with fresh carrier indices. The laws, match refinement
+# and fibre induction read the carrier index as the own-carrier family does.
+carrier B
+
+data Bad(A, n : B) = c at n = k
+
+data EqB(A, x : B, y : B) = refl at x = k, y = k
+
+data TwoB(A, n : B) = left(A) at n = k | right at n = k
+
+def Bad_at(k : B) : Bad(A, k) = Bad_c
+
+def EqB_at(k : B) : EqB(A, k, k) = EqB_refl
+
+def EqB_diag(v : EqB(A, x, y)) : EqB(A, x, x) =
+  match v with
+  | refl => EqB_refl
+
+lemma Bad_principle(P/1, k : B):
+  given 1: all j in B: P(j) && Bad_c = Bad_c
+  prove: all v in Bad(A, k): P(k) && v = v
+  proof:
+    2. all v in Bad(A, k): P(k) && v = v by data_induction(1, P = P(k) && v = v)
+
+lemma EqB_principle(P/2, x : B, y : B):
+  given 1: all k in B: P(k, k) && EqB_refl = EqB_refl
+  prove: all v in EqB(A, x, y): P(x, y) && v = v
+  proof:
+    2. all v in EqB(A, x, y): P(x, y) && v = v by data_induction(1, P = P(x, y) && v = v)
+
+lemma TwoB_left_injective(k : B, x : A, y : A):
+  given 1: TwoB_left(x) = TwoB_left(y)
+  prove: x = y
+  proof:
+    2. x = y by data_inj(1)
+
+lemma TwoB_apart(k : B, x : A):
+  given 1: TwoB_left(x) = TwoB_right
+  prove: false
+  proof:
+    2. false by data_disjoint(1)
+
+def TwoB_keep(s : TwoB(A, k)) : TwoB(A, k) =
+  match s with
+  | left(x) => TwoB_left(x)
+  | right => TwoB_right
+
+lemma TwoB_keep_left(k : B, x : A):
+  prove: TwoB_keep(TwoB_left(x)) = TwoB_left(x)
+  proof:
+    1. TwoB_keep(TwoB_left(x)) = TwoB_left(x) by eq_refl

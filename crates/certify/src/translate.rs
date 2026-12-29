@@ -137,6 +137,7 @@ pub struct Ctx<'a> {
     /// The index variables `of_fn` binds, innermost last, with the Lean name each is read by.
     indices: Vec<(Name, String)>,
     locals: Vec<(Name, String)>,
+    carrier_binders: BTreeMap<Name, String>,
     in_function: bool,
 }
 
@@ -155,6 +156,7 @@ impl<'a> Ctx<'a> {
             named: None,
             indices: Vec::new(),
             locals: Vec::new(),
+            carrier_binders: BTreeMap::new(),
             in_function: false,
         }
     }
@@ -336,21 +338,73 @@ impl<'a> Ctx<'a> {
         self.pattern_head(clauses, constructor, parts)
     }
 
+    /// Note the Lean binder a carrier sort's open index term reads when a formula binds one.
+    pub fn note_carrier_binder(&mut self, sort: &Sort, lean: &str) {
+        if let Sort::Opaque(name) = self.sorts.find(sort)
+            && self.env.datatype(&name).is_none()
+            && self.env.is_carrier(&name)
+        {
+            self.carrier_binders.insert(name, lean.to_owned());
+        }
+    }
+
     /// An index term of an indexed family as Lean's expression at its index sort: arithmetic over
     /// `ℤ`, or constructor applications at a declared parameterless data sort. `component` selects
     /// the index sort of the tuple's component.
-    fn index_term(&self, family: &Name, component: usize, term: &Term) -> String {
-        let index_sort = match self.env.datatype(family) {
-            Some(data) => {
-                let parameter = data.value_params.get(component).or_else(|| {
+    fn index_term(&mut self, family: &Name, component: usize, term: &Term) -> String {
+        let parameter = match self.env.datatype(family) {
+            Some(data) => data
+                .value_params
+                .get(component)
+                .or_else(|| {
                     data.indices
                         .get(component.saturating_sub(data.value_params.len()))
-                });
-                parameter.and_then(|index| data.index_data(index, self.env.datatypes().all()))
-            }
+                })
+                .cloned(),
             None => None,
         };
-        self.index_term_in(index_sort, term)
+        let index_sort = parameter
+            .as_ref()
+            .and_then(|index| {
+                self.env
+                    .datatype(family)
+                    .and_then(|data| data.index_data(index, self.env.datatypes().all()))
+            })
+            .cloned();
+        let term = match parameter.as_ref().map(|index| &index.sort) {
+            Some(SortName::Opaque(carrier)) => self.resolve_carrier_index(carrier, term),
+            _ => term.clone(),
+        };
+        self.index_term_in(index_sort.as_ref(), &term)
+    }
+
+    fn resolve_carrier_index(&self, carrier: &Name, term: &Term) -> Term {
+        match term {
+            Term::Var(name) if self.sorts.is_meta(name) => self
+                .carrier_binders
+                .get(carrier)
+                .map(|lean| Term::Var(lean.clone()))
+                .unwrap_or_else(|| term.clone()),
+            Term::Add(a, b) => Term::Add(
+                self.resolve_carrier_index(carrier, a).boxed(),
+                self.resolve_carrier_index(carrier, b).boxed(),
+            ),
+            Term::Sub(a, b) => Term::Sub(
+                self.resolve_carrier_index(carrier, a).boxed(),
+                self.resolve_carrier_index(carrier, b).boxed(),
+            ),
+            Term::Mul(a, b) => Term::Mul(
+                self.resolve_carrier_index(carrier, a).boxed(),
+                self.resolve_carrier_index(carrier, b).boxed(),
+            ),
+            Term::Call(name, args) => Term::Call(
+                name.clone(),
+                args.iter()
+                    .map(|arg| self.resolve_carrier_index(carrier, arg))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
     }
 
     fn index_term_in(&self, index_sort: Option<&ast::Data>, term: &Term) -> String {
@@ -465,7 +519,10 @@ impl<'a> Ctx<'a> {
             Formula::All(bind) => {
                 let element = self.element_of(&bind.set)?;
                 let set = self.term(&bind.set, &Sort::Set(Box::new(element.clone())))?;
+                let saved = self.carrier_binders.clone();
+                self.note_carrier_binder(&element, &bind.var);
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
+                self.carrier_binders = saved;
                 if is_sequence_constant(&bind.set) {
                     format!("∀ {} : {}, {}", bind.var, self.sort(&element)?, body)
                 } else {
@@ -474,8 +531,11 @@ impl<'a> Ctx<'a> {
             }
             Formula::Some(bind) => {
                 let element = self.element_of(&bind.set)?;
-                let set = self.term(&bind.set, &Sort::Set(Box::new(element)))?;
+                let set = self.term(&bind.set, &Sort::Set(Box::new(element.clone())))?;
+                let saved = self.carrier_binders.clone();
+                self.note_carrier_binder(&element, &bind.var);
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
+                self.carrier_binders = saved;
                 format!("∃ {}, {} ∈ {} ∧ ({})", bind.var, bind.var, set, body)
             }
             Formula::Let(bind) => {
@@ -1306,8 +1366,12 @@ impl<'a> Ctx<'a> {
                 .constructor(name)
                 .expect("the arm read a constructor");
             let constructor = &data.constructors[index];
-            let fresh_vars =
-                ast::constructor_fresh_vars(data, constructor, self.env.datatypes().all());
+            let fresh_vars = ast::constructor_fresh_vars(
+                data,
+                constructor,
+                self.env.datatypes().all(),
+                self.env.declared_carriers(),
+            );
             let fresh_nullary =
                 data.indexed() && constructor.fields.is_empty() && !fresh_vars.is_empty();
             let expected_sort = expected.map(|sort| self.sorts.find(sort));
@@ -1417,6 +1481,7 @@ impl<'a> Ctx<'a> {
                             data,
                             constructor,
                             self.env.datatypes().all(),
+                            self.env.declared_carriers(),
                         )
                         .is_empty()
                     {
@@ -1473,13 +1538,65 @@ impl<'a> Ctx<'a> {
         }
         let sort = sort.map(|sort| self.close_meta_indices(sort, &data_name));
         match sort {
-            Some(sort) if !self.in_function || self.sort_bound(&sort) => {
+            Some(sort)
+                if (!self.in_function || self.sort_bound(&sort))
+                    && !self.sort_has_open_index(&sort) =>
+            {
                 Ok(format!("({text} : {})", self.sort(&sort)?))
             }
             _ => {
                 let _ = fresh_nullary;
                 Ok(text)
             }
+        }
+    }
+
+    /// Whether a sort carries an unresolved index term (a fresh carrier index variable), whose
+    /// ascription would name a term the surface never bound.
+    fn sort_has_open_index(&mut self, sort: &Sort) -> bool {
+        match self.sorts.find(sort) {
+            Sort::Indexed(name, arguments, terms) => {
+                let open = terms.iter().enumerate().any(|(component, term)| {
+                    if !self.term_has_meta(term) {
+                        return false;
+                    }
+                    let parameter = self.env.datatype(&name).and_then(|data| {
+                        data.value_params
+                            .get(component)
+                            .or_else(|| {
+                                data.indices
+                                    .get(component.saturating_sub(data.value_params.len()))
+                            })
+                            .cloned()
+                    });
+                    !matches!(&parameter.map(|index| index.sort), Some(SortName::Opaque(carrier)) if self.carrier_binders.contains_key(carrier))
+                });
+                arguments
+                    .iter()
+                    .any(|argument| self.sort_has_open_index(argument))
+                    || open
+            }
+            Sort::Applied(_, arguments) => arguments
+                .iter()
+                .any(|argument| self.sort_has_open_index(argument)),
+            Sort::Set(inner) | Sort::Seq(inner) => self.sort_has_open_index(&inner),
+            Sort::Product(left, right) => {
+                self.sort_has_open_index(&left) || self.sort_has_open_index(&right)
+            }
+            _ => false,
+        }
+    }
+
+    fn term_has_meta(&self, term: &Term) -> bool {
+        match term {
+            Term::Var(name) => self.sorts.is_meta(name),
+            Term::Add(a, b) | Term::Sub(a, b) | Term::Mul(a, b) => {
+                self.term_has_meta(a) || self.term_has_meta(b)
+            }
+            Term::Call(_, args) | Term::Apply(_, args) => {
+                args.iter().any(|argument| self.term_has_meta(argument))
+            }
+            _ => false,
         }
     }
 

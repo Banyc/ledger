@@ -1112,12 +1112,30 @@ fn module_text(
     for data in &ordered.datatypes {
         all_containers.insert(data.name.clone(), data.clone());
     }
+    let mut declared_carriers = env.declared_carriers().clone();
+    for declaration in &ordered.declarations {
+        match declaration {
+            Decl::Carrier(carrier) => {
+                declared_carriers.insert(carrier.name.clone());
+            }
+            Decl::Opaque(opaque) => {
+                declared_carriers.insert(opaque.name.clone());
+            }
+            _ => {}
+        }
+    }
     let accepted: Vec<ast::Data> = ordered
         .datatypes
         .iter()
-        .filter(|data| data.refusal_with(&all_containers).is_ok())
+        .filter(|data| {
+            data.refusal_with(&all_containers, &declared_carriers)
+                .is_ok()
+        })
         .cloned()
         .collect();
+    for name in &declared_carriers {
+        env.reserve_carrier_sort(name);
+    }
     env.declare_datatypes(&accepted)
         .map_err(|reason| Failure::Refused(vec![refusal(&read.path.to_string_lossy(), &reason)]))?;
     let gated = kernel::check::gate(&ordered.declarations, &mut env);
@@ -1241,6 +1259,7 @@ fn module_text(
                     &datas,
                     &declared_map,
                     &named,
+                    env.declared_carriers(),
                     env.defines("Power_set"),
                     folds,
                 ) {
@@ -1261,8 +1280,14 @@ fn module_text(
                 }
             } else {
                 head.push_str(&header_marker(read, &data.name));
-                match datatype_text_in(data, &declared_map, &named, env.defines("Power_set"), folds)
-                {
+                match datatype_text_in(
+                    data,
+                    &declared_map,
+                    &named,
+                    env.declared_carriers(),
+                    env.defines("Power_set"),
+                    folds,
+                ) {
                     Ok(text) => head.push_str(&text),
                     Err(reason) => {
                         refusals.push(refusal(&ordered.names[*position], &reason));
@@ -1588,7 +1613,14 @@ fn container_instantiations(env: &Env) -> BTreeMap<Name, ast::SortName> {
 /// The declaration's Lean: the `inductive` its sort is, then the four laws, at the name a `from:` clause
 /// writes and at the declaration's own otherwise, a field's sort read as the kernel reads it.
 fn datatype_text(data: &ast::Data) -> Result<String, String> {
-    datatype_text_in(data, &BTreeMap::new(), &BTreeMap::new(), false, false)
+    datatype_text_in(
+        data,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        false,
+        false,
+    )
 }
 
 /// The fold helper a declared container emits: one base case and one payload-and-tail step, so a
@@ -1637,12 +1669,13 @@ fn datatype_text_in(
     data: &ast::Data,
     containers: &BTreeMap<Name, ast::Data>,
     named: &BTreeMap<Name, String>,
+    carriers: &BTreeSet<Name>,
     power_set: bool,
     folds: bool,
 ) -> Result<String, String> {
     let shadowed = kernel::datatype::shadowed(data);
     let materialized = if shadowed.indexed() {
-        ast::materialize_data(&shadowed, containers)?
+        ast::materialize_data(&shadowed, containers, carriers)?
     } else {
         shadowed
     };
@@ -1683,6 +1716,7 @@ fn mutual_datatype_text(
     datas: &[&ast::Data],
     containers: &BTreeMap<Name, ast::Data>,
     named: &BTreeMap<Name, String>,
+    carriers: &BTreeSet<Name>,
     power_set: bool,
     folds: bool,
 ) -> Result<String, String> {
@@ -1691,7 +1725,7 @@ fn mutual_datatype_text(
     for data in datas {
         let held = kernel::datatype::shadowed(data);
         let held = if held.indexed() {
-            ast::materialize_data(&held, containers)?
+            ast::materialize_data(&held, containers, carriers)?
         } else {
             held
         };
@@ -4557,12 +4591,13 @@ fn indexed_laws_without_principle(
             indexed_applied_text_with_prefix(data, name, constructor, "f", containers, named);
         let applied_g =
             indexed_applied_text_with_prefix(data, name, constructor, "g", containers, named);
-        let left = if constructor.fields.is_empty() {
+        let has_index_vars = !constructor_index_vars(data, constructor, containers).is_empty();
+        let left = if constructor.fields.is_empty() || has_index_vars {
             format!("({} : {applied})", first.call)
         } else {
             first.call.clone()
         };
-        let right = if constructor.fields.is_empty() {
+        let right = if constructor.fields.is_empty() || has_index_vars {
             format!("({} : {applied_g})", second.call)
         } else {
             second.call.clone()

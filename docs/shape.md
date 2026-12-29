@@ -1088,18 +1088,24 @@ remaining pinned value-parameter refusals are `data_value_parameter_sort` and
 
 #### A value parameter or index at the carrier parameter
 
-A declaration's own sort parameter `A` is an opaque value sort for a leading value parameter
-(`data Tagged(A, x : A) = tagged`) and for an index (`data Eq(A, x : A, y : A) = refl at x = y`),
-as well as a constructor-introduced index variable (`data Fresh(A, n : A) = fresh at n = k`). The
-carrier has no constructors, apartness or numeral reading; a carrier index refines by equality
-between its terms, the materialized diagonal constructor carries the common index as its index
-field, and `data_induction` binds a fresh carrier variable over `A`. The emitted Lean is
-`inductive Tagged (A : Type) (x : A)`, `inductive Eq (A : Type) : A → A → Type` with
-`| refl : (x : A) → Eq A x x`, and `inductive Fresh (A : Type) : A → Type` with
-`| fresh : {k : A} → Fresh A k`. A value parameter is accepted at any carrier (the declaration's
-own or a second `carrier B`), while an index at a second carrier name or a literal compound sort
-(`Seq Int`, `Set Int`) stays refused; `tests/data/carrier_parameter.ledger` checks
-`15 checked, 0 refused`, pinned in `crates/cli/tests/data.rs` and built under the pin by
+A declaration's own sort parameter `A`, or any declared carrier sort `B` (`carrier B`), is an opaque
+value sort for a leading value parameter (`data Tagged(A, x : A) = tagged`, `data Tag(A, x : B) =
+tag`) and for an index (`data Eq(A, x : A, y : A) = refl at x = y`, `data Bad(A, n : B) = c at n =
+k`), as well as a constructor-introduced index variable (`data Fresh(A, n : A) = fresh at n = k`,
+`data EqB(A, x : B, y : B) = refl at x = k, y = k`). The carrier has no constructors, apartness or
+numeral reading; a carrier index refines by equality between its terms, the materialized diagonal
+constructor carries the common index as its index field, and `data_induction` binds a fresh carrier
+variable over the carrier. The emitted Lean is `inductive Tagged (A : Type) (x : A)`, `inductive Eq
+(A : Type) : A → A → Type` with `| refl : (x : A) → Eq A x x`, `inductive Fresh (A : Type) : A →
+Type` with `| fresh : {k : A} → Fresh A k`, and for the declared `B`, `inductive Bad (A : Type) : B
+→ Type` with `| c : {k : B} → Bad A k` and `inductive EqB (A : Type) : B → B → Type` with `|
+refl : {k : B} → EqB A k k`; a constructor use with an open carrier index reads the carrier
+variable bound by the enclosing lemma parameter or formula binder, so the fresh carrier argument is
+implicit in Lean. A value parameter is accepted at any carrier, while an index at a literal compound
+sort (`Seq Int`, `Set Int`) stays refused; `tests/data/carrier_parameter.ledger` checks
+`15 checked, 0 refused` and `tests/data/carrier_index.ledger` checks `13 checked, 0 refused`
+(`Bad`, `EqB`, `TwoB`, their laws, `data_inj`, `data_disjoint`, match refinement and fibre
+`data_induction` at `B`), pinned in `crates/cli/tests/data.rs` and built under the pin by
 `crates/certify/tests/data.rs`.
 
 #### A field's sort at an index expression (the telescope)
@@ -2832,7 +2838,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a principle cited at a term rather than a statement | `data_induction takes a statement for P` |
 | a principle over a sort a constructor field writes the declaration's parameter at | `<c>'s field writes A, and A is a sort parameter of <X>: a principle quantifies each field over the set its sort names, and a parameter names no set constant` |
 | a `data` index that is not a term index (`data_index_sort`, `data_index_sort_sequence`, `data_index_set`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
-| a `data` index written at a second carrier (`data_index_carrier`) | `<X>'s index <n> is written at <B>, and an indexed family's index is an Int, a declared data sort applied to first-order sort arguments, or the declaration's own carrier parameter: a sort index (a family indexed by types) stays out of scope` |
+| an index constraint at a declared carrier with a numeral (`data_index_carrier`) | `<X>'s constraint `<n> = 0` writes 0, and the carrier index <B> has no constructors, arithmetic or numeral reading` |
 | a declared data index sort applied to an unknown or malformed sort argument at the wrong arity (`data_index_sort_parameters` `Bag B`, `data_index_sort_argument` `Bag(Int, Int)`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int or a declared data sort applied to first-order sort arguments: a sort index (a family indexed by types) stays out of scope` |
 | a `data` index written at a literal compound product sort (`data_index_product`, `Int * Rat`) | `<X>'s index <n> is written at <sort>, and an indexed family's index is an Int: a sort index (a family indexed by types) stays out of scope` |
 | an `Int` index constraint whose fresh variable cancels with zero coefficient (`data_index_undetermined`) | `<c>'s constraint `<n> = <term>` mentions <v>, which no field's index binds, so it does not determine the constructor's result index` |

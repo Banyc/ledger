@@ -424,9 +424,8 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "data_index_carrier",
-            "Bad's index n is written at B, and an indexed family's index is an Int, a declared data \
-             sort applied to first-order sort arguments, or the declaration's own carrier \
-             parameter: a sort index (a family indexed by types) stays out of scope",
+            "Bad's constraint `n = 0` writes 0, and the carrier index B has no constructors, \
+             arithmetic or numeral reading",
         ),
         (
             "data_index_constraint_constructor_applied",

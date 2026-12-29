@@ -72,6 +72,16 @@ pub struct IndexConstraint {
     pub value: Term,
 }
 
+impl IndexConstraint {
+    pub fn new(name: Name, value: Term) -> IndexConstraint {
+        IndexConstraint { name, value }
+    }
+
+    pub fn set_value(&mut self, value: Term) {
+        self.value = value;
+    }
+}
+
 /// One constructor: a name and the fields it carries, in the order they are written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Constructor {
@@ -494,6 +504,12 @@ impl Data {
         matches!(sort, SortName::Opaque(name) if self.params.contains(name))
     }
 
+    /// Whether the sort is a carrier: this declaration's own parameter or a declared carrier sort.
+    pub fn carrier_sort(&self, sort: &SortName, carriers: &BTreeSet<Name>) -> bool {
+        self.carrier_parameter(sort)
+            || matches!(sort, SortName::Opaque(name) if carriers.contains(name))
+    }
+
     /// The declared data sort an index component is written at, when that is a declared data sort:
     /// a parameterless sort, or a sort applied to first-order sort arguments.
     pub fn index_data<'a>(
@@ -655,19 +671,23 @@ impl Data {
 
     /// The declaration's own refusal: a field cannot mean a recursion off the declared sort's parameters.
     pub fn refusal(&self) -> Result<(), String> {
-        self.refusal_with(&BTreeMap::new())
+        self.refusal_with(&BTreeMap::new(), &BTreeSet::new())
     }
 
-    /// The same refusal with the declared data sorts in scope, so a nested field's head is read as a
-    /// declared container or refused as what it is not.
+    /// The same refusal with the declared data sorts and carrier sorts in scope, so a nested field
+    /// reads as a declared container and an index may be written at any declared carrier.
     #[allow(clippy::too_many_lines)]
-    pub fn refusal_with(&self, containers: &BTreeMap<Name, Data>) -> Result<(), String> {
+    pub fn refusal_with(
+        &self,
+        containers: &BTreeMap<Name, Data>,
+        carriers: &BTreeSet<Name>,
+    ) -> Result<(), String> {
         if self.indexed() {
             for index in &self.indices {
                 let declared_index = self.index_data(index, containers);
                 if index.sort != SortName::Int
                     && declared_index.is_none()
-                    && !self.carrier_parameter(&index.sort)
+                    && !self.carrier_sort(&index.sort, carriers)
                 {
                     if let SortName::Opaque(name) = &index.sort {
                         return Err(format!(
@@ -835,7 +855,7 @@ impl Data {
                             &mut fresh,
                             &mut value_vars,
                         )?;
-                    } else if self.carrier_parameter(&index.sort) {
+                    } else if self.carrier_sort(&index.sort, carriers) {
                         let mut locals: BTreeMap<Name, SortName> = BTreeMap::new();
                         for field in &constructor.fields {
                             if let Some(name) = &field.name {
@@ -858,6 +878,7 @@ impl Data {
                             self.name.as_str(),
                             index,
                             &self.params,
+                            carriers,
                             containers,
                             &constraint.name,
                             &constraint.value,
@@ -974,11 +995,12 @@ impl Data {
                             &mut fresh,
                             &mut value_vars,
                         )?;
-                    } else if self.carrier_parameter(&index.sort) {
+                    } else if self.carrier_sort(&index.sort, carriers) {
                         check_carrier_index_term(
                             self.name.as_str(),
                             index,
                             &self.params,
+                            carriers,
                             containers,
                             &index.name,
                             value,
@@ -3449,6 +3471,7 @@ fn check_carrier_index_term(
     family: &str,
     index: &IndexParam,
     params: &[Name],
+    carriers: &BTreeSet<Name>,
     containers: &BTreeMap<Name, Data>,
     constraint_name: &str,
     constraint_value: &Term,
@@ -3488,7 +3511,7 @@ fn check_carrier_index_term(
                     index.sort
                 ));
             }
-            if params.contains(name) {
+            if params.contains(name) || carriers.contains(name) {
                 return Err(format!(
                     "{family}'s constraint `{constraint_name} = {constraint_value}` names {name}, \
                      which is a sort parameter, not an element of the carrier index {}",
@@ -3795,6 +3818,7 @@ pub fn constructor_fresh_vars(
     data: &Data,
     constructor: &Constructor,
     containers: &BTreeMap<Name, Data>,
+    carriers: &BTreeSet<Name>,
 ) -> Vec<(Name, SortName)> {
     let bound = constructor_field_vars(data, constructor, containers);
     let mut fresh: Vec<(Name, SortName)> = Vec::new();
@@ -3805,7 +3829,7 @@ pub fn constructor_fresh_vars(
         let int_index = matches!(index.sort, SortName::Int);
         if !int_index
             && data.index_data(index, containers).is_none()
-            && !data.carrier_parameter(&index.sort)
+            && !data.carrier_sort(&index.sort, carriers)
         {
             continue;
         }
@@ -4153,7 +4177,11 @@ pub fn resolve_multi_constraints(
 /// The declaration with its index constraints resolved to one value per component and each free
 /// index variable carried as an implicit index field. A declaration with no index is unchanged, and
 /// materializing an already materialized declaration is the identity.
-pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Result<Data, String> {
+pub fn materialize_data(
+    data: &Data,
+    containers: &BTreeMap<Name, Data>,
+    carriers: &BTreeSet<Name>,
+) -> Result<Data, String> {
     if !data.indexed() {
         return Ok(data.clone());
     }
@@ -4165,7 +4193,7 @@ pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Resul
     }) {
         return Ok(data.clone());
     }
-    data.refusal_with(containers)?;
+    data.refusal_with(containers, carriers)?;
     let mut out = data.clone();
     for (position, constructor) in data.constructors.iter().enumerate() {
         let resolution = if data.indices.len() == 1 {
@@ -4184,10 +4212,7 @@ pub fn materialize_data(data: &Data, containers: &BTreeMap<Name, Data>) -> Resul
             .indices
             .iter()
             .zip(&resolution.values)
-            .map(|(index, value)| IndexConstraint {
-                name: index.name.clone(),
-                value: value.clone(),
-            })
+            .map(|(index, value)| IndexConstraint::new(index.name.clone(), value.clone()))
             .collect();
         for (variable, sort) in resolution.free {
             out.constructors[position].fields.push(Field {

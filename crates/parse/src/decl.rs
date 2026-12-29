@@ -250,10 +250,7 @@ fn constructor(input: &mut &str) -> ModalResult<Constructor> {
         comma_list(|input: &mut &str| {
             let index = ident(input)?;
             symbol(input, "=")?;
-            Ok(IndexConstraint {
-                name: index,
-                value: term_without_union(input)?,
-            })
+            Ok(IndexConstraint::new(index, term_without_union(input)?))
         })(input)?
     } else {
         Vec::new()

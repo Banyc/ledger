@@ -208,6 +208,38 @@ sort with malformed arguments keeps their existing refusals. `tests/refusals/dat
 is updated to the numeral-at-carrier refusal (no rule weakened), and fixture
 `tests/data/carrier_index.ledger` is pinned in the CLI and certify tests with a Lean build.
 
+## 4 measured
+
+**Landed.** `Data::carrier_sort` reads a declaration's own carrier parameter or any declared carrier
+sort in the carrier set; `Data::refusal_with` and `materialize_data` carry that set, the schedule
+and the kernel/emitter record local carrier and opaque declarations before data materialization, and
+`constructor_fresh_vars` types fresh variables at a declared carrier index. The emitter resolves an
+open carrier index term to the carrier variable bound by the enclosing lemma parameter or formula
+binder (`Ctx::carrier_binders` with `Scope::bindings`) and ascribes a constructor with a fresh index
+variable at its index, so the fresh carrier argument is implicit in Lean; generated injectivity laws
+ascribe constructors with fresh index variables too. The carrier-indexed inductive writes `B` in its
+index type and `{k : B}` on its constructor, and a carrier index constraint carries no numeral reading.
+
+**Fixture.** `tests/data/carrier_index.ledger` checks `13 checked, 0 refused, 0 attributed`:
+`Bad(A, n : B) = c at n = k` with `Bad_at` and `Bad_principle`, `EqB(A, x : B, y : B) = refl at x
+= k, y = k` with `EqB_at`, `EqB_diag` and fibre `EqB_principle`, and `TwoB(A, n : B) = left(A) at n
+= k | right at n = k` with `TwoB_left_injective` (`data_inj`), `TwoB_apart` (`data_disjoint`),
+`TwoB_keep` (match refinement) and `TwoB_keep_left`. It is pinned by
+`crates/cli/tests/data.rs::an_index_at_a_declared_carrier_checks_with_its_laws`, emitted by
+`crates/certify/tests/data.rs::an_index_at_a_declared_carrier_emits_its_inductives_and_laws`, and
+builds under the pin in
+`crates/certify/tests/data.rs::the_carrier_index_fixture_builds_in_lean` (1 run, 1 passed, 2.0 s).
+
+**Refusal updated.** `tests/refusals/data_index_carrier.ledger` keeps its numeral `at n = 0` and is
+refused `Bad's constraint n = 0 writes 0, and the carrier index B has no constructors, arithmetic
+or numeral reading`; no rule is weakened, and the undeclared-carrier message, `Any`, literal
+compound sorts and malformed declared-sort arguments keep their existing refusals.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`, so
+`README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are unchanged. `certify: run` (the fixture
+builds under the pin; the full certify profile is the item 5 record).
+
 ## 5. Record
 
 After all four items, run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D

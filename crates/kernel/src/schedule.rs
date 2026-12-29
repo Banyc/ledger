@@ -88,6 +88,18 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     }
     resolve_arm_patterns(&mut declarations, &declared_data);
     let data_groups = mutual_data_groups(&declarations);
+    let mut carriers: BTreeSet<Name> = BTreeSet::new();
+    for declaration in declarations.iter().chain(external.iter().copied()) {
+        match declaration {
+            Decl::Opaque(opaque) => {
+                carriers.insert(opaque.name.clone());
+            }
+            Decl::Carrier(carrier) => {
+                carriers.insert(carrier.name.clone());
+            }
+            _ => {}
+        }
+    }
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
     let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
@@ -101,7 +113,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             refused.push(
                 alias_error
                     .or(numeral)
-                    .or_else(|| data.refusal_with(&declared_data).err()),
+                    .or_else(|| data.refusal_with(&declared_data, &carriers).err()),
             );
             datatypes.push(data.clone());
             continue;
@@ -125,18 +137,6 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     for (index, group) in data_groups.iter().enumerate() {
         for position in group {
             data_group_of.insert(*position, index);
-        }
-    }
-    let mut carriers: BTreeSet<Name> = BTreeSet::new();
-    for declaration in &declarations {
-        match declaration {
-            Decl::Opaque(opaque) => {
-                carriers.insert(opaque.name.clone());
-            }
-            Decl::Carrier(carrier) => {
-                carriers.insert(carrier.name.clone());
-            }
-            _ => {}
         }
     }
     let mut reached: BTreeMap<Name, Option<&Data>> = BTreeMap::new();
@@ -282,7 +282,8 @@ impl IndexNormalizer {
     fn normalize_data(&self, data: &mut Data) {
         for constructor in &mut data.constructors {
             for constraint in &mut constructor.constraints {
-                constraint.value = self.normalize_term(&constraint.value, 1024);
+                let value = self.normalize_term(&constraint.value, 1024);
+                constraint.set_value(value);
             }
             for field in &mut constructor.fields {
                 self.normalize_sort(&mut field.sort);

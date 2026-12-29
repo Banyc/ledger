@@ -3049,3 +3049,54 @@ fn the_let_scrutinee_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A declared carrier as an index sort emits the carrier type, the indexed inductive with the
+/// carrier index at `B`, its fresh carrier argument implicit, and the law and lemma statements.
+#[test]
+fn an_index_at_a_declared_carrier_emits_its_inductives_and_laws() {
+    let scratch = Scratch::new("carrier-index-emit");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/carrier_index.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the carrier-index fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("carrier_index.lean")).expect("the module is written");
+    for line in [
+        "inductive Bad (A : Type) : B → Type where\n  | c : {k : B} → Bad A k",
+        "inductive EqB (A : Type) : B → B → Type where\n  | refl : {k : B} → EqB A k k",
+        "inductive TwoB (A : Type) : B → Type where\n  | left : {k : B} → A → TwoB A k\n  | right : {k : B} → TwoB A k",
+        "theorem TwoB_left_injective {A : Type} {k : B}",
+        "theorem Bad_principle",
+        "theorem EqB_principle",
+        "theorem TwoB_left_injective",
+        "theorem TwoB_apart",
+        "theorem TwoB_keep_left",
+        "(Datatype.Bad.c : Datatype.Bad α8 (j))",
+        "(Datatype.EqB.refl : Datatype.EqB α15 (k) (k))",
+        "(Datatype.TwoB.left x : Datatype.TwoB α17 (k))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The carrier-index fixture builds under the pin: the carrier-indexed inductives, their laws and
+/// the laws, matches and induction at the declared carrier typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_carrier_index_fixture_builds_in_lean() {
+    let scratch = Scratch::new("carrier-index-lean");
+    let (_, module) = certified_direct(&scratch, "carrier_index.ledger", "carrier_index");
+    for line in [
+        "inductive Bad (A : Type) : B → Type where",
+        "inductive EqB (A : Type) : B → B → Type where",
+        "inductive TwoB (A : Type) : B → Type where",
+        "theorem Bad_principle",
+        "theorem EqB_principle",
+        "theorem TwoB_left_injective",
+        "theorem TwoB_apart",
+        "theorem TwoB_keep_left",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
