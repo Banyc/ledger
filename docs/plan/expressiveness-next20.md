@@ -255,3 +255,51 @@ certify --run-ignored only`), record its exact tally, wall time and exit, reconc
 `README.md`, `docs/`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
 `docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` with the binary, and mark the
 plan complete for audit.
+
+## Final tally
+
+**Measured at `b4be2b07` (the item-4 tree plus the instance-default fix).** `ledger rules` prints
+**38** rules — the same 38 before and after: no rule was added or retired in items 1–4; `ledger
+primitives` prints **5** (`arith`, `rat_arith`, `ring`, `nlinarith`, `well_ordering`). `ledger check
+std/main.ledger` checks **1404 declarations, 0 refused** across its **63 files**, `ledger report
+std/main.ledger` ends `tree: 1168 proved, 0 attributed`, and `ledger check --audit std/main.ledger`
+exits 0 with **0 `unbacked`** lines; no `std/` file changed and no `axiom`, no `source:
+lean:`/`from: lean:`, and no `opaque` declaration was added in `std/`.
+
+Stage measurements: **item 1 at `49b7b5da`** measured 63 files, 1404 declarations / 0 refused, 1168
+proved / 0 attributed; **item 2 at `e3be84d0`** measured the same 63 files, 1404 / 0, 1168 / 0;
+**item 3 at `34ae7a92`** measured the same; **item 4 at `561011af`** measured the same. Baseline at
+**`287b6089`**: 63 files, 1404 declarations, 1168 proved, 38 rules, 5 primitives, 0 unbacked.
+Arithmetic: files **63 → 63** (no `std/` file changed or added), declarations **1404 → 1404** and
+proved **1168 → 1168** (the four items add kernel/emitter forms, fixtures and refusals, not library
+declarations). Every stage kept `ledger rules` **38**, `primitives` **5**, 0 refused, 0 attributed
+and 0 unbacked.
+
+**The boundary.** All boundary fixtures still exit 1 with their pinned messages: `boundary_term_family`
+(`f is not a set`), `boundary_quantified_relation` (`R is a Int, not a statement`),
+`boundary_quantified_function` (`f is a Int, not a statement`), `boundary_funext` (`funext is not a
+lemma`), `data_field_set`, `data_field_non_container`, `data_index_sort`, `data_index_sort_sequence`,
+`data_index_set`, `data_index_product`, `data_indexed_family`, `data_index_sort_parameters`,
+`data_index_sort_argument` and the inline `the_first_order_boundary_has_no_surface_form` test
+(parser exit 2, `a declaration was expected`); coinduction and a propositional index equality
+between sorts have no surface form, and no decision beyond the five primitives was added. The new
+refusals (`nth_at_a_cyclic_sort`, `nth_at_a_field_with_no_default`, `nth_at_a_carrier_sort`,
+`let_pattern_refutable`, `let_pattern_ill_sorted`, `let_scrutinee_unreachable_body`, and the updated
+`data_index_carrier` numeral-at-carrier refusal) all exit 1 with their pinned messages, and every
+X1–X4 refusal fixture still exits 1 with its pinned message. Nothing became writable, no `std/`
+statement was weakened, and `docs/shape.md` carries the library map and the new forms and refusal
+rows. Every count in `README.md`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` equals the binary.
+
+**The release gate at the tip.** With `LEDGER_LEAN="$PWD/crates/certify/lean"` the full profile
+`cargo nextest run --profile certify --run-ignored only` was run to completion at the tree of
+`b4be2b07`: **93 tests run, 93 passed, 627 skipped** (wall 3891.883 s), exit 0, including
+`cli::certify the_release_gate_certifies_std_main`, the four new ignored Lean build tests
+(`the_declared_default_fixture_builds_in_lean`, `the_let_pattern_fixture_builds_in_lean`,
+`the_let_scrutinee_fixture_builds_in_lean`, `the_carrier_index_fixture_builds_in_lean`), and the
+cross-module tree test. Alongside it at the tip: `cargo fmt --all` 0, `cargo clippy
+--workspace --all-targets -- -D warnings` 0, `cargo nextest run --test-threads 50` 627 passed
+(218.241 s), `ledger rules` 38, `ledger primitives` 5, `ledger check std/main.ledger` 1404 checked /
+0 refused across 63 files, `ledger report` 1168 proved / 0 attributed, `ledger check --audit` 0
+unbacked, `ax comments .` 0, `ax gate` 0, and the release-gate test runs Lean over `std/main.ledger`.
+The plan is complete for audit.
