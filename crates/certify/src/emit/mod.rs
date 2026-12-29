@@ -3027,7 +3027,15 @@ fn default_constructor_at(
                     constructor.name,
                     fields
                         .iter()
-                        .map(|field| field.text.clone())
+                        .map(|field| {
+                            let text = &field.text;
+                            if !text.contains(' ') || (text.starts_with('(') && text.ends_with(')'))
+                            {
+                                text.clone()
+                            } else {
+                                format!("({text})")
+                            }
+                        })
                         .collect::<Vec<_>>()
                         .join(" ")
                 )
