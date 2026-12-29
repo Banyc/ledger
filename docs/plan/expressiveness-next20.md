@@ -63,6 +63,8 @@ pinned in the CLI and certify tests with a Lean build, including a `nth` at `Seq
 
 ## 1 measured
 
+**Measured at `49b7b5da`.**
+
 **Landed.** `Env::default_element` reads a non-indexed declared data sort's first constructor every
 field of which has a default at the sort's arguments (a parameter field defaulting from its
 concrete argument, a nested declared sort defaulting recursively, cycles tracked on the visited
