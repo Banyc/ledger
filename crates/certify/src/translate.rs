@@ -1289,7 +1289,18 @@ impl<'a> Ctx<'a> {
         fields: &[Term],
         expected: Option<&Sort>,
     ) -> Result<String, String> {
-        let (data_name, head, clause, declared, sort, fresh_nullary, fresh_arguments, index_sort) = {
+        let (
+            data_name,
+            head,
+            clause,
+            declared,
+            sort,
+            fresh_nullary,
+            fresh_arguments,
+            index_sort,
+            field_parameters,
+            field_sort_arguments,
+        ) = {
             let (data, index) = self
                 .env
                 .constructor(name)
@@ -1375,6 +1386,8 @@ impl<'a> Ctx<'a> {
                     }
                 }
             }
+            let field_parameters = data.params.clone();
+            let field_sort_arguments = sort_args.clone();
             let result = if data.parameterised() {
                 let value_terms = expected_terms
                     .as_ref()
@@ -1437,11 +1450,19 @@ impl<'a> Ctx<'a> {
                 fresh_nullary,
                 fresh_arguments,
                 index_sort,
+                field_parameters,
+                field_sort_arguments,
             )
         };
+        let bound: BTreeMap<Name, Sort> = field_parameters
+            .iter()
+            .cloned()
+            .zip(field_sort_arguments.iter().cloned())
+            .collect();
         let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
         for (field, argument) in declared.iter().zip(fields) {
-            let at = sort_name(&field.sort)?;
+            let written = sort_name(&field.sort_name())?;
+            let at = kernel::function::substitute_sort(&written, &bound, &field_parameters);
             text.push_str(&self.argument(argument, &at)?);
         }
         if index_sort.is_some() {

@@ -1561,3 +1561,34 @@ fn a_declaration_under_a_multi_occurrence_container_checks_with_its_laws() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A declared data sort with a default element answers `nth` off an empty sequence and past the
+/// end at `Seq Nat`, `Seq (List2(Int))`, `Seq (Box(Int))`, `Seq Mark` and `Seq (Rose(Int))`, the
+/// first constructible constructor in declaration order.
+#[test]
+fn a_declared_default_checks_nth_at_declared_sorts_and_empty_reads() {
+    let file = tree("data/declared_default.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   List2",
+        "ok   data   Box",
+        "ok   data   Mark",
+        "ok   data   Rose",
+        "ok   lemma Nth_seq_nat",
+        "ok   lemma Nth_seq_list2",
+        "ok   lemma Nth_seq_box",
+        "ok   lemma Nth_seq_mark",
+        "ok   lemma Nth_seq_rose",
+        "ok   lemma Nth_nil_nat",
+        "ok   lemma Nth_nil_list2",
+        "ok   lemma Nth_nil_box",
+        "ok   lemma Nth_nil_mark",
+        "ok   lemma Nth_nil_rose",
+        "ok   lemma Nth_cons",
+        "16 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

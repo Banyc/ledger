@@ -10,7 +10,7 @@ mod relation;
 mod sets;
 mod structure;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ast::{Decl, NONPOSITIVE, Name, Predicate, SUCCESSOR, SortName, Symbol};
@@ -1665,6 +1665,9 @@ fn datatype_text_in(
     let mut text = format!("namespace {DATATYPES}\n\n");
     text.push_str(&inductive_text(data, &name, containers, named));
     text.push('\n');
+    if let Some(instance) = inhabited_instance_text(data, &name, containers, named) {
+        text.push_str(&instance);
+    }
     text.push_str(&laws_text(data, &name, containers, named, power_set));
     if folds {
         text.push_str(&fold_helper_text(data, &name, containers, named));
@@ -1720,6 +1723,11 @@ fn mutual_datatype_text(
         text.push_str(&inductive_text(data, name, containers, named));
     }
     text.push_str("end\n\n");
+    for (data, name) in shadowed.iter().zip(&names) {
+        if let Some(instance) = inhabited_instance_text(data, name, containers, named) {
+            text.push_str(&instance);
+        }
+    }
     let sort_names: Vec<Name> = shadowed.iter().map(|data| data.name.clone()).collect();
     for (data, name) in shadowed.iter().zip(&names) {
         text.push_str(&laws_without_principle(data, name, containers, named));
@@ -1778,6 +1786,11 @@ fn mutual_indexed_datatype_text(
         ));
     }
     text.push_str("end\n\n");
+    for (data, name) in shadowed.iter().zip(names) {
+        if let Some(instance) = inhabited_instance_text(data, name, containers, named) {
+            text.push_str(&instance);
+        }
+    }
     for &index in &helpers {
         text.push_str(&seq_helper_defs_text(
             &shadowed[index],
@@ -2838,6 +2851,191 @@ fn joint_principle(
 /// `inductive List` whose constructors are Lean's own `List`'s names, and the namespace keeps the
 /// sort and every theorem beside it from shadowing Lean's for the rest of the module.
 pub(crate) const DATATYPES: &str = "Datatype";
+
+/// The `Inhabited` instance a declared sort with a default element is given, so a `nth` at a
+/// sequence of it reaches the instance `Ledger.seq_nth` needs: the first constructor every field
+/// of which has a default, polymorphic in the declaration's parameters.
+fn inhabited_instance_text(
+    data: &ast::Data,
+    name: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> Option<String> {
+    if data.parameterised() {
+        return None;
+    }
+    let own: BTreeSet<Name> = data.params.iter().cloned().collect();
+    let arguments: Vec<SortName> = data.params.iter().cloned().map(SortName::Opaque).collect();
+    let mut visiting = Vec::new();
+    let value = default_value_for_sort(
+        &SortName::Applied(data.name.clone(), arguments),
+        &own,
+        containers,
+        named,
+        &mut visiting,
+    )?;
+    let params: String = data
+        .params
+        .iter()
+        .map(|param| format!(" {{{param} : Type}}"))
+        .collect();
+    let instances: String = data
+        .params
+        .iter()
+        .filter(|param| value.required.contains(*param))
+        .map(|param| format!(" [Inhabited {param}]"))
+        .collect();
+    let applied = applied_text(name, data);
+    Some(format!(
+        "instance{params}{instances} : Inhabited ({applied}) where\n  default := {}\n\n",
+        value.text
+    ))
+}
+
+/// A field's default at a sort: its Lean text and the declaration parameters whose `Inhabited`
+/// instance the text reads.
+struct DefaultText {
+    text: String,
+    required: BTreeSet<Name>,
+}
+
+fn default_value_for_sort(
+    sort: &SortName,
+    own: &BTreeSet<Name>,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    visiting: &mut Vec<(Name, Vec<SortName>)>,
+) -> Option<DefaultText> {
+    let plain = |text: &str| {
+        Some(DefaultText {
+            text: text.to_owned(),
+            required: BTreeSet::new(),
+        })
+    };
+    match sort {
+        SortName::Int => plain("(0 : ℤ)"),
+        SortName::Rat => plain("(0 : ℚ)"),
+        SortName::Real => plain("(0 : ℝ)"),
+        SortName::Complex => plain("(0 : ℂ)"),
+        SortName::Any => None,
+        SortName::Seq(_) => plain("[]"),
+        SortName::Set(_) => plain("∅"),
+        SortName::Product(left, right) => {
+            let left = default_value_for_sort(left, own, containers, named, visiting)?;
+            let right = default_value_for_sort(right, own, containers, named, visiting)?;
+            let mut required = left.required;
+            required.extend(right.required);
+            Some(DefaultText {
+                text: format!("({}, {})", left.text, right.text),
+                required,
+            })
+        }
+        SortName::Opaque(param) if own.contains(param) => Some(DefaultText {
+            text: "default".to_owned(),
+            required: [param.clone()].into_iter().collect(),
+        }),
+        SortName::Opaque(tag) => default_constructor_at(tag, &[], own, containers, named, visiting),
+        SortName::Applied(tag, arguments) => {
+            default_constructor_at(tag, arguments, own, containers, named, visiting)
+        }
+        SortName::Indexed(..) => None,
+    }
+}
+
+fn default_constructor_at(
+    tag: &Name,
+    arguments: &[SortName],
+    own: &BTreeSet<Name>,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+    visiting: &mut Vec<(Name, Vec<SortName>)>,
+) -> Option<DefaultText> {
+    let data = containers.get(tag)?;
+    if data.parameterised() || data.builtin() || data.params.len() != arguments.len() {
+        return None;
+    }
+    let key = (tag.clone(), arguments.to_vec());
+    if visiting.contains(&key) {
+        return None;
+    }
+    visiting.push(key);
+    let head = type_head(tag, containers, named);
+    let map: BTreeMap<Name, SortName> = data
+        .params
+        .iter()
+        .cloned()
+        .zip(arguments.iter().cloned())
+        .collect();
+    let mut found = None;
+    for constructor in &data.constructors {
+        let mut fields = Vec::with_capacity(constructor.fields.len());
+        let mut buildable = true;
+        for field in &constructor.fields {
+            let sort = substitute_sort_name(&field.sort_name(), &map);
+            match default_value_for_sort(&sort, own, containers, named, visiting) {
+                Some(default) => fields.push(default),
+                None => {
+                    buildable = false;
+                    break;
+                }
+            }
+        }
+        if buildable {
+            let mut required = BTreeSet::new();
+            for field in &fields {
+                required.extend(field.required.iter().cloned());
+            }
+            let call = if fields.is_empty() {
+                format!("{head}.{}", constructor.name)
+            } else {
+                format!(
+                    "{head}.{} {}",
+                    constructor.name,
+                    fields
+                        .iter()
+                        .map(|field| field.text.clone())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+            };
+            found = Some(DefaultText {
+                text: call,
+                required,
+            });
+            break;
+        }
+    }
+    visiting.pop();
+    found
+}
+
+fn substitute_sort_name(sort: &SortName, map: &BTreeMap<Name, SortName>) -> SortName {
+    match sort {
+        SortName::Opaque(name) if map.contains_key(name) => map[name].clone(),
+        SortName::Seq(inner) => SortName::Seq(Box::new(substitute_sort_name(inner, map))),
+        SortName::Set(inner) => SortName::Set(Box::new(substitute_sort_name(inner, map))),
+        SortName::Product(left, right) => SortName::Product(
+            Box::new(substitute_sort_name(left, map)),
+            Box::new(substitute_sort_name(right, map)),
+        ),
+        SortName::Applied(name, arguments) => SortName::Applied(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_name(argument, map))
+                .collect(),
+        ),
+        SortName::Indexed(name, arguments, terms) => SortName::Indexed(
+            name.clone(),
+            arguments
+                .iter()
+                .map(|argument| substitute_sort_name(argument, map))
+                .collect(),
+            terms.clone(),
+        ),
+        other => other.clone(),
+    }
+}
 
 /// The Lean inductive a declaration writes: `data Tree(A) = leaf | node(Tree(A), A, Tree(A))` writes
 /// `inductive Tree (A : Type)`, a recursive field the type at that parameter and a payload field the

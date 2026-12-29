@@ -2900,3 +2900,52 @@ fn the_multi_occurrence_container_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A declared sort with a default element emits its `Inhabited` instance: the first constructor
+/// whose fields all have defaults, polymorphic in the declaration's parameters with an `[Inhabited
+/// α]` binder for a parameter a field's default reads.
+#[test]
+fn a_declared_default_emits_its_inhabited_instances_and_reads() {
+    let scratch = Scratch::new("declared-default-emit");
+    let main =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/declared_default.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the declared-default fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("declared_default.lean")).expect("the module is written");
+    for line in [
+        "instance : Inhabited (Nat) where\n  default := Nat.zero",
+        "instance {A : Type} : Inhabited (List2 A) where\n  default := List2.nil",
+        "instance {A : Type} [Inhabited A] : Inhabited (Box A) where\n  default := Box.box default",
+        "instance : Inhabited (Mark) where\n  default := Mark.mkp Nat.zero (0 : ℤ)",
+        "instance {A : Type} : Inhabited (Rose A) where\n  default := Rose.leaf",
+        "theorem Nth_nil_nat",
+        "theorem Nth_nil_mark",
+        "theorem Nth_cons",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The declared-default fixture builds under the pin: every `Inhabited` instance, the `Inhabited`
+/// instance for a parameterized sort, and the `nth` reads typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_declared_default_fixture_builds_in_lean() {
+    let scratch = Scratch::new("declared-default-lean");
+    let (_, module) = certified_direct(&scratch, "declared_default.ledger", "declared_default");
+    for line in [
+        "instance : Inhabited (Nat) where",
+        "instance {A : Type} : Inhabited (List2 A) where",
+        "instance {A : Type} [Inhabited A] : Inhabited (Box A) where",
+        "instance : Inhabited (Mark) where",
+        "instance {A : Type} : Inhabited (Rose A) where",
+        "theorem Nth_nil_nat",
+        "theorem Nth_seq_list2",
+        "theorem Nth_cons",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

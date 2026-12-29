@@ -321,6 +321,18 @@ fn each_refusal_names_its_reason() {
             "reads an element of Any, and Lean has no `Inhabited Any` instance",
         ),
         (
+            "nth_at_a_cyclic_sort",
+            "reads an element of Cycle, and Lean has no `Inhabited Cycle` instance",
+        ),
+        (
+            "nth_at_a_field_with_no_default",
+            "reads an element of Box, and Lean has no `Inhabited Box` instance",
+        ),
+        (
+            "nth_at_a_carrier_sort",
+            "reads an element of Group, and Lean has no `Inhabited Group` instance",
+        ),
+        (
             "occurs",
             "?1 occurs in Set<?1>, and no binding makes a sort its own part",
         ),

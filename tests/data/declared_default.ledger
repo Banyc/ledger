@@ -1,0 +1,64 @@
+# A declared data sort has a default element when one of its constructors can be built from
+# defaults: the first such constructor, its fields taking the defaults of their sorts. `nth` reads
+# that default off an empty sequence and for a read past the end at `Seq` of the sort; a sort whose
+# every constructor needs a recursive default has none.
+data Nat = zero | succ(Nat)
+data List2(A) = nil | cons(A, List2(A))
+data Box(A) = box(A)
+data Mark = mkp(Nat, Int)
+data Rose(A) = leaf | node(A, Rose(A))
+
+lemma Nth_seq_nat(xs : Seq Nat, k : Int):
+  prove: nth(xs, k) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl
+
+lemma Nth_seq_list2(xs : Seq (List2(Int)), k : Int):
+  prove: nth(xs, k) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl
+
+lemma Nth_seq_box(xs : Seq (Box(Int)), k : Int):
+  prove: nth(xs, k) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl
+
+lemma Nth_seq_mark(xs : Seq Mark, k : Int):
+  prove: nth(xs, k) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl
+
+lemma Nth_seq_rose(xs : Seq (Rose(Int)), k : Int):
+  prove: nth(xs, k) = nth(xs, k)
+  proof:
+    1. nth(xs, k) = nth(xs, k) by eq_refl
+
+lemma Nth_nil_nat(k : Int):
+  prove: nth(nil, k) = Nat_zero
+  proof:
+    1. nth(nil, k) = Nat_zero by eq_refl
+
+lemma Nth_nil_list2:
+  prove: nth(nil, 0) = List2_nil
+  proof:
+    1. nth(nil, 0) = List2_nil by eq_refl
+
+lemma Nth_nil_box:
+  prove: nth(nil, 3) = Box_box(0)
+  proof:
+    1. nth(nil, 3) = Box_box(0) by eq_refl
+
+lemma Nth_nil_mark:
+  prove: nth(nil, 0) = Mark_mkp(Nat_zero, 0)
+  proof:
+    1. nth(nil, 0) = Mark_mkp(Nat_zero, 0) by eq_refl
+
+lemma Nth_nil_rose:
+  prove: nth(nil, 0) = Rose_leaf
+  proof:
+    1. nth(nil, 0) = Rose_leaf by eq_refl
+
+lemma Nth_cons:
+  prove: nth(cons(Nat_zero, nil), 0) = Nat_zero
+  proof:
+    1. nth(cons(Nat_zero, nil), 0) = Nat_zero by eq_refl

@@ -2998,7 +2998,7 @@ fn sort_of_unrecorded(
             let element = sorts.find(&element);
             // An unsolved element sort is the `[Inhabited α]` binder the emitter adds. A settled one
             // has to hold an instance, or the default `Ledger.nth` reads past the end is no term.
-            if !matches!(element, Sort::Var(_)) && !element.inhabited() {
+            if !matches!(element, Sort::Var(_)) && !env.inhabited(&element) {
                 return Err(format!(
                     "`nth` reads an element of {element}, and Lean has no `Inhabited {element}` \
                      instance for the default a read past the end takes"
@@ -3585,248 +3585,326 @@ fn sequence_element_shadowed(
     Ok(sorts.find(&element))
 }
 
-/// The element a `nth` reads off an empty sequence, per element sort: zero for a number, `{}` for a
-/// set, `nil` for a sequence, and the pair of the two defaults for a product. `None` for a sort with
-/// no written default, so the caller refuses an empty `nth` there rather than guessing one.
-fn default_element(sort: &Sort) -> Option<Term> {
-    match sort {
-        Sort::Set(_) => Some(Term::Empty),
-        Sort::Seq(_) => Some(Term::Nil),
-        Sort::Product(left, right) => Some(Term::Pair(
-            default_element(left)?.boxed(),
-            default_element(right)?.boxed(),
-        )),
-        _ if sort.is_number() => Some(Term::Int(0)),
-        _ => None,
+impl Env {
+    /// The default element of a settled sort when one exists: zero for a number, `{}` for a set,
+    /// `nil` for a sequence, the pair of two defaults for a product, and the first constructor
+    /// every field of which has a default for a non-indexed declared data sort.
+    pub fn default_element(&self, sort: &Sort) -> Option<Term> {
+        self.default_element_avoiding(sort, &mut Vec::new())
     }
+
+    /// Whether the sort has a default element, so `nth` at a sequence of it has a term for the
+    /// default a read past the end takes and a `nth` off an empty sequence one to read.
+    pub fn inhabited(&self, sort: &Sort) -> bool {
+        self.default_element(sort).is_some()
+    }
+
+    fn default_element_avoiding(
+        &self,
+        sort: &Sort,
+        visiting: &mut Vec<(Name, Vec<Sort>)>,
+    ) -> Option<Term> {
+        match sort {
+            Sort::Set(_) => Some(Term::Empty),
+            Sort::Seq(_) => Some(Term::Nil),
+            Sort::Product(left, right) => Some(Term::Pair(
+                self.default_element_avoiding(left, visiting)?.boxed(),
+                self.default_element_avoiding(right, visiting)?.boxed(),
+            )),
+            _ if sort.is_number() => Some(Term::Int(0)),
+            Sort::Opaque(name) => {
+                let data = self.datatype(name)?;
+                if data.parameterised() || data.builtin() {
+                    return None;
+                }
+                let arguments: Vec<Sort> = data.params.iter().cloned().map(Sort::Opaque).collect();
+                self.default_of_declared(data, &arguments, visiting)
+            }
+            Sort::Applied(name, arguments) => {
+                let data = self.datatype(name)?;
+                if data.parameterised() || data.builtin() || arguments.len() != data.params.len() {
+                    return None;
+                }
+                self.default_of_declared(data, arguments, visiting)
+            }
+            _ => None,
+        }
+    }
+
+    /// The first constructor of a declared sort every field of which has a default at the sort's
+    /// arguments, applied to those defaults; `None` when every constructor needs a recursive
+    /// default or a field with none.
+    fn default_of_declared(
+        &self,
+        data: &Data,
+        arguments: &[Sort],
+        visiting: &mut Vec<(Name, Vec<Sort>)>,
+    ) -> Option<Term> {
+        let key = (data.name.clone(), arguments.to_vec());
+        if visiting.contains(&key) {
+            return None;
+        }
+        visiting.push(key);
+        let parameters: BTreeMap<Name, Sort> = data
+            .params
+            .iter()
+            .cloned()
+            .zip(arguments.iter().cloned())
+            .collect();
+        let mut found = None;
+        for (index, constructor) in data.constructors.iter().enumerate() {
+            let mut fields = Vec::with_capacity(constructor.fields.len());
+            let mut buildable = true;
+            for field in &constructor.fields {
+                let sort = sort_of_named_with(&field.sort_name(), &parameters, &self.datatypes);
+                match self.default_element_avoiding(&sort, visiting) {
+                    Some(default) => fields.push(default),
+                    None => {
+                        buildable = false;
+                        break;
+                    }
+                }
+            }
+            if buildable {
+                found = Some(data.applied(index, fields));
+                break;
+            }
+        }
+        visiting.pop();
+        found
+    }
+}
+
+/// A `nth` default pass over one term or formula: the element sort's default read through the
+/// environment's declared sorts, with the sort table and what the elaboration recorded.
+struct Defaulting<'a> {
+    env: &'a Env,
+    sorts: &'a mut Sorts,
+    recorded: &'a Recorded,
 }
 
 /// The formula with every `nth(nil, i)` replaced by the element sort's default, read back from the
 /// sort the elaboration recorded. An unsolved sort is kept as written and one with no default
 /// element is refused.
 pub fn default_formula(
+    env: &Env,
     given: &Formula,
     sorts: &mut Sorts,
     recorded: &Recorded,
 ) -> Result<Formula, String> {
-    Ok(match given {
-        Formula::Atom(atom) => Formula::Atom(default_atom(atom, sorts, recorded)?),
-        Formula::Not(inner) => Formula::Not(default_formula(inner, sorts, recorded)?.boxed()),
-        Formula::And(left, right) => Formula::And(
-            default_formula(left, sorts, recorded)?.boxed(),
-            default_formula(right, sorts, recorded)?.boxed(),
-        ),
-        Formula::Or(left, right) => Formula::Or(
-            default_formula(left, sorts, recorded)?.boxed(),
-            default_formula(right, sorts, recorded)?.boxed(),
-        ),
-        Formula::Imply(left, right) => Formula::Imply(
-            default_formula(left, sorts, recorded)?.boxed(),
-            default_formula(right, sorts, recorded)?.boxed(),
-        ),
-        Formula::All(bind) => Formula::All(default_bind(bind, sorts, recorded)?),
-        Formula::Some(bind) => Formula::Some(default_bind(bind, sorts, recorded)?),
-        Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
-            value: default_term(&bind.value, sorts, recorded)?.boxed(),
-            body: default_formula(&bind.body, sorts, recorded)?.boxed(),
-        })),
-    })
-}
-
-fn default_bind(bind: &Bind, sorts: &mut Sorts, recorded: &Recorded) -> Result<Bind, String> {
-    Ok(Bind {
-        var: bind.var.clone(),
-        set: default_term(&bind.set, sorts, recorded)?,
-        body: default_formula(&bind.body, sorts, recorded)?.boxed(),
-    })
-}
-
-fn default_atom(atom: &Atom, sorts: &mut Sorts, recorded: &Recorded) -> Result<Atom, String> {
-    Ok(match atom {
-        Atom::Eq(left, right) => Atom::Eq(
-            default_term(left, sorts, recorded)?,
-            default_term(right, sorts, recorded)?,
-        ),
-        Atom::Lt(left, right) => Atom::Lt(
-            default_term(left, sorts, recorded)?,
-            default_term(right, sorts, recorded)?,
-        ),
-        Atom::In(left, right) => Atom::In(
-            default_term(left, sorts, recorded)?,
-            default_term(right, sorts, recorded)?,
-        ),
-        Atom::Call(name, args) => Atom::Call(
-            name.clone(),
-            args.iter()
-                .map(|arg| default_term(arg, sorts, recorded))
-                .collect::<Result<_, _>>()?,
-        ),
-        Atom::Falsum => Atom::Falsum,
-    })
+    Defaulting {
+        env,
+        sorts,
+        recorded,
+    }
+    .formula(given)
 }
 
 /// The term with every `nth(nil, i)` replaced by the element sort's default, as `default_formula`.
-pub fn default_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Term, String> {
-    Ok(match given {
-        Term::Nth(list, index) => {
-            let list = default_term(list, sorts, recorded)?;
-            let index = default_term(index, sorts, recorded)?;
-            match list {
-                Term::Nil => out_of_range(given, sorts, recorded)?
-                    .unwrap_or(Term::Nth(Term::Nil.boxed(), index.boxed())),
-                list => Term::Nth(list.boxed(), index.boxed()),
-            }
-        }
-        Term::Call(name, args) => Term::Call(name.clone(), default_terms(args, sorts, recorded)?),
-        Term::Apply(name, args) => Term::Apply(name.clone(), default_terms(args, sorts, recorded)?),
-        term => fold_term(term, sorts, recorded)?,
-    })
-}
-
-/// The default a `nth` reads off an empty list, from the sort the elaboration gave that `nth`.
-fn out_of_range(
+pub fn default_term(
+    env: &Env,
     given: &Term,
     sorts: &mut Sorts,
     recorded: &Recorded,
-) -> Result<Option<Term>, String> {
-    let Some(at) = recorded.term(given, sorts) else {
-        return Ok(None);
-    };
-    match default_element(&at) {
-        Some(default) => Ok(Some(default)),
-        None if matches!(at, Sort::Any | Sort::Opaque(_)) => Err(format!(
-            "nth of an empty sequence has no default at {at}: that sort has no default element"
-        )),
-        None => Ok(None),
+) -> Result<Term, String> {
+    Defaulting {
+        env,
+        sorts,
+        recorded,
     }
+    .term(given)
 }
 
-fn default_terms(
-    args: &[Term],
-    sorts: &mut Sorts,
-    recorded: &Recorded,
-) -> Result<Vec<Term>, String> {
-    args.iter()
-        .map(|arg| default_term(arg, sorts, recorded))
-        .collect()
-}
+impl Defaulting<'_> {
+    fn formula(&mut self, given: &Formula) -> Result<Formula, String> {
+        Ok(match given {
+            Formula::Atom(atom) => Formula::Atom(self.atom(atom)?),
+            Formula::Not(inner) => Formula::Not(self.formula(inner)?.boxed()),
+            Formula::And(left, right) => {
+                Formula::And(self.formula(left)?.boxed(), self.formula(right)?.boxed())
+            }
+            Formula::Or(left, right) => {
+                Formula::Or(self.formula(left)?.boxed(), self.formula(right)?.boxed())
+            }
+            Formula::Imply(left, right) => {
+                Formula::Imply(self.formula(left)?.boxed(), self.formula(right)?.boxed())
+            }
+            Formula::All(bind) => Formula::All(self.bind(bind)?),
+            Formula::Some(bind) => Formula::Some(self.bind(bind)?),
+            Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
+                var: bind.var.clone(),
+                value: self.term(&bind.value)?.boxed(),
+                body: self.formula(&bind.body)?.boxed(),
+            })),
+        })
+    }
 
-/// Every term whose parts may hold a `nth`, rebuilt from those parts; a term with no parts is
-/// itself.
-fn fold_term(given: &Term, sorts: &mut Sorts, recorded: &Recorded) -> Result<Term, String> {
-    Ok(match given {
-        Term::Add(left, right) => Term::Add(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Sub(left, right) => Term::Sub(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Mul(left, right) => Term::Mul(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Union(left, right) => Term::Union(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Inter(left, right) => Term::Inter(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Power(inner) => Term::Power(default_term(inner, sorts, recorded)?.boxed()),
-        Term::Universe(inner) => Term::Universe(default_term(inner, sorts, recorded)?.boxed()),
-        Term::SUnion(inner) => Term::SUnion(default_term(inner, sorts, recorded)?.boxed()),
-        Term::Pair(left, right) => Term::Pair(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::PairSet(left, right) => Term::PairSet(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Comprehend(bind) => Term::Comprehend(Box::new(default_bind(bind, sorts, recorded)?)),
-        Term::Cons(head, tail) => Term::Cons(
-            default_term(head, sorts, recorded)?.boxed(),
-            default_term(tail, sorts, recorded)?.boxed(),
-        ),
-        Term::Product(inner) => Term::Product(default_term(inner, sorts, recorded)?.boxed()),
-        Term::Length(inner) => Term::Length(default_term(inner, sorts, recorded)?.boxed()),
-        Term::Append(left, right) => Term::Append(
-            default_term(left, sorts, recorded)?.boxed(),
-            default_term(right, sorts, recorded)?.boxed(),
-        ),
-        Term::Repeat(head, count) => Term::Repeat(
-            default_term(head, sorts, recorded)?.boxed(),
-            default_term(count, sorts, recorded)?.boxed(),
-        ),
-        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
-            default_term(carrier, sorts, recorded)?.boxed(),
-            default_term(op, sorts, recorded)?.boxed(),
-            default_term(identity, sorts, recorded)?.boxed(),
-            default_term(sequence, sorts, recorded)?.boxed(),
-        ),
-        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
-            default_term(carrier, sorts, recorded)?.boxed(),
-            default_term(op, sorts, recorded)?.boxed(),
-            default_term(identity, sorts, recorded)?.boxed(),
-            default_term(head, sorts, recorded)?.boxed(),
-            default_term(count, sorts, recorded)?.boxed(),
-        ),
-        Term::OfFn(count, index) => Term::OfFn(
-            default_term(count, sorts, recorded)?.boxed(),
-            Box::new(TBind {
-                var: index.var.clone(),
-                body: default_term(&index.body, sorts, recorded)?.boxed(),
-            }),
-        ),
-        Term::Filter(sequence, entry) => Term::Filter(
-            default_term(sequence, sorts, recorded)?.boxed(),
-            Box::new(FBind {
-                var: entry.var.clone(),
-                body: default_formula(&entry.body, sorts, recorded)?.boxed(),
-            }),
-        ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: default_formula(&described.body, sorts, recorded)?.boxed(),
-        })),
-        Term::Cond(condition, first, second) => Term::Cond(
-            Box::new(default_formula(condition, sorts, recorded)?),
-            default_term(first, sorts, recorded)?.boxed(),
-            default_term(second, sorts, recorded)?.boxed(),
-        ),
-        Term::Fold(sequence, identity, bind) => Term::Fold(
-            default_term(sequence, sorts, recorded)?.boxed(),
-            default_term(identity, sorts, recorded)?.boxed(),
-            Box::new(FoldBind {
-                entry: bind.entry.clone(),
-                acc: bind.acc.clone(),
-                body: default_term(&bind.body, sorts, recorded)?.boxed(),
-            }),
-        ),
-        Term::Match(scrutinee, arms) => Term::Match(
-            default_term(scrutinee, sorts, recorded)?.boxed(),
-            arms.iter()
-                .map(|arm| {
-                    Ok(MatchArm {
-                        constructor: arm.constructor.clone(),
-                        patterns: arm.patterns.clone(),
-                        binders: arm.binders.clone(),
-                        term: default_term(&arm.term, sorts, recorded)?.boxed(),
-                    })
-                })
-                .collect::<Result<Vec<_>, String>>()?,
-        ),
-        Term::Let(bind) => Term::Let(Box::new(TermLet {
+    fn bind(&mut self, bind: &Bind) -> Result<Bind, String> {
+        Ok(Bind {
             var: bind.var.clone(),
-            value: default_term(&bind.value, sorts, recorded)?.boxed(),
-            body: default_term(&bind.body, sorts, recorded)?.boxed(),
-        })),
-        terms => terms.clone(),
-    })
+            set: self.term(&bind.set)?,
+            body: self.formula(&bind.body)?.boxed(),
+        })
+    }
+
+    fn atom(&mut self, atom: &Atom) -> Result<Atom, String> {
+        Ok(match atom {
+            Atom::Eq(left, right) => Atom::Eq(self.term(left)?, self.term(right)?),
+            Atom::Lt(left, right) => Atom::Lt(self.term(left)?, self.term(right)?),
+            Atom::In(left, right) => Atom::In(self.term(left)?, self.term(right)?),
+            Atom::Call(name, args) => Atom::Call(name.clone(), self.terms(args)?),
+            Atom::Falsum => Atom::Falsum,
+        })
+    }
+
+    fn term(&mut self, given: &Term) -> Result<Term, String> {
+        Ok(match given {
+            Term::Nth(list, index) => {
+                let list = self.term(list)?;
+                let index = self.term(index)?;
+                match list {
+                    Term::Nil => self
+                        .out_of_range(given)?
+                        .unwrap_or(Term::Nth(Term::Nil.boxed(), index.boxed())),
+                    list => Term::Nth(list.boxed(), index.boxed()),
+                }
+            }
+            Term::Call(name, args) => Term::Call(name.clone(), self.terms(args)?),
+            Term::Apply(name, args) => Term::Apply(name.clone(), self.terms(args)?),
+            term => self.fold(term)?,
+        })
+    }
+
+    /// The default a `nth` reads off an empty list, from the sort the elaboration gave that `nth`.
+    fn out_of_range(&mut self, given: &Term) -> Result<Option<Term>, String> {
+        let Some(at) = self.recorded.term(given, self.sorts) else {
+            return Ok(None);
+        };
+        match self.env.default_element(&at) {
+            Some(default) => Ok(Some(default)),
+            None if matches!(
+                at,
+                Sort::Any | Sort::Opaque(_) | Sort::Applied(..) | Sort::Indexed(..)
+            ) =>
+            {
+                Err(format!(
+                    "nth of an empty sequence has no default at {at}: that sort has no default element"
+                ))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn terms(&mut self, args: &[Term]) -> Result<Vec<Term>, String> {
+        args.iter().map(|arg| self.term(arg)).collect()
+    }
+
+    /// Every term whose parts may hold a `nth`, rebuilt from those parts; a term with no parts is
+    /// itself.
+    fn fold(&mut self, given: &Term) -> Result<Term, String> {
+        Ok(match given {
+            Term::Add(left, right) => {
+                Term::Add(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Sub(left, right) => {
+                Term::Sub(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Mul(left, right) => {
+                Term::Mul(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Union(left, right) => {
+                Term::Union(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Inter(left, right) => {
+                Term::Inter(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Power(inner) => Term::Power(self.term(inner)?.boxed()),
+            Term::Universe(inner) => Term::Universe(self.term(inner)?.boxed()),
+            Term::SUnion(inner) => Term::SUnion(self.term(inner)?.boxed()),
+            Term::Pair(left, right) => {
+                Term::Pair(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::PairSet(left, right) => {
+                Term::PairSet(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Comprehend(bind) => Term::Comprehend(Box::new(self.bind(bind)?)),
+            Term::Cons(head, tail) => {
+                Term::Cons(self.term(head)?.boxed(), self.term(tail)?.boxed())
+            }
+            Term::Product(inner) => Term::Product(self.term(inner)?.boxed()),
+            Term::Length(inner) => Term::Length(self.term(inner)?.boxed()),
+            Term::Append(left, right) => {
+                Term::Append(self.term(left)?.boxed(), self.term(right)?.boxed())
+            }
+            Term::Repeat(head, count) => {
+                Term::Repeat(self.term(head)?.boxed(), self.term(count)?.boxed())
+            }
+            Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+                self.term(carrier)?.boxed(),
+                self.term(op)?.boxed(),
+                self.term(identity)?.boxed(),
+                self.term(sequence)?.boxed(),
+            ),
+            Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+                self.term(carrier)?.boxed(),
+                self.term(op)?.boxed(),
+                self.term(identity)?.boxed(),
+                self.term(head)?.boxed(),
+                self.term(count)?.boxed(),
+            ),
+            Term::OfFn(count, index) => Term::OfFn(
+                self.term(count)?.boxed(),
+                Box::new(TBind {
+                    var: index.var.clone(),
+                    body: self.term(&index.body)?.boxed(),
+                }),
+            ),
+            Term::Filter(sequence, entry) => Term::Filter(
+                self.term(sequence)?.boxed(),
+                Box::new(FBind {
+                    var: entry.var.clone(),
+                    body: self.formula(&entry.body)?.boxed(),
+                }),
+            ),
+            Term::The(described) => Term::The(Box::new(FBind {
+                var: described.var.clone(),
+                body: self.formula(&described.body)?.boxed(),
+            })),
+            Term::Cond(condition, first, second) => Term::Cond(
+                Box::new(self.formula(condition)?),
+                self.term(first)?.boxed(),
+                self.term(second)?.boxed(),
+            ),
+            Term::Fold(sequence, identity, bind) => Term::Fold(
+                self.term(sequence)?.boxed(),
+                self.term(identity)?.boxed(),
+                Box::new(FoldBind {
+                    entry: bind.entry.clone(),
+                    acc: bind.acc.clone(),
+                    body: self.term(&bind.body)?.boxed(),
+                }),
+            ),
+            Term::Match(scrutinee, arms) => Term::Match(
+                self.term(scrutinee)?.boxed(),
+                arms.iter()
+                    .map(|arm| {
+                        Ok(MatchArm {
+                            constructor: arm.constructor.clone(),
+                            patterns: arm.patterns.clone(),
+                            binders: arm.binders.clone(),
+                            term: self.term(&arm.term)?.boxed(),
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>()?,
+            ),
+            Term::Let(bind) => Term::Let(Box::new(TermLet {
+                var: bind.var.clone(),
+                value: self.term(&bind.value)?.boxed(),
+                body: self.term(&bind.body)?.boxed(),
+            })),
+            terms => terms.clone(),
+        })
+    }
 }
 
 /// The formula unfolded, sort-checked, its `nth` defaults written, and reduced, with its `nil`s taken
@@ -3860,9 +3938,9 @@ fn pass(
     recorded.unite_nils(sorts, nils);
     let written = if env.notated() {
         let named = crate::notations::formula(&shallow, env, sorts, &recorded)?;
-        default_formula(&named, sorts, &recorded)?
+        default_formula(env, &named, sorts, &recorded)?
     } else {
-        default_formula(&shallow, sorts, &recorded)?
+        default_formula(env, &shallow, sorts, &recorded)?
     };
     Ok((env.normalize(&written)?, recorded))
 }

@@ -61,6 +61,40 @@ reads an element of ...` or `nth of an empty sequence has no default at ...` mes
 pinned in the CLI and certify tests with a Lean build, including a `nth` at `Seq Nat`, a `nth` at
 `Seq (List2(Int))`, an empty `nth` default and a parameterized sort with a nullary constructor.
 
+## 1 measured
+
+**Landed.** `Env::default_element` reads a non-indexed declared data sort's first constructor every
+field of which has a default at the sort's arguments (a parameter field defaulting from its
+concrete argument, a nested declared sort defaulting recursively, cycles tracked on the visited
+argument tuples), and `Env::inhabited` reads the same default; `nth` at `Seq Nat`, `Seq
+(List2(Int))`, `Seq (Box(Int))`, `Seq Mark`, `Seq (Rose(Int))` and `nth(nil, i)` at those sorts check,
+while `Any`, a bare carrier, a cyclic sort (`Cycle = next(Cycle)`) and a parameter field with no
+default (`Box(G)` at carrier `G`) keep the existing refusal. The emitter writes one `Inhabited`
+instance per non-indexed, value-parameter-free declared sort with a default — `instance : Inhabited
+(Nat) where default := Nat.zero`, `instance {A : Type} : Inhabited (List2 A) where default :=
+List2.nil`, `instance {A : Type} [Inhabited A] : Inhabited (Box A) where default := Box.box default`
+— in a single declaration, a mutual block and a mutual indexed block. Constructor argument emission
+now substitutes the declaration's sort arguments into each field's sort, so a constructor argument
+at a parameter field is written at the argument sort.
+
+**Fixture.** `tests/data/declared_default.ledger` checks `16 checked, 0 refused, 0 attributed`:
+`Nat`, `List2(A)`, `Box(A)`, `Mark = mkp(Nat, Int)` and `Rose(A)` with `nth` at `Seq` of each, the
+empty reads `Nth_nil_nat`/`list2`/`box`/`mark`/`rose`, and `Nth_cons`. It is pinned by
+`crates/cli/tests/data.rs::a_declared_default_checks_nth_at_declared_sorts_and_empty_reads`, emitted
+by `crates/certify/tests/data.rs::a_declared_default_emits_its_inhabited_instances_and_reads`, and
+builds under the pin in
+`crates/certify/tests/data.rs::the_declared_default_fixture_builds_in_lean` (1 run, 1 passed, 27.9 s).
+
+**Refusals pinned.** `tests/refusals/nth_at_a_cyclic_sort.ledger` (`Cycle`), `nth_at_a_carrier_sort.ledger`
+(`Group`) and `nth_at_a_field_with_no_default.ledger` (`Box(G)`) with the existing `` `nth` reads an
+element of ... and Lean has no `Inhabited ...` instance `` message; `tests/refusals/nth_at_an_uninhabited_sort.ledger`
+(`Any`) is unchanged.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`, so
+`README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are unchanged. `certify: run` (the fixture
+builds under the pin; the full certify profile is the item 5 record).
+
 ## 2. Pattern bindings in `let`
 
 Let the term and formula `let` bind a nested pattern from `ast::decl::Pattern` rather than one name:

@@ -1,0 +1,8 @@
+# A declared sort with no constructor that can be built from defaults has no `Inhabited`
+# instance: `Cycle`'s only constructor takes a `Cycle`, so no finite default element exists.
+data Cycle = next(Cycle)
+
+lemma Nth_at_cycle(xs : Seq Cycle):
+  prove: nth(xs, 0) = nth(xs, 0)
+  proof:
+    1. nth(xs, 0) = nth(xs, 0) by eq_refl

@@ -11,22 +11,6 @@ use crate::sort::{Sort, Sorts};
 /// and the emitter renders the keyword's own default, never this marker.
 pub const DEFAULT_TERM: &str = "#default";
 
-/// The element a `nth` reads off an empty sequence, per element sort: zero for a number, the tree's
-/// `{}` for a set, `nil` for a sequence, and the pair of the two defaults for a product. `None` for
-/// a sort with no written default.
-fn default_element(sort: &Sort) -> Option<Term> {
-    match sort {
-        Sort::Set(_) => Some(Term::Empty),
-        Sort::Seq(_) => Some(Term::Nil),
-        Sort::Product(left, right) => Some(Term::Pair(
-            default_element(left)?.boxed(),
-            default_element(right)?.boxed(),
-        )),
-        _ if sort.is_number() => Some(Term::Int(0)),
-        _ => None,
-    }
-}
-
 /// The formula with every keyword form a definition in scope elaborates to that definition's
 /// application.
 pub fn formula(
@@ -212,7 +196,7 @@ pub fn term(
                 let at = recorded
                     .term(given, sorts)
                     .ok_or_else(|| "the element sort of `nth` was not recorded".to_owned())?;
-                match default_element(&at) {
+                match env.default_element(&at) {
                     Some(default) => Term::Call("Nth".to_owned(), vec![list, index, default]),
                     None if matches!(at, Sort::Var(_)) => Term::Call(
                         "Nth".to_owned(),

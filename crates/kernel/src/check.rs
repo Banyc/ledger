@@ -1394,9 +1394,9 @@ impl Checker {
         let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
         let written = if self.env.notated() {
             let named = crate::notations::term(&shallow, &self.env, &mut self.sorts, &recorded)?;
-            default_term(&named, &mut self.sorts, &recorded)?
+            default_term(&self.env, &named, &mut self.sorts, &recorded)?
         } else {
-            default_term(&shallow, &mut self.sorts, &recorded)?
+            default_term(&self.env, &shallow, &mut self.sorts, &recorded)?
         };
         Ok((self.env.normalize_term(&written)?, sort))
     }

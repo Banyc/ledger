@@ -226,7 +226,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
 | `length(xs)` | `xs : Seq T` | `Int` |
-| `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default, and a `cons` at a negative or symbolic index stays written |
+| `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default when one exists, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `repeat(a, k)` | `a : T` and `k : Int` | `Seq T`, total: `nil` at a count at most zero |
 | `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
@@ -260,7 +260,7 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `product(cons(t, xs))` | `t * product(xs)` |
 | `append(nil, ys)` | `ys` |
 | `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
-| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence, and the pair of the two defaults for a product |
+| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence, the pair of the two defaults for a product, and the first constructor of a non-indexed declared data sort whose every field has a default |
 | `nth(cons(t, xs), 0)` | `t` |
 | `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
 | `repeat(a, n)` | `nil`, for a literal `n` at most `0` |
@@ -287,9 +287,17 @@ existence together with uniqueness — is what makes the term a description rath
 step that cites no premise learns nothing about it, and nothing below the term is rewritten. A pair reduces nothing: `pair(a, b)`'s whole reading is the named theorems
 `pair_in`, `pair_out` and the rule `z_in`, and a component is read through `pair_out`'s `some`.
 `nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
-sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`. A
-sort with no written default — `Any` or a declared carrier — refuses the step (`nth of an empty
-sequence has no default at ...`) rather than guessing one. In a file that imports the definition,
+sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`,
+the pair of the two defaults for `T * U`, and the first constructor of a non-indexed declared data
+sort every field of which has a default, its fields taking the defaults of their sorts and a
+parameter field taking `default` when its argument sort has an instance. A declared sort with no
+finite default — a constructor cycle such as `Cycle = next(Cycle)`, or a parameter field whose
+argument has none — an indexed or value-parameterised sort, `Any` and a declared carrier refuse
+the step (`nth of an empty sequence has no default at ...`, or `` `nth` reads an element of ... and
+Lean has no `Inhabited ...` instance ``) rather than guessing one. The emitter writes an
+`Inhabited` instance for each declared data sort with a default, polymorphic in the declaration's
+parameters with an `[Inhabited α]` binder for each parameter a field's default reads. In a file
+that imports the definition,
 `nth` elaborates to `Nth(xs, k, default)`; an unsolved element sort carries a placeholder resolved at
 emission to Lean's `default`, with the `[Inhabited α]` binder — on the variable the element settled
 at, and only for the type parameters the declaration's own text names, so a citation of it needs no
@@ -1248,8 +1256,8 @@ refused with the indexed family's message.
 
 `data_induction`'s given for such a field assumes the container's own induction: every entry of the
 field satisfies the motive. A sequence's entries are no set this logic has a membership for — `x in f1`
-reads a set, and a sequence is no set — and `nth` has no default at a declared sort, so its hypothesis
-is the filtered container being the container: `filter(f1, x, P(x)) = f1`. At two steps the binder is
+reads a set, and a sequence is no set — so its hypothesis is the filtered container being the
+container: `filter(f1, x, P(x)) = f1`. At two steps the binder is
 the inner level's statement, `filter(f1, u, filter(u, x, P(x)) = u) = f1`, and the same reading nests
 to any depth. A declared container's entries are read by the container's own `data_induction`: the
 hypothesis is the least set its constructors generate under the motive,
@@ -2788,7 +2796,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
 | a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
-| `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
+| `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier, a declared sort with no finite default) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 | a lambda term or a parameter whose sort is a function `Int -> Int` | `a declaration was expected` |
 | a term-family parameter `f/1` used in a term position | `f is not a set` |
