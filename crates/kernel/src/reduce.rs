@@ -308,7 +308,7 @@ fn length(inner: Term) -> Term {
 /// reads the fold at a literal index inside a literal count, and `of_fn` the body.
 fn nth(list: Term, index: Term, fallback: Term) -> Term {
     match list {
-        Term::Nil => fallback,
+        Term::Nil => Term::Nth(Term::Nil.boxed(), index.boxed(), fallback.boxed()),
         Term::Cons(head, tail) => match index {
             Term::Int(0) => *head,
             Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1), fallback),
@@ -685,6 +685,211 @@ fn repeat_guarded_formula(given: &Formula, premises: &[Formula]) -> Formula {
         }
     }
 }
+/// The term with every written `nth(nil, i, d)` replaced by its explicit fallback, and nothing else
+/// reduced. A `nil` that appears only under an unfolding definition is left written, so its element
+/// sort still anchors the declaration's `nil`s.
+pub fn collapse_nth_nil_term(given: &Term) -> Term {
+    match given {
+        Term::Nth(list, index, fallback) => {
+            let list = collapse_nth_nil_term(list);
+            let index = collapse_nth_nil_term(index);
+            let fallback = collapse_nth_nil_term(fallback);
+            if matches!(list, Term::Nil) {
+                fallback
+            } else {
+                Term::Nth(list.boxed(), index.boxed(), fallback.boxed())
+            }
+        }
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(collapse_nth_nil_term).collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter().map(collapse_nth_nil_term).collect(),
+        ),
+        Term::Var(name) => Term::Var(name.clone()),
+        Term::Int(value) => Term::Int(*value),
+        Term::Rat(value) => Term::Rat(*value),
+        Term::Imag(value) => Term::Imag(*value),
+        Term::Ints => Term::Ints,
+        Term::Rats => Term::Rats,
+        Term::Reals => Term::Reals,
+        Term::Complexes => Term::Complexes,
+        Term::Any => Term::Any,
+        Term::Opaque(name) => Term::Opaque(name.clone()),
+        Term::Empty => Term::Empty,
+        Term::Add(left, right) => Term::Add(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Sub(left, right) => Term::Sub(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Mul(left, right) => Term::Mul(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Union(left, right) => Term::Union(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Inter(left, right) => Term::Inter(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Power(inner) => Term::Power(collapse_nth_nil_term(inner).boxed()),
+        Term::Universe(inner) => Term::Universe(inner.clone()),
+        Term::SUnion(inner) => Term::SUnion(collapse_nth_nil_term(inner).boxed()),
+        Term::PairSet(left, right) => Term::PairSet(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Pair(left, right) => Term::Pair(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Comprehend(bind) => Term::Comprehend(Box::new(Bind {
+            var: bind.var.clone(),
+            set: collapse_nth_nil_term(&bind.set),
+            body: collapse_nth_nil_formula(&bind.body).boxed(),
+        })),
+        Term::Seq(sort) => Term::Seq(sort.clone()),
+        Term::Nil => Term::Nil,
+        Term::Absurd => Term::Absurd,
+        Term::Cons(head, tail) => Term::Cons(
+            collapse_nth_nil_term(head).boxed(),
+            collapse_nth_nil_term(tail).boxed(),
+        ),
+        Term::Product(inner) => Term::Product(collapse_nth_nil_term(inner).boxed()),
+        Term::Length(inner) => Term::Length(collapse_nth_nil_term(inner).boxed()),
+        Term::Append(left, right) => Term::Append(
+            collapse_nth_nil_term(left).boxed(),
+            collapse_nth_nil_term(right).boxed(),
+        ),
+        Term::Repeat(head, count) => Term::Repeat(
+            collapse_nth_nil_term(head).boxed(),
+            collapse_nth_nil_term(count).boxed(),
+        ),
+        Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
+            collapse_nth_nil_term(carrier).boxed(),
+            collapse_nth_nil_term(op).boxed(),
+            collapse_nth_nil_term(identity).boxed(),
+            collapse_nth_nil_term(sequence).boxed(),
+        ),
+        Term::Powers(carrier, op, identity, head, count) => Term::Powers(
+            collapse_nth_nil_term(carrier).boxed(),
+            collapse_nth_nil_term(op).boxed(),
+            collapse_nth_nil_term(identity).boxed(),
+            collapse_nth_nil_term(head).boxed(),
+            collapse_nth_nil_term(count).boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            collapse_nth_nil_term(count).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: collapse_nth_nil_term(&index.body).boxed(),
+            }),
+        ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            collapse_nth_nil_term(sequence).boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: collapse_nth_nil_formula(&entry.body).boxed(),
+            }),
+        ),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: collapse_nth_nil_formula(&described.body).boxed(),
+            }),
+            collapse_nth_nil_term(fallback).boxed(),
+        ),
+        Term::Cond(condition, first, second) => Term::Cond(
+            collapse_nth_nil_formula(condition).boxed(),
+            collapse_nth_nil_term(first).boxed(),
+            collapse_nth_nil_term(second).boxed(),
+        ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            collapse_nth_nil_term(sequence).boxed(),
+            collapse_nth_nil_term(identity).boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: collapse_nth_nil_term(&bind.body).boxed(),
+            }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            collapse_nth_nil_term(scrutinee).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
+                    binders: arm.binders.clone(),
+                    term: collapse_nth_nil_term(&arm.term).boxed(),
+                })
+                .collect(),
+        ),
+        Term::Let(bind) => Term::Let(Box::new(ast::TermLet {
+            pattern: bind.pattern.clone(),
+            value: collapse_nth_nil_term(&bind.value).boxed(),
+            body: collapse_nth_nil_term(&bind.body).boxed(),
+        })),
+    }
+}
+
+/// The statement with every written `nth(nil, i, d)` replaced by its explicit fallback.
+pub fn collapse_nth_nil_formula(given: &Formula) -> Formula {
+    match given {
+        Formula::Atom(Atom::Eq(left, right)) => Formula::Atom(Atom::Eq(
+            collapse_nth_nil_term(left),
+            collapse_nth_nil_term(right),
+        )),
+        Formula::Atom(Atom::Lt(left, right)) => Formula::Atom(Atom::Lt(
+            collapse_nth_nil_term(left),
+            collapse_nth_nil_term(right),
+        )),
+        Formula::Atom(Atom::In(left, right)) => Formula::Atom(Atom::In(
+            collapse_nth_nil_term(left),
+            collapse_nth_nil_term(right),
+        )),
+        Formula::Atom(Atom::Call(name, args)) => Formula::Atom(Atom::Call(
+            name.clone(),
+            args.iter().map(collapse_nth_nil_term).collect(),
+        )),
+        Formula::Atom(Atom::Falsum) => Formula::Atom(Atom::Falsum),
+        Formula::Not(inner) => Formula::Not(collapse_nth_nil_formula(inner).boxed()),
+        Formula::And(left, right) => Formula::And(
+            collapse_nth_nil_formula(left).boxed(),
+            collapse_nth_nil_formula(right).boxed(),
+        ),
+        Formula::Or(left, right) => Formula::Or(
+            collapse_nth_nil_formula(left).boxed(),
+            collapse_nth_nil_formula(right).boxed(),
+        ),
+        Formula::Imply(left, right) => Formula::Imply(
+            collapse_nth_nil_formula(left).boxed(),
+            collapse_nth_nil_formula(right).boxed(),
+        ),
+        Formula::All(bind) => Formula::All(Bind {
+            var: bind.var.clone(),
+            set: collapse_nth_nil_term(&bind.set),
+            body: collapse_nth_nil_formula(&bind.body).boxed(),
+        }),
+        Formula::Some(bind) => Formula::Some(Bind {
+            var: bind.var.clone(),
+            set: collapse_nth_nil_term(&bind.set),
+            body: collapse_nth_nil_formula(&bind.body).boxed(),
+        }),
+        Formula::Let(bind) => Formula::Let(Box::new(ast::FormulaLet {
+            pattern: bind.pattern.clone(),
+            value: collapse_nth_nil_term(&bind.value).boxed(),
+            body: collapse_nth_nil_formula(&bind.body).boxed(),
+        })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ast::Term;

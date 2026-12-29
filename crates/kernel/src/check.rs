@@ -1381,7 +1381,7 @@ impl Checker {
         self.elaborate(formula, scope).map_err(refused)
     }
 
-    /// The formula unfolded, sort-checked, its `nth` defaults written, its `nil`s taken at the one
+    /// The formula unfolded, sort-checked, its keywords written, its `nil`s taken at the one
     /// element sort the declaration writes, and reduced.
     fn elaborate(&mut self, formula: &Formula, scope: &Scope) -> Result<Formula, String> {
         let Self {
@@ -1397,7 +1397,8 @@ impl Checker {
 
     /// The same term, with the sort the elaboration resolved for it.
     fn elaborated_term(&mut self, term: &Term, scope: &Scope) -> Result<(Term, Sort), String> {
-        let shallow = self.env.normalize_term_shallow(term)?;
+        let term = crate::reduce::collapse_nth_nil_term(term);
+        let shallow = self.env.normalize_term_shallow(&term)?;
         let mut recorded = Recorded::default();
         let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
         let written = if self.env.notated() {
@@ -3411,7 +3412,7 @@ mod tests {
         );
     }
 
-    /// The literal index is the one `nth` consumes: `nth(cons(x, xs), 2)` is `nth(xs, 1)`, and the
+    /// The literal index is the one `nth` consumes: `nth(cons(x, xs), 2, d)` is `nth(xs, 1, d)`, and the
     /// rewrite continues while the tail is a `cons`.
     #[test]
     fn a_literal_index_sheds_the_head() {
@@ -3437,7 +3438,7 @@ mod tests {
     }
 
     /// A statement with `xs` under `product` and `nth`: `product(xs) = product(xs)` and
-    /// `nth(xs, 0) = 3`.
+    /// `nth(xs, 0, 0) = 3`.
     fn under_sequence_operations(xs: Term) -> Formula {
         Formula::And(
             equals(
@@ -3605,7 +3606,7 @@ mod tests {
         Term::Cons(var("a").boxed(), var("ys").boxed())
     }
 
-    /// `nth(xs, 0) = a`: stuck at the variable sequence.
+    /// `nth(xs, 0, 0) = a`: stuck at the variable sequence.
     fn the_read(xs: Term) -> Formula {
         equals(
             Term::Nth(xs.boxed(), Term::Int(0).boxed(), Term::Int(0).boxed()),
@@ -3613,8 +3614,8 @@ mod tests {
         )
     }
 
-    /// `Head_of_a_spine`: the fact the rewrite is read from is `nth(cons(a, ys), 0) = a`, which the
-    /// reducer takes to `a = a`, and the statement keeps `nth(xs, 0)` because a variable sequence does
+    /// `Head_of_a_spine`: the fact the rewrite is read from is `nth(cons(a, ys), 0, 0) = a`, which the
+    /// reducer takes to `a = a`, and the statement keeps `nth(xs, 0, 0)` because a variable sequence does
     /// not reduce. The two share the normal form the substitution gives, so the read is the rewrite.
     #[test]
     fn a_stuck_statement_reads_the_rewrite_its_substitution_reduces() {
@@ -3668,7 +3669,7 @@ mod tests {
     }
 
     /// In a comprehension's condition, which is where a rewrite under a binder lands: the substituted
-    /// condition reduces to `a = k` and the stuck one keeps `nth(xs, 0)`.
+    /// condition reduces to `a = k` and the stuck one keeps `nth(xs, 0, 0)`.
     #[test]
     fn a_stuck_comprehension_reads_the_rewrite() {
         let inside_a_set = |element: Term| {
@@ -4636,20 +4637,23 @@ mod sequence_rules {
         let cases = [
             ("An_integer_fallback", Term::Int(0)),
             ("A_set_fallback", Term::Empty),
-            ("A_sequence_fallback", Term::Nil),
+            (
+                "A_sequence_fallback",
+                Term::Cons(Term::Int(0).boxed(), Term::Nil.boxed()),
+            ),
             (
                 "A_product_fallback",
                 Term::Pair(Term::Int(0).boxed(), Term::Int(0).boxed()),
             ),
         ];
-        for (name, default) in cases {
+        for (name, fallback) in cases {
             let statement = equals(
                 Term::Nth(
                     Term::Nil.boxed(),
                     Term::Int(0).boxed(),
-                    default.clone().boxed(),
+                    fallback.clone().boxed(),
                 ),
-                default.clone(),
+                fallback.clone(),
             );
             let lemma = Decl::Lemma(Lemma {
                 name: name.to_owned(),
@@ -4660,7 +4664,7 @@ mod sequence_rules {
                     locals: Vec::new(),
                     steps: vec![Step {
                         number: 1,
-                        statement: equals(default.clone(), default.clone()),
+                        statement: equals(fallback.clone(), fallback.clone()),
                         justification: Justification::Rule {
                             rule: Rule::EqRefl,
                             refs: Vec::new(),
@@ -4701,8 +4705,8 @@ mod sequence_rules {
                 sets(Term::Empty, Term::Ints),
             ),
         ];
-        for (name, statement, default) in cases {
-            let lemma = reflexive_lemma(name, statement, default);
+        for (name, statement, fallback) in cases {
+            let lemma = reflexive_lemma(name, statement, fallback);
             let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
             assert!(report.result.is_ok(), "{name}: {:?}", report.result);
         }
@@ -4720,23 +4724,23 @@ mod sequence_rules {
             ("Past_an_integer_list", integers, 2, Term::Int(0)),
             ("Past_a_set_list", sets, 1, Term::Empty),
         ];
-        for (name, list, index, default) in cases {
+        for (name, list, index, fallback) in cases {
             let statement = equals(
                 Term::Nth(
                     list.boxed(),
                     Term::Int(index).boxed(),
-                    default.clone().boxed(),
+                    fallback.clone().boxed(),
                 ),
-                default.clone(),
+                fallback.clone(),
             );
-            let lemma = reflexive_lemma(name, statement, default);
+            let lemma = reflexive_lemma(name, statement, fallback);
             let report = check_file(&[lemma], Path::new("std/seq/nth.ledger")).remove(0);
             assert!(report.result.is_ok(), "{name}: {:?}", report.result);
         }
     }
 
-    /// A lemma whose one step is `eq_refl` at the default, so the statement must reduce to `t = t`.
-    fn reflexive_lemma(name: &str, statement: Formula, default: Term) -> Decl {
+    /// A lemma whose one step is `eq_refl` at the fallback, so the statement must reduce to `t = t`.
+    fn reflexive_lemma(name: &str, statement: Formula, fallback: Term) -> Decl {
         Decl::Lemma(Lemma {
             name: name.to_owned(),
             params: Vec::new(),
@@ -4746,7 +4750,7 @@ mod sequence_rules {
                 locals: Vec::new(),
                 steps: vec![Step {
                     number: 1,
-                    statement: equals(default.clone(), default),
+                    statement: equals(fallback.clone(), fallback),
                     justification: Justification::Rule {
                         rule: Rule::EqRefl,
                         refs: Vec::new(),
@@ -4771,8 +4775,9 @@ mod sequence_rules {
         ];
         for index in cases {
             let term = Term::Nth(Term::Nil.boxed(), index.boxed(), fallback.clone().boxed());
+            let collapsed = crate::reduce::collapse_nth_nil_term(&term);
             assert_eq!(
-                env.normalize_term(&term).expect("a term"),
+                env.normalize_term(&collapsed).expect("a term"),
                 fallback,
                 "{term:?}"
             );

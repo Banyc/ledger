@@ -19,7 +19,7 @@ A small trusted base, and a large library built on top of it.
   decision procedure or an axiom, with the sorts it reads.
 - **Nothing is attributed**: `std/` carries no `source: lean:` clause and cites no `from:` name, so
   every declaration there is a ledger definition or a ledger proof. The Lean pin is definitions only —
-  `Any`, `length`, `nth`, `Range`, `length_eq`, `gfold`, `powSeq` — and a guarded rule proves its own
+  `Any`, `length`, `seq_nth`, `Range`, `length_eq`, `gfold`, `powSeq` — and a guarded rule proves its own
   step in the emitted file.
 - **1404 declarations, 1168 proved, 0 attributed** in `std/`: order and induction on the integers,
   gcd and prime factorisation, congruences, groups, rings, integral domains, fields, cardinality,

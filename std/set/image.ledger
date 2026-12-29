@@ -8,7 +8,7 @@ use crate::set::terms::s_union_out;
 #
 # A relation here is a set of two-element sequences `[d, c]`, so `R` is `Set (Seq (Set Int))` and a
 # pair is `[d, c]`. `Image` reads the second component of the pair `R` holds at each element: entry `j`
-# is the family of second components `R` pairs with `nth(xs, j)`, and the entry is that family's union.
+# is the family of second components `R` pairs with `nth(xs, j, {})`, and the entry is that family's union.
 # Where `R` pairs nothing the family is empty and its union is `{}`, so the image is total.
 #
 # `Bijection_pairs` is `Bijection_on` with `[d, c]` in place of `Pair(A, d, c)`: the domain is `D`,
@@ -30,7 +30,7 @@ use crate::seq::nth_cons_ne;
 use crate::seq::nth_cons_zero;
 
 # One entry per index `j` below `length(xs)`: the union of the second components `R` pairs with
-# `nth(xs, j)`. The definition recurses on the sequence, so the entry law and the length law are
+# `nth(xs, j, {})`. The definition recurses on the sequence, so the entry law and the length law are
 # `data_induction` over it.
 def Image(R : Set Seq Set Int, xs : Seq Set Int) : Seq (Set Int) =
   match xs with

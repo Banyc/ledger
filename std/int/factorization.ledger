@@ -293,7 +293,7 @@ lemma All_irreducible_tail:
         end
       end
 
-# `nth(cons(a, xs), j)` reduces at no variable `j`, so the head is read through the two guarded
+# `nth(cons(a, xs), j, 0)` reduces at no variable `j`, so the head is read through the two guarded
 # halves of the `cons` law: the successor sheds the head from `j - 1` inside `Range(length(xs))`, and
 # the zero law states the head at the index the guard fixes at zero.
 lemma All_irreducible_cons:

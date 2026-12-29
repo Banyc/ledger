@@ -15,7 +15,7 @@ use crate::set::terms::power_set_in;
 # `y`, `z`, `w` and `j` in their own bodies, and a free name one of those bodies binds is renamed
 # wherever the body is unfolded. A citation's argument is a variable or a term, and a call written
 # where an argument goes reads as a statement, so an argument that is itself an application is
-# written `nth([T], 0)`: the primitive `nth` law reads it back as `T`.
+# written `nth([T], 0, 0)`: the primitive `nth` law reads it back as `T`.
 use crate::algebra::finite::Finite_group_on;
 use crate::algebra::group::Group_on;
 use crate::algebra::group::Is_op;

@@ -2,8 +2,8 @@
 
 The rule list is **38** and stays there: 36 core rules and `comprehend_in`/`comprehend_out`, the
 base of the definition form. The tree holds **63 files, 1404 declarations / 0 refused, 1168 proved /
-0 attributed, 38 rules, 5 primitives, 0 unbacked**; no `std/` file changed in this item, so those
-counts are unchanged from `03d78902`.
+0 attributed, 38 rules, 5 primitives, 0 unbacked**; no `std/` declaration changed in this item, so
+those counts are unchanged from `03d78902`.
 
 The first item removes hidden defaults from the language and its emission: the previous
 `nth`/`the` forms took a hidden fallback from an element sort's `Inhabited`/default derivation, and
@@ -23,9 +23,10 @@ The kernel's `sort_of` checks the fallback against the element or binder sort (n
 into the number tower as usual), and no inhabitation check runs. `Env::default_element`,
 `Env::inhabited`, `Env::default_of_declared`, `Sort::inhabited`, `default_formula`, `default_term`,
 `DEFAULT_TERM`, `Ctx::default_of`, `default_of_declared`, `inhabited_instance_text`, and the emitted
-`Inhabited` instances and `[Inhabited α]` binders are removed. The emitted prelude's
-`Ledger.seq_nth` takes the fallback as its fourth argument and answers it at `nil`; the `Nth`
-definition's derived Lean equation `Nth_eq_seq_nth` carries the caller's fallback too. `the` emits
+`Inhabited` instances and `[Inhabited α]` binders are removed. The pin `crates/certify/lean/Ledger.lean` replaces its old `Ledger.nth [Inhabited α]`
+definition with `Ledger.seq_nth : List α → Int → α → α`, which takes the fallback as its fourth
+argument and answers it at `nil`; the `Nth` definition's derived Lean equation `Nth_eq_seq_nth`
+carries the caller's fallback too. `the` emits
 its fallback term in the `else` arm of the `Classical.choose` condition. Every hidden-default
 fixture and refusal is removed or rewritten: the declared-default fixture is replaced by
 `tests/data/explicit_fallback.ledger` (41 checked), which writes `nth` and `the` at numbers, sets,
@@ -34,7 +35,7 @@ a cyclic sort and a field without a closed term, and the old no-inhabitant refus
 the parser's missing-fallback tests. `docs/shape.md` states only the explicit-fallback forms of
 `nth` and `the`.
 
-The `std/` library writes the callback's fallback at every keyword call: numeric element sorts use
+The `std/` library writes the caller's fallback at every keyword call: numeric element sorts use
 `0`, set-valued sequences use `{}`, sequence-valued sequences use `nil`, and generic
 sequence lemmas take an explicit `d` parameter (`Nth`, `nth_cong`, `nth_cons_ne`,
 `nth_cons_zero`, `nth_cons_succ`, `nth_nil_offset`, `Distinct`, `Distinct_cons_head`,
@@ -69,9 +70,9 @@ missing earlier-column refusal is pinned in `tests/refusals/relation_value_param
 ## 3. Record
 
 Gates at the final tree: `cargo fmt --all`; `cargo clippy --workspace --all-targets -- -D
-warnings`; `cargo nextest run --test-threads 50` (**629 passed, 94 skipped, wall 210.395 s**, exit
+warnings`; `cargo nextest run --test-threads 50` (**629 passed, 94 skipped, wall 206.024 s**, exit
 0); `ax comments .` (0 over budget); `ax gate` (0 findings). `ledger rules` prints 38,
 `ledger primitives` 5, `ledger check std/main.ledger` checks 63 files / 1404 declarations / 0
 refused, `ledger report std/main.ledger` ends `tree: 1168 proved, 0 attributed`, and `ledger check
 --audit std/main.ledger` reports 0 unbacked. The full certify profile was run at the tree containing
-this change; its tally is recorded here: PENDING.
+this change: **94 tests run, 94 passed, 629 skipped** (wall 4087.581 s), exit 0.

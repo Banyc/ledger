@@ -26,8 +26,8 @@ use crate::{Failure, Report, Request};
 
 use structure::Signatures;
 
-/// The prelude every emitted file imports: the pin holds `Any`, `Ledger.length`, `Ledger.nth` and the
-/// two formers `gfold` and `powSeq`, and the filter and the range facts below follow with the reading
+/// The prelude every emitted file imports: the pin holds `Any`, `Ledger.length`, `Ledger.seq_nth` and
+/// the two formers `gfold` and `powSeq`, and the filter and the range facts below follow with the reading
 /// the rules state. A copy of `Any` per file would be a second type.
 const PRELUDE: &str = "\
 /-
@@ -38,12 +38,6 @@ import Mathlib
 import Ledger
 
 namespace Ledger
-
-/-- The sequence read: `nil` answers the caller's fallback, and a `cons` reads its head at index
-zero and its tail at every other index. -/
-def seq_nth : List α → Int → α → α
-  | [], _, d => d
-  | a :: xs, k, d => if 0 = k then a else seq_nth xs (k - 1) d
 
 /-- The fold of an empty sequence is its identity. -/
 @[simp] theorem gfold_nil (A : Set (Set Int)) (O : Set (List (Set Int))) (e : Set Int) :
@@ -7192,14 +7186,14 @@ mod tests {
         assert!(!text.contains("@[simp]"), "{text}");
     }
 
-    /// The one place the sequence operations are defined: `nth` is total at every `ℤ` index and names
-    /// no `Fin`, and `length` is the `Int` the ledger's `length` is. Both, the formers, and `Any`, stand
-    /// in the pin's module `Ledger`, which the prelude imports.
+    /// The one place the sequence operations are defined: `seq_nth` is total at every `ℤ` index and
+    /// names no `Fin`, and `length` is the `Int` the ledger's `length` is. Both, the formers, and
+    /// `Any`, stand in the pin's module `Ledger`, which the prelude imports.
     #[test]
     fn the_prelude_imports_the_pin_sequence_base() {
         assert!(PRELUDE.contains("import Ledger"), "{PRELUDE}");
         assert!(!PRELUDE.contains("axiom Any"), "{PRELUDE}");
-        assert!(!PRELUDE.contains("def nth"), "{PRELUDE}");
+        assert!(!PRELUDE.contains("def seq_nth"), "{PRELUDE}");
         assert!(!PRELUDE.contains("Fin "), "no index is a `Fin`: {PRELUDE}");
     }
 

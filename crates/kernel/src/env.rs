@@ -3923,7 +3923,7 @@ fn sequence_element_shadowed(
     Ok(sorts.find(&element))
 }
 
-/// The formula unfolded, sort-checked, its `nth` defaults written, and reduced, with its `nil`s taken
+/// The formula unfolded, sort-checked, its keywords written, and reduced, with its `nil`s taken
 /// at the one element sort the declaration writes.
 pub fn elaborate(
     formula: &Formula,
@@ -3940,7 +3940,7 @@ pub fn elaborate(
     Ok(twice)
 }
 
-/// One unfolding, sort check, defaulting and reduction, with what the walk recorded.
+/// One unfolding, sort check, keyword writing and reduction, with what the walk recorded.
 fn pass(
     formula: &Formula,
     scope: &Scope,
@@ -3948,7 +3948,8 @@ fn pass(
     sorts: &mut Sorts,
     nils: &mut Nils,
 ) -> Result<(Formula, Recorded), String> {
-    let shallow = env.normalize_shallow(formula)?;
+    let formula = crate::reduce::collapse_nth_nil_formula(formula);
+    let shallow = env.normalize_shallow(&formula)?;
     let mut recorded = Recorded::default();
     well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
     recorded.unite_nils(sorts, nils);
@@ -3961,7 +3962,7 @@ fn pass(
 }
 
 /// `elaborate` with every free variable the scope does not hold bound to a fresh sort. A formula a
-/// rule builds by substitution carries the step's own binders free, and its `nth` defaults are the
+/// rule builds by substitution carries the step's own binders free, and its `nth` fallbacks are the
 /// ones the statement's elaboration wrote.
 pub fn elaborate_open(
     formula: &Formula,

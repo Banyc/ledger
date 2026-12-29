@@ -1,6 +1,6 @@
 # One normal form per keyword/definition pair: `length(append(xs, ys))` and
 # `Length(Append(xs, ys))` are one term here, so a law stated in either spelling is citable from the
-# other. `nth` elaborates to `Nth` with the element sort's default, so the same holds for the pair.
+# other. `nth(xs, k, d)` elaborates to `Nth(xs, k, d)` with the caller's explicit fallback, so the same holds for the pair.
 use crate::data::seq::Append;
 use crate::data::seq::Length;
 use crate::data::seq::Length_append;
@@ -25,7 +25,7 @@ lemma Nth_states_zero(x : Set Int, xs : Seq (Set Int), d : Set Int):
   proof:
     1. x = x by eq_refl
 
-# Keyword `nth` elaborates to the `Nth` definition with the element sort's default.
+# Keyword `nth` elaborates to the `Nth` definition with the caller's explicit fallback.
 lemma Keyword_nth_states_definition_cites(x : Set Int, xs : Seq (Set Int)):
   prove: nth(cons(x, xs), 0, {}) = x
   proof:

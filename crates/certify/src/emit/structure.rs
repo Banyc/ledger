@@ -29,7 +29,10 @@ fn remint(
 ) -> Sort {
     match sort {
         // A declaration's sort parameter is open at the citation, as the callee's `{α : Type}` is.
-        Sort::Opaque(name) if env.datatype_parameter(name) => {
+        Sort::Opaque(name)
+            if env.datatype_parameter(name)
+                || (env.datatype(name).is_none() && !env.is_carrier(name)) =>
+        {
             let key = SortKey::Parameter(name.clone());
             minted.entry(key).or_insert_with(|| sorts.fresh()).clone()
         }

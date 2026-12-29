@@ -1,5 +1,5 @@
 /-
-  The ledger's Lean base: the definitions every emitted file imports. A ledger `length`, `nth`,
+  The ledger's Lean base: the definitions every emitted file imports. A ledger `length`, `seq_nth`,
   `Range`, `gfold` and `powSeq` is the constant below, so the term the emitter writes and the
   statement Lean elaborates name one definition. Nothing here states a ledger law: a rule's proof is
   emitted beside the statement it closes, and `length_eq` is the one definitional fact the prelude's
@@ -18,15 +18,13 @@ def length : List α → Int
   | [] => 0
   | _ :: xs => 1 + length xs
 
-/-- The ledger's `nth`: the head at a literal index inside the list, and the element sort's
-`default` at every other index, so it is total at every `ℤ` as the ledger's index is. It reduces
-where the ledger's rule does: `nth (x :: xs) 0` is `x`, and a literal `n + 1` walks the tail; a
+/-- The ledger's `seq_nth`: the head at a literal index inside the list, and the explicit fallback
+`d` at every other index, so it is total at every `ℤ` as the ledger's index is. It reduces where
+the ledger's rule does: `seq_nth (x :: xs) 0 d` is `x`, and a literal `n + 1` walks the tail; a
 symbolic index stays put, as the guarded successor law needs. -/
-def nth [Inhabited α] : List α → Int → α
-  | [], _ => default
-  | a :: _, Int.ofNat 0 => a
-  | _ :: xs, Int.ofNat (n + 1) => nth xs (Int.ofNat n)
-  | _ :: _, Int.negSucc _ => default
+def seq_nth : List α → Int → α → α
+  | [], _, d => d
+  | a :: xs, k, d => if 0 = k then a else seq_nth xs (k - 1) d
 
 /-- The ledger's `Range`: the `ℤ`-valued bounds. -/
 abbrev Range (n : Int) : Set Int :=

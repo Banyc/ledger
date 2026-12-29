@@ -23,7 +23,7 @@ sort    := ... | "Seq" sort
 term    := ... | "nil" | "cons" term "," term
                | "product" "(" term ")"
                | "length" "(" term ")"
-               | "nth" "(" term "," term ")"
+               | "nth" "(" term "," term "," term ")"
                | "append" "(" term "," term ")"
 ```
 
@@ -49,9 +49,9 @@ sort family, not a rule, and the five primitives stay five.
 - `z_in` supplies `xs in Seq T` for `xs : Seq T`, exactly as it supplies `n in Z`.
 - Substitution and renaming walk sequences elementwise; capture of a sequence
   variable is the same capture class as a number variable.
-- The well-sortedness check refuses `product` on a non-`Int` sequence, `nth` on a
-  sequence whose element sort is not `Int`, `nth` at a non-`Int` index, and `cons`
-  of mixed element sorts.
+- The well-sortedness check refuses `product` on a non-`Int` sequence, `nth` at a
+  non-`Int` index, `nth` with a fallback at another element sort, and `cons` of mixed
+  element sorts; `nth(xs, i, d)` reads any first-order element sort.
 - The printer emits the surface forms, including `[t1, ..., tn]` for a cons
   spine ending in `nil`.
 
@@ -60,10 +60,11 @@ sort family, not a rule, and the five primitives stay five.
 - `Seq T` translates to `List T`.
 - `nil` and `cons` translate to `[]` and `List.cons`; `length` to the pin's
   `Ledger.length`, which is the `Int` the ledger's `length` is and reduces on `nil`
-  and `cons` as the kernel's rule does; `nth` to the pin's `Ledger.nth`, which
-  is total at every `Int` index and is the element at an index inside the list, so
-  no `Fin` and no partial `List.get`. Both stand in `crates/certify/lean/Ledger.lean`
-  with `Any`, and the emitted prelude, module `Prelude`, imports that module.
+  and `cons` as the kernel's rule does; `nth(xs, i, d)` to the pin's `Ledger.seq_nth`, which
+  is total at every `Int` index through the caller's explicit fallback `d` and is the
+  element at an index inside the list, so no `Fin` and no partial `List.get`. It stands
+  in `crates/certify/lean/Ledger.lean` with `length` and `Any`, and the emitted
+  prelude, module `Prelude`, imports that module.
 - `product` translates to `List.prod` at `Int`.
 - A quantified `all xs in Seq T: F` translates to `forall xs : List T, F`; the
   membership is `True` and is discharged by the emitter, as `z_in` is today.

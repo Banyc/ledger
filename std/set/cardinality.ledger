@@ -1002,7 +1002,7 @@ lemma Card_classes(n : Int):
 # repeat-free listing of the set, so `Distinct_bound` bounds one by the other's count both ways and the
 # two counts agree. A set carved into `q` disjoint blocks of `m` members each has `m * q` members, and
 # that one is still the pin: it counts the blocks, where the pin's theorem of the same name over
-# `List`, `Set` and `Ledger.nth` counts an index. A concatenation is the case the library proves:
+# `List`, `Set` and `Ledger.seq_nth` counts an index. A concatenation is the case the library proves:
 # `Append_index` splits its index and `append_length` counts it, so no pin, no group and no operation
 # enters the statements.
 

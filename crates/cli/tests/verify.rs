@@ -192,7 +192,7 @@ fn every_name_in_the_pin_base_resolves_against_the_pin_sources() {
     let mut text = String::from("predicate Short\n");
     let base = [
         "Ledger.length",
-        "Ledger.nth",
+        "Ledger.seq_nth",
         "Ledger.Range",
         "Ledger.length_eq",
         "Ledger.gfold",

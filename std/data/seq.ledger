@@ -49,23 +49,23 @@
 # | --- | --- | --- |
 # | `seq_induction` (retired) | `P(nil) => (∀a xs. P(xs) => P(cons(a, xs))) => ∀xs. P(xs)` at one `Seq T` | (a) `data_induction`, the declaration's own principle |
 # | `cons_inj` (retired) | `cons(a, xs) = cons(b, ys) => a = b && xs = ys` | (a) `data_inj`, the declaration's injectivity |
-# | `nth_cons_zero` (retired) | `0 = k => nth(cons(t, xs), k) = t` | (b) `Nth_zero`: the cons arm and `cond_pos`, no premise |
-# | `nth_cons_succ` (retired) | `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)` | (b) `Nth_cons_succ`: `cond_neg` at `0 < k`, no range premise |
-# | `nth_append_left` (retired) | `k in Range(length(xs)) => nth(append(xs, ys), k) = nth(xs, k)` | (b) `Nth_append_left` |
-# | `nth_append_right` (retired) | `k in Range(length(ys)) => nth(append(xs, ys), length(xs) + k) = nth(ys, k)` | (b) `Nth_append_right` |
+# | `nth_cons_zero` (retired) | `0 = k => nth(cons(t, xs), k, d) = t` | (b) `Nth_zero`: the cons arm and `cond_pos`, no premise |
+# | `nth_cons_succ` (retired) | `k in Range(length(xs)) => nth(cons(t, xs), k + 1, d) = nth(xs, k, d)` | (b) `Nth_cons_succ`: `cond_neg` at `0 < k`, no range premise |
+# | `nth_append_left` (retired) | `k in Range(length(xs)) => nth(append(xs, ys), k, d) = nth(xs, k, d)` | (b) `Nth_append_left` |
+# | `nth_append_right` (retired) | `k in Range(length(ys)) => nth(append(xs, ys), length(xs) + k, d) = nth(ys, k, d)` | (b) `Nth_append_right` |
 # | `append_length` (retired) | `length(append(xs, ys)) = length(xs) + length(ys)` | (b) `Length_append`, at every element sort |
 # | `distinct` (a definition, no rule) | no two indices below the count read one entry | (b) `Distinct`, a definition, and `Distinct_nil` |
 # | `cond_pos` | `c => cond(c, a, b) = a` | (c) a term former of every sort, no sequence in it |
 # | `cond_neg` | `!c => cond(c, a, b) = b` | (c) same |
 # | `repeat_succ` (retired) | `0 <= k => repeat(a, k + 1) = cons(a, repeat(a, k))` | (c) `Repeat`, a definition under the stated measure `k` |
 # | `repeat_length` (retired) | `0 <= k => length(repeat(a, k)) = k` | (c) `Repeat_nth`'s sibling, a named theorem in `std/seq/mod.ledger` |
-# | `repeat_nth` (retired) | `i in Range(j) => nth(repeat(a, j), i) = a` | (c) same |
+# | `repeat_nth` (retired) | `i in Range(j) => nth(repeat(a, j), i, d) = a` | (c) same |
 # | `repeat_nonpos` (retired) | `!(0 < k) => repeat(a, k) = nil` | (c) same |
 
 # | `gfold_cons` (retired) | `Gfold` and `Gfold_val` in `std/data/described.ledger` | (c) `gfold_cons` states the step over the described value under the operation-functional premise |
 # | `gfold_equal` (retired) | `xs = ys => gfold(A, O, e, xs) = gfold(A, O, e, ys)` | (c) `gfold_equal`, a named theorem in `std/algebra/power.ledger` |
 # | `powers_length` (retired) | `0 <= k => length(powers(A, O, e, g, k)) = k` | (b) `PowSeq` definition and `PowSeq_length` by `Induction` |
-# | `powers_nth` (retired) | `i in Range(k) => nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` | (b) `PowSeq` definition and `PowSeq_nth` by `Induction` |
+# | `powers_nth` (retired) | `i in Range(k) => nth(powers(A, O, e, g, k), i, d) = gfold(A, O, e, repeat(g, i))` | (b) `PowSeq` definition and `PowSeq_nth` by `Induction` |
 # | `of_fn_length` (retired) | `Of_fn` and `Of_fn_val` in `std/data/described.ledger` | (c) `of_fn_length` by `relation_induction` over `B/2` |
 # | `of_fn_nth` (retired) | `Of_fn` and `Of_fn_val` in `std/data/described.ledger` | (c) `of_fn_nth` by `relation_induction` over `B/2` |
 # | `filter_in` (retired) | `Filter_in` in `std/data/filter.ledger` over `Filtered` | (c) set-indexed description at cardinality's sort |
@@ -147,11 +147,11 @@ def Append(l : Seq(A), m : Seq(A)) : Seq(A) =
   | nil => m
   | cons(x, xs) => cons(x, Append(xs, m))
 
-# One index's entry. The keyword `nth` elaborates to this definition in every file that imports it;
-# the built-in fallback is guarded because it is total only inside the range. This definition is
-# total at every index, so both arms answer: the nil clause answers `d`, the element the caller
-# supplies for an index the sequence does not have, and a `cons` answers its head exactly where the
-# index is zero. `cond` is the term former the language has for that.
+# One index's entry. The keyword `nth(xs, k, d)` elaborates to `Nth(xs, k, d)` in every file that
+# imports it, with the caller's explicit fallback `d`. This definition is total at every index, so
+# both arms answer: the nil clause answers `d`, the element the caller supplies for an index the
+# sequence does not have, and a `cons` answers its head exactly where the index is zero. `cond` is
+# the term former the language has for that.
 def Nth(l : Seq(A), k : Int, d : A) : A =
   match l with
   | nil => d

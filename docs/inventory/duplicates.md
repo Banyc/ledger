@@ -78,7 +78,7 @@ fix — whether `check` should refuse a `given` that no step cites.
 
 | class | shape |
 | --- | --- |
-| binder shadowing | `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k) = nth(xs,k)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0` — is refused `k is in scope, and cannot also be bound`, as `tests/refusals/binder_shadows_a_parameter.ledger` pins. |
-| no `Inhabited` | `nth` at `Seq Any`, a carrier's sequence, or a sequence of a declared sort with no finite default (a constructor cycle, or a parameter whose argument has none) is refused `nth reads an element of Any, and Lean has no Inhabited Any instance for the default a read past the end takes`; a declared sort with a default gets an emitted `Inhabited` instance. |
+| binder shadowing | `given 1: k in Range(length(xs))` proving `all k in Z: nth(append(xs,ys),k,0) = nth(xs,k,0)` by `nth_append_left(1)` — false at `xs=[7]`, `ys=[9]`, `k=0` — is refused `k is in scope, and cannot also be bound`, as `tests/refusals/binder_shadows_a_parameter.ledger` pins. |
+| missing fallback | `nth(xs, i)` and `the(x, F)` are refused by the parser with `` `nth(xs, i, d)` takes a sequence, an index and an explicit fallback `d` `` and `` `the(x, F, d)` takes a variable, a formula and an explicit fallback `d` ``; `nth(xs, i, d)` and `the(x, F, d)` take explicit fallback terms at every first-order sort, and no `Inhabited` instance or default derivation is emitted. |
 | `power_set` as a term argument | `cons(power_set(A), xs)` passes `check` and emits `List.cons (𝒫 A) xs`: the emitter parenthesizes the argument, so Lean reads it at the list's element sort |
 | unused cited premise | `comprehend_out(1, 2)` accepts a second premise the step never reads, as `nth_append_left(1, 2)` and `power_set_out(1, 2)` did before those two rules retired: open, and `docs/inventory/surface-gaps.md` carries it. |

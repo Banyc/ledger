@@ -486,7 +486,7 @@ fn sort_constant(input: &mut &str) -> ModalResult<Option<Term>> {
     Ok(None)
 }
 
-/// A `(term, term)` pair, as `cons`, `nth` and `append` take one.
+/// A `(term, term)` pair, as `cons` and `append` take one.
 fn pair(input: &mut &str) -> ModalResult<(Term, Term)> {
     symbol(input, "(")?;
     let left = term(input)?;

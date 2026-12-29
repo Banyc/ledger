@@ -159,7 +159,7 @@ neither term is traded for a pin: both are recorded as unbuilt, and `std/` cites
 
 ## 4. What must stay in Lean
 
-- The definitions, and no statement: `Any`, `Ledger.length`, `Ledger.nth`, `Ledger.Range`,
+- The definitions, and no statement: `Any`, `Ledger.length`, `Ledger.seq_nth`, `Ledger.Range`,
   `Ledger.length_eq`, `Ledger.gfold` and `Ledger.powSeq`, in
   `crates/certify/lean/Ledger.lean`, module `Ledger`, the one library the lakefile builds.
 - A guarded law needs no pin: the kernel's rule states it, and the emitted file proves it from

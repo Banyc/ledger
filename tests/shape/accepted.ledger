@@ -90,8 +90,8 @@ lemma Rewrite(a, b):
     3. 1 * b = 1 by eq_subst(1, 2)
 
 # The rewrite the reduction makes rather than the written occurrence: `xs = cons(a, ys)` read at a
-# literal index. The fact the step is read from states `nth(cons(a, ys), 0) = a`, which the reducer
-# takes to `a = a`, while `nth(xs, 0)` is stuck at the variable sequence — so the statement and the
+# literal index. The fact the step is read from states `nth(cons(a, ys), 0, 0) = a`, which the
+# reducer takes to `a = a`, while `nth(xs, 0, 0)` is stuck at the variable sequence — so the statement and the
 # fact meet only in the normal form the substitution gives, and the step is that rewrite.
 lemma The_head_of_a_spine(a : Int, xs : Seq Int, ys : Seq Int):
   given 1: xs = cons(a, ys)

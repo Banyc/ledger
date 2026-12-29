@@ -98,8 +98,7 @@ file records which of its statements have a checked ledger proof, and which do n
   identity as `q - q` and its unit as `q - q + 1/1` at a real `q`.
   `Ring_on(Real, Real_add, Real_mul, 0/1, 1/1)` itself is not statable: `In` and a `Seq` element
   unify instead of embedding, so `0/1` is refused in a triple as `cons takes a tail of sequence Rat`,
-  and `nth(nil, 0)` — the only other closed candidate — is written as the integer `0` by the
-  elaboration's first pass and refused the same way in the second.
+  and `nth` at `Real` has no closed fallback term to write, so it is no closed candidate either.
 - **A sign fact at `Complex`.** `nlinarith` reads `Complex` for the zero-product shape and not for
   the sign shape: the product law is every integral domain's, and the sign lemmas are an ordered
   ring's, so a step stating a sign at `Complex` is refused with `Complex is not ordered`. Nothing

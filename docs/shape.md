@@ -2068,7 +2068,7 @@ in the rule table in §2.4 is a defect in this design, not a missing feature.
 #### The sequence base
 
 The pin's Lean base is `crates/certify/lean/Ledger.lean`, one module: `Any`, `Ledger.length`,
-`Ledger.nth`, `Ledger.Range`, `Ledger.length_eq`, `Ledger.gfold` and `Ledger.powSeq`. Every emitted
+`Ledger.seq_nth`, `Ledger.Range`, `Ledger.length_eq`, `Ledger.gfold` and `Ledger.powSeq`. Every emitted
 file imports it through the prelude, the emitted module `Prelude`, which adds the filter and the
 range facts the rules read. Nothing there states a ledger law: a guarded kernel rule that states one
 proves it in the emitted file, from Lean's own `List` and `Int` library, and the range premise the
@@ -2169,7 +2169,7 @@ out of the power set's enumeration. `Card_remove` drops one entry, and it is a l
 `Lt_trichotomy`, and the two integrality steps are `Lt_succ` and `Nonneg_pred`, because a
 two-variable difference is `ring`'s over the rationals and `arith` reads one variable at a time.
 None names a group, a subgroup, a coset, an operation, an identity, a divisor or an order: each is
-`List` recursion over `Ledger.nth`, and they are the structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
+`List` recursion over `Ledger.seq_nth`, and they are the structural base the element-order layer reads. `std/algebra/finite.ledger` derives `Lagrange`:
 `Divides(m, n)` for a subgroup of order `m` in a group of order `n`, with `Left_cosets` as the
 partition and `Coset_order` as the block size.
 

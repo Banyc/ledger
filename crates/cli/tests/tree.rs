@@ -441,7 +441,7 @@ fn the_image_pair_law_needs_the_totality_premise() {
 }
 
 /// The successor law is citable only with its premise: at `k = -1` the unconditional form forces
-/// the head to equal `nth(xs, -1)`, so the law's conclusion carries `k in Range(length(xs))` and a
+/// the head to equal `nth(xs, -1, 0)`, so the law's conclusion carries `k in Range(length(xs))` and a
 /// step that drops the premise does not reach its statement.
 #[test]
 fn the_successor_law_needs_the_range_premise() {
