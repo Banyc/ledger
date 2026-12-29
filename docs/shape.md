@@ -1086,7 +1086,7 @@ remaining pinned value-parameter refusals are `data_value_parameter_sort` and
 `data_value_parameter_index_undetermined` (beside the unchanged `data_index_undetermined` and
 `data_multi_index_undetermined`).
 
-#### A value parameter or index at the carrier parameter
+#### A value parameter or index at a carrier sort
 
 A declaration's own sort parameter `A`, or any declared carrier sort `B` (`carrier B`), is an opaque
 value sort for a leading value parameter (`data Tagged(A, x : A) = tagged`, `data Tag(A, x : B) =

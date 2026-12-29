@@ -115,6 +115,8 @@ pinned in the CLI and certify tests with a Lean build; refusals
 
 ## 2 measured
 
+**Measured at `e3be84d0`.**
+
 **Landed.** `TermLet` and `FormulaLet` carry a `pattern: Pattern`; the parser reads a pattern after
 `let`; `kernel::schedule` resolves a bare nullary constructor name in a `let` pattern through the
 value's known sort or globally, and `resolve_pattern` now keeps extra fields instead of truncating
@@ -165,6 +167,8 @@ nested `let`.
 
 ## 3 measured
 
+**Measured at `34ae7a92`.**
+
 **Landed.** `Scope` carries the value a `let` binder stands for (`bind_value`/`value`), and
 `bind_let_scope` records each binder's value term (the value itself for a name, the constructor
 projection for a pattern field). `resolve_scrutinee` expands `let` abbreviations and substitutes
@@ -209,6 +213,8 @@ is updated to the numeral-at-carrier refusal (no rule weakened), and fixture
 `tests/data/carrier_index.ledger` is pinned in the CLI and certify tests with a Lean build.
 
 ## 4 measured
+
+**Measured at `561011af`.**
 
 **Landed.** `Data::carrier_sort` reads a declaration's own carrier parameter or any declared carrier
 sort in the carrier set; `Data::refusal_with` and `materialize_data` carry that set, the schedule
