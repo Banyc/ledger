@@ -942,7 +942,17 @@ sequence, nullary and indexed constructor heads, field unification, the impossib
 non-dependent nested compound match and its emitted Lean `match` over the normalized scrutinee
 `Datatype.Nat.succ k`, pinned in `crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with
 its Lean build; `tests/refusals/dependent_match_nonconstructor_scrutinee.ledger` and
-`dependent_match_compound_pattern.ledger` pin the two new refusals. Emission is Lean's dependent match with
+`dependent_match_compound_pattern.ledger` pin the two new refusals. A `let`-bound abbreviation is
+read through before that head reading: a match on `x` from `let x = Nat_succ(k)` reads the
+`Nat_succ(k)` head, a nested `let` to any depth reads through, and a `let`-bound product reads the
+`pair(a, b)` head, under both the formula `let` and the term `let`; a let-bound variable whose
+value has no constructor head keeps the variable match. `tests/data/let_scrutinee_match.ledger`
+checks `10 checked, 0 refused` (the term and formula forms, nested `let`, a product scrutinee, the
+direct X3 matches and a let-bound variable's emitted match), pinned in `crates/cli/tests/data.rs`
+and `crates/certify/tests/data.rs` with its Lean build;
+`tests/refusals/let_scrutinee_unreachable_body.ledger` pins the same unreachable-arm refusal
+through the `let` (`the zero arm of match on Nat is unreachable, and an unreachable arm writes
+absurd`). Emission is Lean's dependent match with
 the arm's refined result sort written at the motive — `(match n with | Datatype.Nat.zero =>
 (Datatype.Fin.fzero : Datatype.Fin α (Datatype.Nat.succ Datatype.Nat.zero)) | Datatype.Nat.succ k
 => Datatype.Fin.fsucc ((Fin_of_nat k : Datatype.Fin α (Datatype.Nat.succ k))) : Datatype.Fin α

@@ -163,6 +163,37 @@ refused with the X3 messages. Fixture `tests/data/let_scrutinee_match.ledger` pi
 certify tests with a Lean build, including a `Nat`/`Vec` absurd arm, a product scrutinee and a
 nested `let`.
 
+## 3 measured
+
+**Landed.** `Scope` carries the value a `let` binder stands for (`bind_value`/`value`), and
+`bind_let_scope` records each binder's value term (the value itself for a name, the constructor
+projection for a pattern field). `resolve_scrutinee` expands `let` abbreviations and substitutes
+let-bound variables recursively through a compound term before the `match` constructor-head reading,
+the `scrutinee_var` choice and the unreachable-arm/index-refinement decision in
+`sort_of_unrecorded`'s `Term::Match`. A direct constructor-headed match is unchanged, the emitted
+Lean is the `match` over the normalized scrutinee, and the existing X3 refusals (an unreachable arm
+writing a term, a scrutinee that is neither variable nor constructor-headed, and an arm whose
+binder stands outside its pattern) keep their messages.
+
+**Fixture.** `tests/data/let_scrutinee_match.ledger` checks `10 checked, 0 refused, 0 attributed`:
+the term-level `def LetVec` and formula `Let_nat` with a `Nat_succ(k)` let and `absurd` arm, the
+nested `let y = x`, the product `let p = pair(a, b)` reading the pair head, the direct X3 matches,
+and `Let_match_var` whose let-bound variable still emits a match. It is pinned by
+`crates/cli/tests/data.rs::a_let_bound_scrutinee_reads_its_constructor_head`, emitted by
+`crates/certify/tests/data.rs::a_let_bound_scrutinee_emits_the_normalized_scrutinee_match`, and
+builds under the pin in
+`crates/certify/tests/data.rs::the_let_scrutinee_fixture_builds_in_lean` (1 run, 1 passed, 38.5 s).
+
+**Refusal pinned.** `tests/refusals/let_scrutinee_unreachable_body.ledger`: `the zero arm of match
+on Nat is unreachable, and an unreachable arm writes absurd`. The existing
+`dependent_match_nonconstructor_scrutinee.ledger` and `dependent_match_compound_pattern.ledger`
+stay refused with their messages.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`, so
+`README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are unchanged. `certify: run` (the fixture
+builds under the pin; the full certify profile is the item 5 record).
+
 ## 4. An index at any declared carrier sort
 
 Generalize Z4's carrier index from the declaration's own carrier parameter to any declared carrier

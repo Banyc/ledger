@@ -1628,3 +1628,28 @@ fn let_pattern_bindings_check_in_terms_and_formulas() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A `let`-bound constructor scrutinee reads through the abbreviation: `Nat_succ(k)` bound to `x`
+/// or nested to `y` makes the `zero` arm unreachable and accepts `absurd`, a product value reads the
+/// pair head, and the direct X3 matches and a let-bound variable's match stay unchanged.
+#[test]
+fn a_let_bound_scrutinee_reads_its_constructor_head() {
+    let file = tree("data/let_scrutinee_match.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Vec",
+        "ok   def   LetVec",
+        "ok   lemma LetVec_val",
+        "ok   lemma Let_nat",
+        "ok   lemma Nested_let",
+        "ok   lemma Let_product",
+        "ok   lemma Direct_nat",
+        "ok   lemma Direct_product",
+        "ok   lemma Let_match_var",
+        "10 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

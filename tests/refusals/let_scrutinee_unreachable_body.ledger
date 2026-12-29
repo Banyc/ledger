@@ -1,0 +1,10 @@
+# A `let`-bound constructor scrutinee reads its head through the abbreviation: the `zero` arm of
+# the match is unreachable, and an unreachable arm that writes a term rather than `absurd` is
+# refused with the X3 message.
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+
+lemma Bad(k : Nat, x : A):
+  prove: let u = Nat_succ(k) in (match u with | zero => Vec_vnil | succ(j) => Vec_vcons(x, Vec_vnil)) = Vec_vnil
+  proof:
+    1. let u = Nat_succ(k) in (match u with | zero => Vec_vnil | succ(j) => Vec_vcons(x, Vec_vnil)) = Vec_vnil by eq_refl

@@ -962,15 +962,23 @@ impl Nils {
     }
 }
 
-/// The names in scope and the sort of each.
+/// The names in scope, the sort of each, and the value a `let` binder stands for.
 #[derive(Clone, Default)]
 pub struct Scope {
     bindings: Vec<(Name, Sort)>,
+    values: Vec<(Name, Term)>,
 }
 
 impl Scope {
     pub fn bind(&mut self, name: Name, sort: Sort) {
+        self.values.retain(|(bound, _)| bound != &name);
         self.bindings.push((name, sort));
+    }
+
+    /// Bind a `let` binder with the term it stands for, so a `match` scrutinee reads through it.
+    pub fn bind_value(&mut self, name: Name, sort: Sort, value: Term) {
+        self.bind(name.clone(), sort);
+        self.values.push((name, value));
     }
 
     pub fn sort(&self, name: &str) -> Option<&Sort> {
@@ -979,6 +987,14 @@ impl Scope {
             .rev()
             .find(|(bound, _)| bound == name)
             .map(|(_, sort)| sort)
+    }
+
+    pub fn value(&self, name: &str) -> Option<&Term> {
+        self.values
+            .iter()
+            .rev()
+            .find(|(bound, _)| bound == name)
+            .map(|(_, value)| value)
     }
 
     pub fn names(&self) -> BTreeSet<Name> {

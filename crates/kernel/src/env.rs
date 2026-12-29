@@ -2065,6 +2065,7 @@ fn beneath(shadow: &BTreeSet<Name>, var: &Name) -> BTreeSet<Name> {
 fn bind_let_scope(
     env: &Env,
     pattern: &Pattern,
+    value_term: &Term,
     value_sort: &Sort,
     scope: &Scope,
     sorts: &mut Sorts,
@@ -2080,10 +2081,143 @@ fn bind_let_scope(
         if scope.sort(&name).is_some() {
             return Err(format!("{name} is in scope, and cannot also be bound"));
         }
-        inner.bind(name.clone(), sort);
+        let value = pattern
+            .binder_term(value_term, &name)
+            .unwrap_or_else(|| Term::Var(name.clone()));
+        inner.bind_value(name.clone(), sort, value);
         deeper = beneath(&deeper, &name);
     }
     Ok((inner, deeper))
+}
+
+/// A scrutinee with every `let` abbreviation expanded and every variable bound to a `let` value
+/// replaced by it, so a `match` reads the constructor head through the abbreviations.
+fn resolve_scrutinee(term: &Term, scope: &Scope) -> Term {
+    resolve_scrutinee_with(term, scope, &mut BTreeSet::new())
+}
+
+fn resolve_scrutinee_with(term: &Term, scope: &Scope, visiting: &mut BTreeSet<Name>) -> Term {
+    let nested = |inner: &Term, visiting: &mut BTreeSet<Name>| {
+        resolve_scrutinee_with(inner, scope, visiting)
+    };
+    match term {
+        Term::Var(name) => {
+            let Some(value) = scope.value(name) else {
+                return term.clone();
+            };
+            if !visiting.insert(name.clone()) {
+                return term.clone();
+            }
+            let resolved = resolve_scrutinee_with(value, scope, visiting);
+            visiting.remove(name);
+            resolved
+        }
+        Term::Add(a, b) => Term::Add(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Sub(a, b) => Term::Sub(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Mul(a, b) => Term::Mul(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Union(a, b) => Term::Union(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Inter(a, b) => Term::Inter(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Power(inner) => Term::Power(nested(inner, visiting).boxed()),
+        Term::Universe(inner) => Term::Universe(nested(inner, visiting).boxed()),
+        Term::SUnion(inner) => Term::SUnion(nested(inner, visiting).boxed()),
+        Term::PairSet(a, b) => {
+            Term::PairSet(nested(a, visiting).boxed(), nested(b, visiting).boxed())
+        }
+        Term::Pair(a, b) => Term::Pair(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Cons(a, b) => Term::Cons(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Nth(a, b) => Term::Nth(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Append(a, b) => {
+            Term::Append(nested(a, visiting).boxed(), nested(b, visiting).boxed())
+        }
+        Term::Repeat(a, b) => {
+            Term::Repeat(nested(a, visiting).boxed(), nested(b, visiting).boxed())
+        }
+        Term::Product(inner) => Term::Product(nested(inner, visiting).boxed()),
+        Term::Length(inner) => Term::Length(nested(inner, visiting).boxed()),
+        Term::Call(name, args) => Term::Call(
+            name.clone(),
+            args.iter().map(|arg| nested(arg, visiting)).collect(),
+        ),
+        Term::Apply(name, args) => Term::Apply(
+            name.clone(),
+            args.iter().map(|arg| nested(arg, visiting)).collect(),
+        ),
+        Term::Gfold(a, b, c, d) => Term::Gfold(
+            nested(a, visiting).boxed(),
+            nested(b, visiting).boxed(),
+            nested(c, visiting).boxed(),
+            nested(d, visiting).boxed(),
+        ),
+        Term::Powers(a, b, c, d, e) => Term::Powers(
+            nested(a, visiting).boxed(),
+            nested(b, visiting).boxed(),
+            nested(c, visiting).boxed(),
+            nested(d, visiting).boxed(),
+            nested(e, visiting).boxed(),
+        ),
+        Term::OfFn(count, index) => Term::OfFn(
+            nested(count, visiting).boxed(),
+            Box::new(TBind {
+                var: index.var.clone(),
+                body: nested(&index.body, visiting).boxed(),
+            }),
+        ),
+        Term::Filter(sequence, entry) => Term::Filter(
+            nested(sequence, visiting).boxed(),
+            Box::new(FBind {
+                var: entry.var.clone(),
+                body: entry.body.clone(),
+            }),
+        ),
+        Term::The(described) => Term::The(Box::new(FBind {
+            var: described.var.clone(),
+            body: described.body.clone(),
+        })),
+        Term::Cond(condition, first, second) => Term::Cond(
+            condition.clone(),
+            nested(first, visiting).boxed(),
+            nested(second, visiting).boxed(),
+        ),
+        Term::Fold(sequence, identity, bind) => Term::Fold(
+            nested(sequence, visiting).boxed(),
+            nested(identity, visiting).boxed(),
+            Box::new(FoldBind {
+                entry: bind.entry.clone(),
+                acc: bind.acc.clone(),
+                body: nested(&bind.body, visiting).boxed(),
+            }),
+        ),
+        Term::Match(scrutinee, arms) => Term::Match(
+            nested(scrutinee, visiting).boxed(),
+            arms.iter()
+                .map(|arm| MatchArm {
+                    constructor: arm.constructor.clone(),
+                    patterns: arm.patterns.clone(),
+                    binders: arm.binders.clone(),
+                    term: nested(&arm.term, visiting).boxed(),
+                })
+                .collect(),
+        ),
+        Term::Let(bind) => {
+            let value = nested(&bind.value, visiting);
+            let body = nested(&bind.body, visiting);
+            let expanded =
+                crate::subst::expand_term_let(&bind.pattern, &value, &body, &mut Fresh::default());
+            resolve_scrutinee_with(&expanded, scope, visiting)
+        }
+        Term::Seq(_) | Term::Nil | Term::Comprehend(_) => term.clone(),
+        Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Empty
+        | Term::Absurd => term.clone(),
+    }
 }
 
 impl Env {
@@ -3313,7 +3447,15 @@ fn sort_of_unrecorded(
         Term::Let(bind) => {
             let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
             let value = sorts.find(&value);
-            let (inner, deeper) = bind_let_scope(env, &bind.pattern, &value, scope, sorts, shadow)?;
+            let (inner, deeper) = bind_let_scope(
+                env,
+                &bind.pattern,
+                &bind.value,
+                &value,
+                scope,
+                sorts,
+                shadow,
+            )?;
             let body = sort_of_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
             sorts.find(&body)
         }
@@ -3333,12 +3475,13 @@ fn sort_of_unrecorded(
                 _ => None,
             };
             let clauses = env.match_clauses(&found, sorts)?;
+            let head_scrutinee = resolve_scrutinee(scrutinee, scope);
             let scrutinee_head = if clauses.integer() {
                 None
             } else {
-                clauses.of_term(scrutinee)
+                clauses.of_term(&head_scrutinee)
             };
-            let scrutinee_var = match scrutinee.as_ref() {
+            let scrutinee_var = match &head_scrutinee {
                 Term::Var(name) if scrutinee_head.is_none() => Some(name.clone()),
                 _ => None,
             };
@@ -4364,7 +4507,15 @@ fn well_sorted_shadowed(
         Formula::Let(bind) => {
             let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
             let value = sorts.find(&value);
-            let (inner, deeper) = bind_let_scope(env, &bind.pattern, &value, scope, sorts, shadow)?;
+            let (inner, deeper) = bind_let_scope(
+                env,
+                &bind.pattern,
+                &bind.value,
+                &value,
+                scope,
+                sorts,
+                shadow,
+            )?;
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
         }
     }

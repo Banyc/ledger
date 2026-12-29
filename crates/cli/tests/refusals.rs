@@ -944,6 +944,10 @@ fn each_refusal_names_its_reason() {
             "mkp carries 2 field(s), and this pattern writes 3",
         ),
         (
+            "let_scrutinee_unreachable_body",
+            "the zero arm of match on Nat is unreachable, and an unreachable arm writes absurd",
+        ),
+        (
             "data_container_without_occurrence",
             "node's field writes Two(A, Int) and Two has no parameter carrying the declared sort, \
              and a nested field is one parameter position of a declared container carrying it at \

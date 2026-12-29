@@ -2997,3 +2997,55 @@ fn the_let_pattern_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A `let`-bound constructor scrutinee emits the normalized match: the substitution reaches the
+/// scrutinee, so the constructor-headed dependent matches reduce and a let-bound variable still
+/// emits the match over the variable.
+#[test]
+fn a_let_bound_scrutinee_emits_the_normalized_scrutinee_match() {
+    let scratch = Scratch::new("let-scrutinee-emit");
+    let main =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/let_scrutinee_match.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the let-scrutinee fixture emits");
+    let module = std::fs::read_to_string(out.join("let_scrutinee_match.lean"))
+        .expect("the module is written");
+    for line in [
+        "theorem LetVec_val",
+        "theorem Let_nat",
+        "theorem Nested_let",
+        "theorem Let_product",
+        "theorem Direct_nat",
+        "theorem Direct_product",
+        "theorem Let_match_var (x : Datatype.Nat) : (match x with | Datatype.Nat.zero",
+        "theorem Direct_product (a : ℤ) (b : ℤ) : a = a",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The let-scrutinee fixture builds under the pin: the dependent matches under let, their
+/// normalized Lean matches and the direct X3 forms all typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_let_scrutinee_fixture_builds_in_lean() {
+    let scratch = Scratch::new("let-scrutinee-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "let_scrutinee_match.ledger",
+        "let_scrutinee_match",
+    );
+    for line in [
+        "theorem LetVec_val",
+        "theorem Let_nat",
+        "theorem Nested_let",
+        "theorem Let_product",
+        "theorem Direct_nat",
+        "theorem Direct_product",
+        "theorem Let_match_var",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
