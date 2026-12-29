@@ -479,10 +479,10 @@ impl<'a> Ctx<'a> {
                 format!("∃ {}, {} ∈ {} ∧ ({})", bind.var, bind.var, set, body)
             }
             Formula::Let(bind) => {
-                let body = kernel::subst::substitute(
-                    &bind.body,
-                    &bind.var,
+                let body = kernel::subst::expand_formula_let(
+                    &bind.pattern,
                     &bind.value,
+                    &bind.body,
                     &mut kernel::subst::Fresh::default(),
                 );
                 self.formula(&body)?
@@ -1264,10 +1264,10 @@ impl<'a> Ctx<'a> {
                 }
             }
             Term::Let(bind) => {
-                let body = kernel::subst::substitute_term(
-                    &bind.body,
-                    &bind.var,
+                let body = kernel::subst::expand_term_let(
+                    &bind.pattern,
                     &bind.value,
+                    &bind.body,
                     &mut kernel::subst::Fresh::default(),
                 );
                 self.term(&body, &at)?

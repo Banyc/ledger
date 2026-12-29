@@ -697,13 +697,17 @@ impl Functions {
                     .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
                     .boxed(),
             }),
-            Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-                var: bind.var.clone(),
-                value: self.rewrite(&bind.value, premises)?.boxed(),
-                body: self
-                    .rewrite_formula(&bind.body, &scoped(premises, &bind.var))?
-                    .boxed(),
-            })),
+            Formula::Let(bind) => {
+                let mut narrowed = premises.to_vec();
+                for binder in bind.pattern.binders() {
+                    narrowed = scoped(&narrowed, &binder).to_vec();
+                }
+                Formula::Let(Box::new(FormulaLet {
+                    pattern: bind.pattern.clone(),
+                    value: self.rewrite(&bind.value, premises)?.boxed(),
+                    body: self.rewrite_formula(&bind.body, &narrowed)?.boxed(),
+                }))
+            }
         })
     }
 
@@ -2841,7 +2845,7 @@ fn rebuild(
                 .collect::<Result<Vec<_>, String>>()?,
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: rebuild(&bind.value, transform)?.boxed(),
             body: rebuild(&bind.body, transform)?.boxed(),
         })),
@@ -3058,7 +3062,7 @@ fn rebuilt_formula(
         Formula::All(bind) => Formula::All(rebuilt_bind(bind, transform)?),
         Formula::Some(bind) => Formula::Some(rebuilt_bind(bind, transform)?),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: rebuild(&bind.value, transform)?.boxed(),
             body: rebuilt_formula(&bind.body, transform)?.boxed(),
         })),

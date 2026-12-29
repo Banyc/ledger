@@ -259,7 +259,7 @@ pub fn read_term(
                 .collect(),
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: read_term(&bind.value, parameters, bound, declared).boxed(),
             body: read_term(&bind.body, parameters, bound, declared).boxed(),
         })),
@@ -323,7 +323,7 @@ pub fn read_formula(
             }
         }
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: read_term(&bind.value, parameters, bound, declared).boxed(),
             body: read_formula(&bind.body, parameters, bound, declared).boxed(),
         })),

@@ -113,6 +113,43 @@ substitutional, so a matched value with a constructor head reduces the body as t
 pinned in the CLI and certify tests with a Lean build; refusals
 `tests/refusals/let_pattern_refutable.ledger` and `let_pattern_ill_sorted.ledger` pinned.
 
+## 2 measured
+
+**Landed.** `TermLet` and `FormulaLet` carry a `pattern: Pattern`; the parser reads a pattern after
+`let`; `kernel::schedule` resolves a bare nullary constructor name in a `let` pattern through the
+value's known sort or globally, and `resolve_pattern` now keeps extra fields instead of truncating
+them to the clause's arity, so the kernel refuses a wrong field count. `Env::let_pattern_bindings`
+validates every constructor, field count and field sort against the value's clauses and refuses a
+refutable pattern naming another constructor; `bind_let_scope` checks each binder for shadowing
+and duplicate binding and binds it at its field sort. The substitution walkers in
+`kernel::subst` treat all pattern binders uniformly (free variables, renaming, capture-avoiding
+substitution, replacement, mentions); `reduce` and `env::normalize` expand a pattern `let` with
+`expand_term_let`/`expand_formula_let`, writing each binder for its field-read term (a top-level
+name for the value, a `match` projection for a constructor field) and a wildcard or nullary
+constructor pattern for the body alone. Emitter translation uses the same expansion, so a
+constructor-headed let reduces to the substituted body and a variable value emits the projection.
+
+**Fixture.** `tests/data/let_pattern.ledger` checks `21 checked, 0 refused, 0 attributed`: a
+product pattern `pair(a, b)`, the one-constructor `Mark = mkp(Nat, Int)`, the nested
+`Wrap = wr(Unit, Int)` with nullary-constructor `Unit_unit`, a name and a wildcard in definitions
+and formulas, with constructor-headed statements reducing (`Prod_sum(pair(1, 2)) = 3`,
+`let pair(a, b) = pair(1, 2) in a + b = 3`). It is pinned by
+`crates/cli/tests/data.rs::let_pattern_bindings_check_in_terms_and_formulas`, emitted by
+`crates/certify/tests/data.rs::let_pattern_bindings_emit_the_substituted_bodies`, and builds under
+the pin in `crates/certify/tests/data.rs::the_let_pattern_fixture_builds_in_lean` (1 run, 1 passed,
+5.8 s).
+
+**Refusals pinned.** `tests/refusals/let_pattern_refutable.ledger`: `let pattern zero on Nat is
+refutable: another value takes succ`; `tests/refusals/let_pattern_ill_sorted.ledger`: `mkp carries
+2 field(s), and this pattern writes 3`. A wrong constructor names the sort's constructor-pattern
+message (`other is no constructor of Mark, and a constructor pattern at Mark is written for one`),
+and duplicate or shadowing binders take the binder-shadow message.
+
+**Counts.** No `std/` file changed and no law was added or weakened: the binary still reports `63
+files, 1404 checked / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked`, so
+`README.md`, `docs/` and `crates/cli/tests/tree.rs` counts are unchanged. `certify: run` (the fixture
+builds under the pin; the full certify profile is the item 5 record).
+
 ## 3. A `let`-bound constructor scrutinee in a dependent match
 
 Reduce `let` abbreviations before the X3 constructor-head reading of a match scrutinee and before

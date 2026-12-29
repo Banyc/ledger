@@ -63,9 +63,9 @@ impl Formula {
             Formula::All(bind) => Formula::All(bind.rename(name, to)),
             Formula::Some(bind) => Formula::Some(bind.rename(name, to)),
             Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-                var: bind.var.clone(),
+                pattern: bind.pattern.clone(),
                 value: bind.value.rename(name, to).boxed(),
-                body: if bind.var == name || bind.var == *to {
+                body: if bind.pattern.contains_binder(name) || bind.pattern.contains_binder(to) {
                     bind.body.clone()
                 } else {
                     bind.body.rename(name, to).boxed()
@@ -126,7 +126,12 @@ impl Formula {
             Formula::All(bind) => format!("all {bind}"),
             Formula::Some(bind) => format!("some {bind}"),
             Formula::Let(bind) => {
-                format!("let {} = {} in {}", bind.var, bind.value, bind.body)
+                format!(
+                    "let {} = {} in {}",
+                    bind.pattern.text(),
+                    bind.value,
+                    bind.body
+                )
             }
         }
     }

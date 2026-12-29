@@ -1,0 +1,70 @@
+# Pattern bindings in `let`: an irrefutable nested pattern binds each leaf at its field sort and
+# stands for the body with each field read out of the value. A product pattern, a one-constructor
+# declared sort, a nested constructor pattern, a name and a wildcard are all irrefutable; a
+# statement expands to the same formula as the one with the pattern's projections written out.
+data Nat = zero | succ(Nat)
+data Unit = unit
+data Mark = mkp(Nat, Int)
+data Wrap = wr(Unit, Int)
+
+def Prod_sum(p : Int * Int) : Int = let pair(a, b) = p in a + b
+def Mark_first(m : Mark) : Nat = let mkp(a, b) = m in a
+def Mark_second(m : Mark) : Int = let mkp(a, b) = m in b
+def Wrap_second(w : Wrap) : Int = let wr(unit, k) = w in k
+def Three(x : Int) : Int = let _ = x in 3
+def Bump(x : Int) : Int = let y = x + 1 in y + 1
+
+lemma Prod_sum_pair(a : Int, b : Int):
+  prove: Prod_sum(pair(a, b)) = a + b
+  proof:
+    1. Prod_sum(pair(a, b)) = a + b by eq_refl
+
+lemma Prod_head:
+  prove: Prod_sum(pair(1, 2)) = 3
+  proof:
+    1. Prod_sum(pair(1, 2)) = 3 by arith
+
+lemma Mark_head:
+  prove: Mark_first(Mark_mkp(Nat_succ(Nat_zero), 7)) = Nat_succ(Nat_zero)
+  proof:
+    1. Mark_first(Mark_mkp(Nat_succ(Nat_zero), 7)) = Nat_succ(Nat_zero) by eq_refl
+
+lemma Wrap_head:
+  prove: Wrap_second(Wrap_wr(Unit_unit, 5)) = 5
+  proof:
+    1. Wrap_second(Wrap_wr(Unit_unit, 5)) = 5 by eq_refl
+
+lemma Three_any:
+  prove: Three(9) = 3
+  proof:
+    1. Three(9) = 3 by eq_refl
+
+lemma Bump_any(x : Int):
+  prove: Bump(x) = x + 2
+  proof:
+    1. Bump(x) = x + 2 by arith
+
+lemma Formula_pair(p : Int * Int):
+  prove: let pair(a, b) = p in a = a
+  proof:
+    1. let pair(a, b) = p in a = a by eq_refl
+
+lemma Formula_pair_value:
+  prove: let pair(a, b) = pair(1, 2) in a + b = 3
+  proof:
+    1. let pair(a, b) = pair(1, 2) in a + b = 3 by arith
+
+lemma Formula_mark(m : Mark):
+  prove: let mkp(a, b) = m in a = a
+  proof:
+    1. let mkp(a, b) = m in a = a by eq_refl
+
+lemma Formula_nested(w : Wrap):
+  prove: let wr(unit, k) = w in k = k
+  proof:
+    1. let wr(unit, k) = w in k = k by eq_refl
+
+lemma Formula_wild:
+  prove: let _ = 1 in 2 = 2
+  proof:
+    1. let _ = 1 in 2 = 2 by arith

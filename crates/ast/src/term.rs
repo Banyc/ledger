@@ -140,20 +140,40 @@ pub enum Term {
     Absurd,
 }
 
-/// A term's local abbreviation: `y` stands for `value` in `body`.
+/// A term's local abbreviation: the pattern's binders stand for the fields of `value` in `body`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TermLet {
-    pub var: Name,
+    pub pattern: Pattern,
     pub value: Box<Term>,
     pub body: Box<Term>,
 }
 
-/// A formula's local abbreviation: `y` stands for `value` in `body`.
+/// A formula's local abbreviation: the pattern's binders stand for the fields of `value` in `body`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FormulaLet {
-    pub var: Name,
+    pub pattern: Pattern,
     pub value: Box<Term>,
     pub body: Box<Formula>,
+}
+
+impl Pattern {
+    /// The term reading one binder of an irrefutable pattern out of `value`: a name binder is
+    /// `value` itself, and a constructor pattern reads the binder through one `match`.
+    pub fn binder_term(&self, value: &Term, binder: &Name) -> Option<Term> {
+        match self {
+            Pattern::Wild => None,
+            Pattern::Name(name) => (name == binder).then(|| value.clone()),
+            Pattern::Ctor(constructor, fields) => Some(Term::Match(
+                value.clone().boxed(),
+                vec![MatchArm {
+                    constructor: constructor.clone(),
+                    patterns: fields.clone(),
+                    binders: self.binders(),
+                    term: Term::Var(binder.clone()).boxed(),
+                }],
+            )),
+        }
+    }
 }
 
 /// One arm of a `match` term: the constructor it is written for, one field pattern per field of
@@ -440,9 +460,9 @@ impl Term {
                 arms.iter().map(|arm| arm.rename(name, to)).collect(),
             ),
             Term::Let(bind) => Term::Let(Box::new(TermLet {
-                var: bind.var.clone(),
+                pattern: bind.pattern.clone(),
                 value: bind.value.rename(name, to).boxed(),
-                body: if bind.var == name || bind.var == *to {
+                body: if bind.pattern.contains_binder(name) || bind.pattern.contains_binder(to) {
                     bind.body.clone()
                 } else {
                     bind.body.rename(name, to).boxed()
@@ -543,7 +563,7 @@ impl Term {
             Term::Absurd => "absurd".to_owned(),
             Term::Let(bind) => format!(
                 "let {} = {} in {}",
-                bind.var,
+                bind.pattern.text(),
                 bind.value.text(),
                 bind.body.text()
             ),

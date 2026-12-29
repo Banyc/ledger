@@ -237,7 +237,7 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
 | `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort, at `Seq T`, or at a product `T * U` (one arm `pair(a, b)`), every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable or a constructor-headed term, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine; a constructor-headed arm whose pattern constructor matches `t`'s head unifies its fields with `t`'s fields, and a differing arm is unreachable and accepts only `absurd` | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches, and a constructor-headed scrutinee's fields are unified with the matching arm's pattern fields; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable and no constructor-headed term, an unreachable arm that is not `absurd` at a different result sort, or an arm pattern that does not determine the result sort is refused, and a match over any other sort is refused |
-| `let y = t in u` | a term `t` well sorted in the enclosing scope, and a term `u` well sorted under `y : t`'s sort; `y` is a fresh binder (a shadowed parameter or binder is refused with the binder-shadow message) | `u`'s sort: the abbreviation reduces to `u[t/y]` by capture-avoiding substitution, and `y` is out of scope outside `u`; `t` is checked once in the enclosing scope even when `u` never reads `y` |
+| `let P = t in u` | a pattern `P` irrefutable at `t`'s sort — a name, `_`, `pair(a, b)` on a product, or a constructor pattern of a sort with one constructor whose field patterns are irrefutable — a term `t` well sorted in the enclosing scope, and `u` well sorted under each binder of `P` at its field's sort; each binder is fresh (a shadowed name is refused with the binder-shadow message) | `u`'s sort: the abbreviation reduces to `u` with each binder written for the term reading its field out of `t` (a top-level name for `t` itself, a `match` for a constructor field), and a wildcard or nullary constructor pattern to `u`; the binders are out of scope outside `u`, `t` is checked once in the enclosing scope even when `u` never reads it, and a refutable pattern is refused naming another constructor |
 | `N`, `N(t, ...)` | a `def` or `let` whose body is a set or an integer | that body's sort |
 | `f(a, ...)`, `f` | a `symbol` of that arity, each argument of the sort its position names | the signature's last sort |
 
@@ -273,7 +273,7 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `nth(of_fn(n, x, t), i)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
 | `filter(nil, y, F)` | `nil` |
 | `length(filter(nil, y, F))` | `0` |
-| `let y = t in u` | `u` with `t` written for `y` (capture-avoiding); the formula form reduces the same way |
+| `let P = t in u` | `u` with each binder of `P` written for the field-read term of `t` (capture-avoiding), and a wildcard or nullary constructor pattern to `u`; the formula form reduces the same way |
 
 A reduction is one guarded step, and each consumes a `nil`, a `cons`, a literal nonnegative
 index, or a literal count at most zero, so the reduction terminates; on a well-sorted term it lands
@@ -407,8 +407,8 @@ and rename reaches its arguments the way it reaches a call's.
 ### 2.3 Formulas
 
 `false`, `!F`, `F && G`, `F || G`, `F => G`, `all x in a: F`, `some x in a: F`,
-`let y = t in F` (a local abbreviation of the term `t` over the formula `F`, definitionally
-`F[t/y]` and out of scope outside `F`), and the three
+`let P = t in F` (a pattern abbreviation of the term `t` over the formula `F`, definitionally the
+binder expansion and out of scope outside `F`), and the three
 atoms `a = b`, `a < b`, `a in b`. A call `P(t, ...)` is a statement on its own: the name is a
 `schema` parameter of the enclosing lemma, a `def` already unfolded, or a `predicate`. It is also
 how a symbol's application is written, so one shape is read and the name settles the reading: with a
@@ -1371,20 +1371,30 @@ field hands a definition. A definition over the sort that folds the container wr
 (`fold(s, e, x, acc, body)`, `tests/data/nested_size.ledger`); `docs/plan/expressiveness-next5.md`
 §`M2 measured` states the measurement.
 
-A `let` term `let y = t in u` is a local abbreviation in any term or formula position: a
+A `let` term `let P = t in u` is a local abbreviation in any term or formula position: a
 definition body, an arm's body, a lemma statement's formula, a proof step, nested inside a `let`
-body, or a formula's body. The bound term `t` is checked once in the enclosing scope, `y : t`'s sort
-holds over `u` alone, and a `y` shadowing a parameter or an enclosing binder is refused with the
-binder-shadow message (`x is in scope, and cannot also be bound`); `y` read outside `u` is `y is not
-in scope`, and an ill-sorted `t` is refused at its own name even when `u` never reads `y`.
-Normalization substitutes `t` for `y` capture-avoidingly, so a statement with `let` and the same
-statement with `t` substituted are one formula; the emitted Lean is the substituted form, with no
-Lean `let` or `fun` introduced. `tests/data/let_term.ledger` checks `10 checked, 0 refused` (a
-definition arm, a nested definition body, a lemma statement, a proof step, a nested formula `let`,
-a formula body and a statement with the substituted form), pinned in `crates/cli/tests/data.rs` and in
-`crates/certify/tests/data.rs` with its Lean build; `let_escape` (`y is not in scope`), `let_shadow`
-(`x is in scope, and cannot also be bound`) and `let_bound_ill_sorted` (`z is not in scope`) are
-pinned in `crates/cli/tests/refusals.rs`.
+body, or a formula's body. The pattern `P` is a name, `_`, a product pattern `pair(a, b)`, or a
+constructor pattern of a sort with one constructor whose field patterns are irrefutable, nested to
+any depth. The bound term `t` is checked once in the enclosing scope, each binder of `P` holds at
+its field's sort over `u` alone, and a binder shadowing a parameter or an enclosing binder is
+refused with the binder-shadow message (`x is in scope, and cannot also be bound`); a binder read
+outside `u` is `x is not in scope`, an ill-sorted `t` is refused at its own name even when `u`
+never reads it, and a refutable pattern is refused naming another constructor
+(`let pattern zero on Nat is refutable: another value takes succ`). Normalization writes each
+binder for the term reading its field out of `t` capture-avoidingly — a top-level name for `t`
+itself and a `match` projection for a constructor field — so a statement with `let pair(a, b) =
+pair(1, 2) in a + b = 3` is `1 + 2 = 3`, and the emitted Lean is the substituted form
+with no Lean `let` or `fun` introduced. `tests/data/let_term.ledger` checks `10 checked, 0 refused`
+(a definition arm, a nested definition body, a lemma statement, a proof step, a nested formula
+`let`, a formula body and a statement with the substituted form), and
+`tests/data/let_pattern.ledger` checks `21 checked, 0 refused` (a product pattern, a
+one-constructor declared sort, a nested constructor pattern with a nullary constructor, a name and
+a wildcard, in definitions and formulas, with constructor-headed statements reducing), pinned in
+`crates/cli/tests/data.rs` and `crates/certify/tests/data.rs` with its Lean build; `let_escape`
+(`y is not in scope`), `let_shadow` (`x is in scope, and cannot also be bound`),
+`let_bound_ill_sorted` (`z is not in scope`), `let_pattern_refutable`
+(`let pattern zero on Nat is refutable: another value takes succ`) and `let_pattern_ill_sorted`
+(`mkp carries 2 field(s), and this pattern writes 3`) are pinned in `crates/cli/tests/refusals.rs`.
 
 A `match` term eliminates a declared sort (or `Seq T`) in any term position: a definition's arm
 body, a lemma statement, a comprehension's body or a `fold`'s body. `tests/data/match_term.ledger`

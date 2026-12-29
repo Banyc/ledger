@@ -2949,3 +2949,51 @@ fn the_declared_default_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// Pattern bindings in `let` emit the substituted body: a top-level name writes its value, a
+/// wildcard writes the body alone, and a constructor pattern writes the match reading each field.
+#[test]
+fn let_pattern_bindings_emit_the_substituted_bodies() {
+    let scratch = Scratch::new("let-pattern-emit");
+    let main = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/let_pattern.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the let-pattern fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("let_pattern.lean")).expect("the module is written");
+    for line in [
+        "theorem Formula_pair",
+        "(match p with |",
+        "theorem Formula_mark (m : Datatype.Mark) : (match m with | Datatype.Mark.mkp",
+        "theorem Formula_nested (w : Datatype.Wrap) : (match w with | Datatype.Wrap.wr",
+        "theorem Formula_wild: (2 : ℤ) = (2 : ℤ)",
+        "theorem Prod_sum_pair (a : ℤ) (b : ℤ) : (a + b) = (a + b)",
+        "theorem Mark_head",
+        "theorem Wrap_head",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The let-pattern fixture builds under the pin: each definition and formula over a product, a
+/// one-constructor declared sort, a nested pattern, a name and a wildcard typechecks.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_let_pattern_fixture_builds_in_lean() {
+    let scratch = Scratch::new("let-pattern-lean");
+    let (_, module) = certified_direct(&scratch, "let_pattern.ledger", "let_pattern");
+    for line in [
+        "theorem Prod_sum_pair",
+        "theorem Mark_head",
+        "theorem Wrap_head",
+        "theorem Three_any",
+        "theorem Bump_any",
+        "theorem Formula_pair",
+        "theorem Formula_mark",
+        "theorem Formula_nested",
+        "theorem Formula_wild",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

@@ -45,7 +45,7 @@ pub fn formula(
             body: formula(&bind.body, env, sorts, recorded)?.boxed(),
         }),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: term(&bind.value, env, sorts, recorded)?.boxed(),
             body: formula(&bind.body, env, sorts, recorded)?.boxed(),
         })),
@@ -290,7 +290,7 @@ pub fn term(
                 .collect::<Result<Vec<_>, String>>()?,
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: term(&bind.value, env, sorts, recorded)?.boxed(),
             body: term(&bind.body, env, sorts, recorded)?.boxed(),
         })),
@@ -482,7 +482,7 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
                 .collect(),
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: shorthand_term(&bind.value, env).boxed(),
             body: shorthand_term(&bind.body, env).boxed(),
         })),
@@ -533,7 +533,7 @@ fn shorthand_formula(given: &Formula, env: &Env) -> Formula {
             body: Box::new(shorthand_formula(&bind.body, env)),
         }),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: shorthand_term(&bind.value, env).boxed(),
             body: Box::new(shorthand_formula(&bind.body, env)),
         })),

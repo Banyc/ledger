@@ -436,7 +436,7 @@ impl IndexNormalizer {
                 )
             }
             Term::Let(bind) => Term::Let(Box::new(ast::TermLet {
-                var: bind.var.clone(),
+                pattern: bind.pattern.clone(),
                 value: term_at(&bind.value).boxed(),
                 body: term_at(&bind.body).boxed(),
             })),
@@ -1596,6 +1596,40 @@ fn is_nullary_constructor(name: &str, data: &BTreeMap<Name, Data>) -> bool {
     })
 }
 
+/// Resolve a `let` pattern's bare nullary constructor names: through the value's sort when the
+/// scope knows it, and against every declared constructor otherwise.
+fn resolve_let_pattern(
+    pattern: &mut ast::decl::Pattern,
+    value: &Term,
+    scope: &BTreeMap<Name, SortName>,
+    data: &BTreeMap<Name, Data>,
+) {
+    if let Term::Var(name) = value
+        && let Some(sort) = scope.get(name)
+    {
+        *pattern = resolve_pattern(pattern, sort, data);
+        return;
+    }
+    resolve_pattern_names(pattern, data);
+}
+
+fn resolve_pattern_names(pattern: &mut ast::decl::Pattern, data: &BTreeMap<Name, Data>) {
+    use ast::decl::Pattern;
+    match pattern {
+        Pattern::Wild => {}
+        Pattern::Name(name) => {
+            if is_nullary_constructor(name, data) {
+                *pattern = Pattern::Ctor(name.clone(), Vec::new());
+            }
+        }
+        Pattern::Ctor(_, fields) => {
+            for field in fields {
+                resolve_pattern_names(field, data);
+            }
+        }
+    }
+}
+
 fn resolve_pattern(
     pattern: &ast::decl::Pattern,
     sort: &SortName,
@@ -1624,8 +1658,11 @@ fn resolve_pattern(
                 let clause = clauses.clause(index);
                 fields
                     .iter()
-                    .zip(&clause.fields)
-                    .map(|(field, written)| resolve_pattern(field, &written.sort, data))
+                    .enumerate()
+                    .map(|(position, field)| match clause.fields.get(position) {
+                        Some(written) => resolve_pattern(field, &written.sort, data),
+                        None => field.clone(),
+                    })
                     .collect()
             } else {
                 fields.clone()
@@ -1869,8 +1906,11 @@ fn resolve_term_patterns(
         }
         Term::Let(bind) => {
             resolve_term_patterns(&mut bind.value, scope, data);
+            resolve_let_pattern(&mut bind.pattern, &bind.value, scope, data);
             let mut inner = scope.clone();
-            remove_binder(&mut inner, &bind.var);
+            for binder in bind.pattern.binders() {
+                remove_binder(&mut inner, &binder);
+            }
             resolve_term_patterns(&mut bind.body, &inner, data);
         }
     }
@@ -1907,8 +1947,11 @@ fn resolve_formula_patterns(
         }
         Formula::Let(bind) => {
             resolve_term_patterns(&mut bind.value, scope, data);
+            resolve_let_pattern(&mut bind.pattern, &bind.value, scope, data);
             let mut inner = scope.clone();
-            remove_binder(&mut inner, &bind.var);
+            for binder in bind.pattern.binders() {
+                remove_binder(&mut inner, &binder);
+            }
             resolve_formula_patterns(&mut bind.body, &inner, data);
         }
     }

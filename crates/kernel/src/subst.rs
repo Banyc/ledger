@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use ast::decl::Pattern;
 use ast::{
     Atom, Bind, FBind, FoldBind, Formula, FormulaLet, MatchArm, Name, SortName, TBind, Term,
     TermLet,
@@ -141,7 +142,9 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             collect_term(&bind.value, free, reach);
             let mut inner = BTreeSet::new();
             collect_term(&bind.body, &mut inner, reach);
-            inner.remove(&bind.var);
+            for binder in bind.pattern.binders() {
+                inner.remove(&binder);
+            }
             free.extend(inner);
         }
         Term::Product(inner) | Term::Length(inner) => collect_term(inner, free, reach),
@@ -195,7 +198,9 @@ fn collect(formula: &Formula, free: &mut BTreeSet<Name>) {
             collect_term(&bind.value, free, Reach::Everywhere);
             let mut inner = BTreeSet::new();
             collect(&bind.body, &mut inner);
-            inner.remove(&bind.var);
+            for binder in bind.pattern.binders() {
+                inner.remove(&binder);
+            }
             free.extend(inner);
         }
     }
@@ -529,19 +534,27 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
         }
         Term::Let(bind) => {
             let value = rename_binders(&bind.value, bound, next).boxed();
-            let fresh = canonical_name(next);
-            let held = bound.insert(bind.var.clone(), fresh.clone());
+            let mut pattern = bind.pattern.clone();
+            let mut held = Vec::new();
+            for old in bind.pattern.binders() {
+                let fresh = canonical_name(next);
+                pattern = pattern.rename(&old, &fresh);
+                let previous = bound.insert(old.clone(), fresh);
+                held.push((old, previous));
+            }
             let body = rename_binders(&bind.body, bound, next).boxed();
-            match held {
-                Some(previous) => {
-                    bound.insert(bind.var.clone(), previous);
-                }
-                None => {
-                    bound.remove(&bind.var);
+            for (old, previous) in held.into_iter().rev() {
+                match previous {
+                    Some(previous) => {
+                        bound.insert(old, previous);
+                    }
+                    None => {
+                        bound.remove(&old);
+                    }
                 }
             }
             Term::Let(Box::new(TermLet {
-                var: fresh,
+                pattern,
                 value,
                 body,
             }))
@@ -634,19 +647,27 @@ fn rename_atom_in_formula(
         }
         Formula::Let(bind) => {
             let value = rename_binders(&bind.value, bound, next).boxed();
-            let fresh = canonical_name(next);
-            let held = bound.insert(bind.var.clone(), fresh.clone());
+            let mut pattern = bind.pattern.clone();
+            let mut held = Vec::new();
+            for old in bind.pattern.binders() {
+                let fresh = canonical_name(next);
+                pattern = pattern.rename(&old, &fresh);
+                let previous = bound.insert(old.clone(), fresh);
+                held.push((old, previous));
+            }
             let body = rename_atom_in_formula(&bind.body, bound, next).boxed();
-            match held {
-                Some(previous) => {
-                    bound.insert(bind.var.clone(), previous);
-                }
-                None => {
-                    bound.remove(&bind.var);
+            for (old, previous) in held.into_iter().rev() {
+                match previous {
+                    Some(previous) => {
+                        bound.insert(old, previous);
+                    }
+                    None => {
+                        bound.remove(&old);
+                    }
                 }
             }
             Formula::Let(Box::new(FormulaLet {
-                var: fresh,
+                pattern,
                 value,
                 body,
             }))
@@ -666,6 +687,34 @@ pub fn substitute_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) ->
     fresh.seed(term_names(to));
     fresh.seed(term_names(term));
     subst_term(term, hole, to, fresh)
+}
+
+/// The term `let pattern = value in body` reads as: each binder of the pattern written for the
+/// term reading it out of `value`, and a wildcard or nullary constructor pattern as `body` alone.
+pub fn expand_term_let(pattern: &Pattern, value: &Term, body: &Term, fresh: &mut Fresh) -> Term {
+    let mut expanded = body.clone();
+    for binder in pattern.binders() {
+        if let Some(term) = pattern.binder_term(value, &binder) {
+            expanded = substitute_term(&expanded, &binder, &term, fresh);
+        }
+    }
+    expanded
+}
+
+/// The formula `let pattern = value in body` reads as, as `expand_term_let`.
+pub fn expand_formula_let(
+    pattern: &Pattern,
+    value: &Term,
+    body: &Formula,
+    fresh: &mut Fresh,
+) -> Formula {
+    let mut expanded = body.clone();
+    for binder in pattern.binders() {
+        if let Some(term) = pattern.binder_term(value, &binder) {
+            expanded = substitute(&expanded, &binder, &term, fresh);
+        }
+    }
+    expanded
 }
 
 /// What one parameter is replaced by: a term for a value parameter, a body for a predicate one.
@@ -996,22 +1045,26 @@ fn subst_term_let(
     walk: fn(&Term, &str, &Term, &mut Fresh) -> Term,
 ) -> TermLet {
     let value = walk(&bind.value, hole, to, fresh);
-    if bind.var == hole {
+    let binders = bind.pattern.binders();
+    if binders.iter().any(|binder| binder == hole) {
         return TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: value.boxed(),
             body: bind.body.clone(),
         };
     }
-    let mut var = bind.var.clone();
+    let mut pattern = bind.pattern.clone();
     let mut body = bind.body.clone();
-    if term_vars(to).contains(&var) {
-        let renamed = fresh.next(&var);
-        body = body.rename(&var, &renamed).boxed();
-        var = renamed;
+    let to_vars = term_vars(to);
+    for binder in &binders {
+        if to_vars.contains(binder) {
+            let renamed = fresh.next(binder);
+            pattern = pattern.rename(binder, &renamed);
+            body = body.rename(binder, &renamed).boxed();
+        }
     }
     TermLet {
-        var,
+        pattern,
         value: value.boxed(),
         body: walk(&body, hole, to, fresh).boxed(),
     }
@@ -1172,22 +1225,26 @@ fn subst_formula(formula: &Formula, hole: &str, to: &Term, fresh: &mut Fresh) ->
 
 fn subst_formula_let(bind: &FormulaLet, hole: &str, to: &Term, fresh: &mut Fresh) -> FormulaLet {
     let value = subst_term(&bind.value, hole, to, fresh);
-    if bind.var == hole {
+    let binders = bind.pattern.binders();
+    if binders.iter().any(|binder| binder == hole) {
         return FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: value.boxed(),
             body: bind.body.clone(),
         };
     }
-    let mut var = bind.var.clone();
+    let mut pattern = bind.pattern.clone();
     let mut body = bind.body.clone();
-    if term_vars(to).contains(&var) {
-        let renamed = fresh.next(&var);
-        body = body.rename(&var, &renamed).boxed();
-        var = renamed;
+    let to_vars = term_vars(to);
+    for binder in &binders {
+        if to_vars.contains(binder) {
+            let renamed = fresh.next(binder);
+            pattern = pattern.rename(binder, &renamed);
+            body = body.rename(binder, &renamed).boxed();
+        }
     }
     FormulaLet {
-        var,
+        pattern,
         value: value.boxed(),
         body: subst_formula(&body, hole, to, fresh).boxed(),
     }
@@ -1422,7 +1479,7 @@ fn walk_predicate(
             body: walk_predicate(&bind.body, name, written, hole, body, fresh)?.boxed(),
         }),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: walk_predicate_term(&bind.value, name, written, hole, body, fresh)?.boxed(),
             body: walk_predicate(&bind.body, name, written, hole, body, fresh)?.boxed(),
         })),
@@ -1586,7 +1643,7 @@ fn walk_predicate_term(
                 .collect::<Result<Vec<_>, String>>()?,
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: walk_predicate_term(&bind.value, name, written, hole, body, fresh)?.boxed(),
             body: walk_predicate_term(&bind.body, name, written, hole, body, fresh)?.boxed(),
         })),
@@ -1651,22 +1708,27 @@ fn replace_in_formula_let(
     fresh: &mut Fresh,
 ) -> FormulaLet {
     let value = replace_in_term(&bind.value, from, to, fresh);
-    if term_vars(from).contains(&bind.var) {
+    let binders = bind.pattern.binders();
+    let from_vars = term_vars(from);
+    if binders.iter().any(|binder| from_vars.contains(binder)) {
         return FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: value.boxed(),
             body: bind.body.clone(),
         };
     }
-    let mut var = bind.var.clone();
+    let mut pattern = bind.pattern.clone();
     let mut body = bind.body.clone();
-    if term_vars(to).contains(&var) {
-        let renamed = fresh.next(&var);
-        body = body.rename(&var, &renamed).boxed();
-        var = renamed;
+    let to_vars = term_vars(to);
+    for binder in &binders {
+        if to_vars.contains(binder) {
+            let renamed = fresh.next(binder);
+            pattern = pattern.rename(binder, &renamed);
+            body = body.rename(binder, &renamed).boxed();
+        }
     }
     FormulaLet {
-        var,
+        pattern,
         value: value.boxed(),
         body: walk_replace(&body, from, to, fresh).boxed(),
     }
@@ -1751,22 +1813,27 @@ fn replace_in_fold(bind: &FoldBind, from: &Term, to: &Term, fresh: &mut Fresh) -
 
 fn replace_in_term_let(bind: &TermLet, from: &Term, to: &Term, fresh: &mut Fresh) -> TermLet {
     let value = replace_in_term(&bind.value, from, to, fresh);
-    if term_vars(from).contains(&bind.var) {
+    let binders = bind.pattern.binders();
+    let from_vars = term_vars(from);
+    if binders.iter().any(|binder| from_vars.contains(binder)) {
         return TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: value.boxed(),
             body: bind.body.clone(),
         };
     }
-    let mut var = bind.var.clone();
+    let mut pattern = bind.pattern.clone();
     let mut body = bind.body.clone();
-    if term_vars(to).contains(&var) {
-        let renamed = fresh.next(&var);
-        body = body.rename(&var, &renamed).boxed();
-        var = renamed;
+    let to_vars = term_vars(to);
+    for binder in &binders {
+        if to_vars.contains(binder) {
+            let renamed = fresh.next(binder);
+            pattern = pattern.rename(binder, &renamed);
+            body = body.rename(binder, &renamed).boxed();
+        }
     }
     TermLet {
-        var,
+        pattern,
         value: value.boxed(),
         body: replace_in_term(&body, from, to, fresh).boxed(),
     }
@@ -1955,7 +2022,9 @@ fn mention(formula: &Formula, names: &mut BTreeSet<Name>) {
         }
         Formula::All(bind) | Formula::Some(bind) => mention_bind(bind, names),
         Formula::Let(bind) => {
-            names.insert(bind.var.clone());
+            for binder in bind.pattern.binders() {
+                names.insert(binder);
+            }
             mention_term(&bind.value, names);
             mention(&bind.body, names);
         }
@@ -2088,7 +2157,9 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             }
         }
         Term::Let(bind) => {
-            names.insert(bind.var.clone());
+            for binder in bind.pattern.binders() {
+                names.insert(binder);
+            }
             mention_term(&bind.value, names);
             mention_term(&bind.body, names);
         }
@@ -2215,16 +2286,19 @@ fn walk_atom(formula: &Formula, name: &str, body: &Formula, fresh: &mut Fresh) -
             }
         }
         Formula::Let(bind) => {
-            let mut var = bind.var.clone();
+            let mut pattern = bind.pattern.clone();
             let mut inner = bind.body.clone();
             let value = walk_atom_term(&bind.value, name, body, fresh);
-            if free_vars(body).contains(&var) {
-                let renamed = fresh.next(&var);
-                inner = inner.rename(&var, &renamed).boxed();
-                var = renamed;
+            let free = free_vars(body);
+            for binder in bind.pattern.binders() {
+                if free.contains(&binder) {
+                    let renamed = fresh.next(&binder);
+                    pattern = pattern.rename(&binder, &renamed);
+                    inner = inner.rename(&binder, &renamed).boxed();
+                }
             }
             Formula::Let(Box::new(FormulaLet {
-                var,
+                pattern,
                 value: value.boxed(),
                 body: walk_atom(&inner, name, body, fresh).boxed(),
             }))
@@ -2428,16 +2502,19 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             Term::Match(scrutinee.boxed(), arms)
         }
         Term::Let(bind) => {
-            let mut var = bind.var.clone();
+            let mut pattern = bind.pattern.clone();
             let mut inner = bind.body.clone();
             let value = walk_atom_term(&bind.value, name, body, fresh);
-            if free_vars(body).contains(&var) {
-                let renamed = fresh.next(&var);
-                inner = inner.rename(&var, &renamed).boxed();
-                var = renamed;
+            let free = free_vars(body);
+            for binder in bind.pattern.binders() {
+                if free.contains(&binder) {
+                    let renamed = fresh.next(&binder);
+                    pattern = pattern.rename(&binder, &renamed);
+                    inner = inner.rename(&binder, &renamed).boxed();
+                }
             }
             Term::Let(Box::new(TermLet {
-                var,
+                pattern,
                 value: value.boxed(),
                 body: walk_atom_term(&inner, name, body, fresh).boxed(),
             }))
@@ -2506,7 +2583,7 @@ pub fn substitute_relation_formula(formula: &Formula, formal: &str, actual: &str
         Formula::All(bind) => Formula::All(relation_bind(bind, formal, actual)),
         Formula::Some(bind) => Formula::Some(relation_bind(bind, formal, actual)),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: substitute_relation_term(&bind.value, formal, actual).boxed(),
             body: substitute_relation_formula(&bind.body, formal, actual).boxed(),
         })),
@@ -2672,7 +2749,7 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
                 .collect(),
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: substitute_relation_term(&bind.value, formal, actual).boxed(),
             body: substitute_relation_term(&bind.body, formal, actual).boxed(),
         })),

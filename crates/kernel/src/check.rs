@@ -1888,8 +1888,14 @@ impl Checker {
             }
             Term::Let(bind) => {
                 let value = sort_of(&bind.value, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let value = self.sorts.find(&value);
+                let bindings =
+                    self.env
+                        .let_pattern_bindings(&value, &bind.pattern, &mut self.sorts)?;
                 let mut inner = scope.clone();
-                inner.bind(bind.var.clone(), self.sorts.find(&value));
+                for (binder, sort) in bindings {
+                    inner.bind(binder, sort);
+                }
                 self.read_term(name, declared, &bind.body, &inner)
             }
             Term::Absurd => Ok(()),
@@ -1931,8 +1937,14 @@ impl Checker {
             }
             Formula::Let(bind) => {
                 let value = sort_of(&bind.value, scope, &self.env, &mut self.sorts, &mut Quiet)?;
+                let value = self.sorts.find(&value);
+                let bindings =
+                    self.env
+                        .let_pattern_bindings(&value, &bind.pattern, &mut self.sorts)?;
                 let mut inner = scope.clone();
-                inner.bind(bind.var.clone(), self.sorts.find(&value));
+                for (binder, sort) in bindings {
+                    inner.bind(binder, sort);
+                }
                 self.read_formula(name, declared, &bind.body, &inner)
             }
         }
@@ -2469,13 +2481,27 @@ fn walk_shadowing(
         }
         Formula::Let(bind) => {
             walk_term(&bind.value, env, declared, bound)?;
-            if let Some(reason) = block::claimed(env, &bind.var) {
-                return Err(reason);
+            let binding = format!("let {} = {}", bind.pattern.text(), bind.value);
+            let mut claimed = 0;
+            for binder in bind.pattern.binders() {
+                if let Some(reason) = block::claimed(env, &binder) {
+                    for _ in 0..claimed {
+                        bound.0.pop();
+                    }
+                    return Err(reason);
+                }
+                if let Err(reason) = bound.claim(&binder, binding.clone(), declared) {
+                    for _ in 0..claimed {
+                        bound.0.pop();
+                    }
+                    return Err(reason);
+                }
+                claimed += 1;
             }
-            let binding = format!("let {} = {}", bind.var, bind.value);
-            bound.claim(&bind.var, binding, declared)?;
             let held = walk_shadowing(&bind.body, env, declared, bound);
-            bound.0.pop();
+            for _ in 0..claimed {
+                bound.0.pop();
+            }
             held
         }
     }
@@ -2646,13 +2672,27 @@ fn walk_term(
         }
         Term::Let(bind) => {
             walk_term(&bind.value, env, declared, bound)?;
-            if let Some(reason) = block::claimed(env, &bind.var) {
-                return Err(reason);
+            let binding = format!("let {} = {}", bind.pattern.text(), bind.value);
+            let mut claimed = 0;
+            for binder in bind.pattern.binders() {
+                if let Some(reason) = block::claimed(env, &binder) {
+                    for _ in 0..claimed {
+                        bound.0.pop();
+                    }
+                    return Err(reason);
+                }
+                if let Err(reason) = bound.claim(&binder, binding.clone(), declared) {
+                    for _ in 0..claimed {
+                        bound.0.pop();
+                    }
+                    return Err(reason);
+                }
+                claimed += 1;
             }
-            let binding = format!("let {} = {}", bind.var, bind.value);
-            bound.claim(&bind.var, binding, declared)?;
             let held = walk_term(&bind.body, env, declared, bound);
-            bound.0.pop();
+            for _ in 0..claimed {
+                bound.0.pop();
+            }
             held
         }
         Term::Product(inner) | Term::Length(inner) => walk_term(inner, env, declared, bound),

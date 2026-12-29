@@ -1,0 +1,8 @@
+# A `let` pattern whose sort has another constructor is refutable: `zero` on `Nat` leaves the
+# value `succ(k)` uncovered.
+data Nat = zero | succ(Nat)
+
+lemma Pattern_refutable(n : Nat):
+  prove: let zero = n in 1 = 1
+  proof:
+    1. let zero = n in 1 = 1 by arith

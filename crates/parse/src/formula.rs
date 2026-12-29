@@ -58,13 +58,13 @@ fn unary(input: &mut &str, union: bool) -> ModalResult<Formula> {
         return Ok(Formula::Some(bind(input, union)?));
     }
     if keyword(input, "let").is_ok() {
-        let var = ident(input)?;
+        let pattern = pattern(input)?;
         symbol(input, "=")?;
         let value = term_at(input, union)?;
         keyword(input, "in")?;
         let body = formula_at(input, union)?;
         return Ok(Formula::Let(Box::new(FormulaLet {
-            var,
+            pattern,
             value: value.boxed(),
             body: body.boxed(),
         })));
@@ -189,13 +189,13 @@ fn product(input: &mut &str, union: bool) -> ModalResult<Term> {
 
 fn atom(input: &mut &str, union: bool) -> ModalResult<Term> {
     if keyword(input, "let").is_ok() {
-        let var = ident(input)?;
+        let pattern = pattern(input)?;
         symbol(input, "=")?;
         let value = term_at(input, union)?;
         keyword(input, "in")?;
         let body = term_at(input, union)?;
         return Ok(Term::Let(Box::new(TermLet {
-            var,
+            pattern,
             value: value.boxed(),
             body: body.boxed(),
         })));

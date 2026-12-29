@@ -1,0 +1,9 @@
+# A `let` pattern must supply the constructor's fields: `mkp` carries two and the pattern writes
+# three.
+data Nat = zero | succ(Nat)
+data Mark = mkp(Nat, Int)
+
+lemma Pattern_ill_sorted(m : Mark):
+  prove: let mkp(a, b, c) = m in 1 = 1
+  proof:
+    1. let mkp(a, b, c) = m in 1 = 1 by arith

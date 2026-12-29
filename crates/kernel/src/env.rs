@@ -3,6 +3,7 @@ pub mod pattern;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ast::decl::Pattern;
 use ast::{
     Atom, Bind, Body, Carrier, Clauses, Data, Def, FBind, FoldBind, Formula, FormulaLet, Function,
     Lemma, MatchArm, Name, Opaque, Param, Predicate, Relation, SortName, Symbol, TBind, Term,
@@ -1402,25 +1403,25 @@ impl Env {
             Formula::Let(bind) => {
                 if reduce {
                     let value = self.normalize_term_at(&bind.value, reduce, premises)?;
-                    let substituted = crate::subst::substitute(
-                        &bind.body,
-                        &bind.var,
+                    let expanded = crate::subst::expand_formula_let(
+                        &bind.pattern,
                         &value,
+                        &bind.body,
                         &mut Fresh::default(),
                     );
-                    self.normalize_unreduced(&substituted, reduce, premises)
+                    self.normalize_unreduced(&expanded, reduce, premises)
                 } else {
+                    let mut narrowed = premises.to_vec();
+                    for binder in bind.pattern.binders() {
+                        narrowed = crate::function::scoped(&narrowed, &binder).to_vec();
+                    }
                     Ok(Formula::Let(Box::new(FormulaLet {
-                        var: bind.var.clone(),
+                        pattern: bind.pattern.clone(),
                         value: self
                             .normalize_term_at(&bind.value, reduce, premises)?
                             .boxed(),
                         body: self
-                            .normalize_unreduced(
-                                &bind.body,
-                                reduce,
-                                &crate::function::scoped(premises, &bind.var),
-                            )?
+                            .normalize_unreduced(&bind.body, reduce, &narrowed)?
                             .boxed(),
                     })))
                 }
@@ -1834,17 +1835,19 @@ impl Env {
                 }
                 Term::Match(self.unfold_term(scrutinee)?.boxed(), rebuilt)
             }
-            Term::Let(bind) => Term::Let(Box::new(TermLet {
-                var: bind.var.clone(),
-                value: self.unfold_term(&bind.value)?.boxed(),
-                body: self
-                    .normalize_term_at(
-                        &bind.body,
-                        false,
-                        &crate::function::scoped(&self.premises, &bind.var),
-                    )?
-                    .boxed(),
-            })),
+            Term::Let(bind) => {
+                let mut narrowed = self.premises.clone();
+                for binder in bind.pattern.binders() {
+                    narrowed = crate::function::scoped(&narrowed, &binder).to_vec();
+                }
+                Term::Let(Box::new(TermLet {
+                    pattern: bind.pattern.clone(),
+                    value: self.unfold_term(&bind.value)?.boxed(),
+                    body: self
+                        .normalize_term_at(&bind.body, false, &narrowed)?
+                        .boxed(),
+                }))
+            }
             Term::Absurd => Term::Absurd,
         })
     }
@@ -2055,6 +2058,167 @@ fn beneath(shadow: &BTreeSet<Name>, var: &Name) -> BTreeSet<Name> {
     let mut deeper = shadow.clone();
     deeper.insert(var.clone());
     deeper
+}
+
+/// The scope a `let` pattern's binders give the body: each at its field's sort, after the name
+/// checks a binder takes.
+fn bind_let_scope(
+    env: &Env,
+    pattern: &Pattern,
+    value_sort: &Sort,
+    scope: &Scope,
+    sorts: &mut Sorts,
+    shadow: &BTreeSet<Name>,
+) -> Result<(Scope, BTreeSet<Name>), String> {
+    let bindings = env.let_pattern_bindings(value_sort, pattern, sorts)?;
+    let mut inner = scope.clone();
+    let mut deeper = shadow.clone();
+    for (name, sort) in bindings {
+        if let Some(reason) = crate::block::claimed(env, &name) {
+            return Err(reason);
+        }
+        if scope.sort(&name).is_some() {
+            return Err(format!("{name} is in scope, and cannot also be bound"));
+        }
+        inner.bind(name.clone(), sort);
+        deeper = beneath(&deeper, &name);
+    }
+    Ok((inner, deeper))
+}
+
+impl Env {
+    /// Each binder a `let` pattern introduces with its sort, refusing a wrong constructor or
+    /// arity and a refutable pattern whose sort has another constructor.
+    pub(crate) fn let_pattern_bindings(
+        &self,
+        value_sort: &Sort,
+        pattern: &Pattern,
+        sorts: &mut Sorts,
+    ) -> Result<Vec<(Name, Sort)>, String> {
+        let mut bindings = Vec::new();
+        let mut seen = BTreeSet::new();
+        match pattern {
+            Pattern::Wild => {}
+            Pattern::Name(name) => {
+                seen.insert(name.clone());
+                bindings.push((name.clone(), value_sort.clone()));
+            }
+            Pattern::Ctor(name, _) => {
+                let clauses = self.match_clauses(value_sort, sorts).map_err(|_| {
+                    format!(
+                        "{name} is no constructor of {value_sort}, and a constructor pattern at \
+                         {value_sort} is written for one"
+                    )
+                })?;
+                let root = pattern.text();
+                self.let_pattern_ctor(pattern, &clauses, &root, &mut bindings, &mut seen)?;
+            }
+        }
+        Ok(bindings)
+    }
+
+    fn let_pattern_ctor(
+        &self,
+        pattern: &Pattern,
+        clauses: &Clauses,
+        root: &str,
+        bindings: &mut Vec<(Name, Sort)>,
+        seen: &mut BTreeSet<Name>,
+    ) -> Result<(), String> {
+        let Pattern::Ctor(name, fields) = pattern else {
+            return Ok(());
+        };
+        let Some(index) = clauses.position(name) else {
+            return Err(format!(
+                "{name} is no constructor of {}, and a constructor pattern at {} is written for \
+                 one",
+                clauses.name(),
+                clauses.name()
+            ));
+        };
+        let clause = clauses.clause(index);
+        if clause.fields.len() != fields.len() {
+            return Err(format!(
+                "{name} carries {} field(s), and this pattern writes {}",
+                clause.fields.len(),
+                fields.len()
+            ));
+        }
+        if clauses.count() != 1 {
+            let other = other_constructor(clauses, name);
+            return Err(format!(
+                "let pattern {root} on {} is refutable: another value takes {other}",
+                clauses.name()
+            ));
+        }
+        for (field, written) in clause.fields.iter().zip(fields) {
+            self.let_field_pattern(written, &field.sort, root, bindings, seen)?;
+        }
+        Ok(())
+    }
+
+    fn let_field_pattern(
+        &self,
+        pattern: &Pattern,
+        sort: &SortName,
+        root: &str,
+        bindings: &mut Vec<(Name, Sort)>,
+        seen: &mut BTreeSet<Name>,
+    ) -> Result<(), String> {
+        match pattern {
+            Pattern::Wild => Ok(()),
+            Pattern::Name(name) => {
+                if !seen.insert(name.clone()) {
+                    return Err(format!(
+                        "{name} is bound twice in the let pattern, and a binder is one name"
+                    ));
+                }
+                bindings.push((name.clone(), self.sort_of_name(sort)));
+                Ok(())
+            }
+            Pattern::Ctor(name, fields) => {
+                let Some(clauses) = crate::env::pattern::clauses_of(self.datatypes(), sort) else {
+                    return Err(format!(
+                        "{name} is no constructor of {sort}, and a constructor pattern at {sort} \
+                         is written for one"
+                    ));
+                };
+                let Some(index) = clauses.position(name) else {
+                    return Err(format!(
+                        "{name} is no constructor of {sort}, and a constructor pattern at {sort} \
+                         is written for one"
+                    ));
+                };
+                let clause = clauses.clause(index);
+                if clause.fields.len() != fields.len() {
+                    return Err(format!(
+                        "{name} carries {} field(s), and this pattern writes {}",
+                        clause.fields.len(),
+                        fields.len()
+                    ));
+                }
+                if clauses.count() != 1 {
+                    let other = other_constructor(&clauses, name);
+                    return Err(format!(
+                        "let pattern {root} on {sort} is refutable: another value takes {other}"
+                    ));
+                }
+                for (field, written) in clause.fields.iter().zip(fields) {
+                    self.let_field_pattern(written, &field.sort, root, bindings, seen)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+fn other_constructor(clauses: &Clauses, name: &str) -> String {
+    (0..clauses.count())
+        .find_map(|index| {
+            let clause = clauses.clause(index);
+            (clause.name != name).then_some(clause.name)
+        })
+        .unwrap_or_else(|| name.to_owned())
 }
 
 /// `sort_of` under the names the formula being elaborated binds, so the names an atom's sort is the
@@ -3147,20 +3311,9 @@ fn sort_of_unrecorded(
             sorts.find(&result)
         }
         Term::Let(bind) => {
-            if let Some(reason) = crate::block::claimed(env, &bind.var) {
-                return Err(reason);
-            }
-            if scope.sort(&bind.var).is_some() {
-                return Err(format!(
-                    "{} is in scope, and cannot also be bound",
-                    bind.var
-                ));
-            }
             let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
             let value = sorts.find(&value);
-            let mut inner = scope.clone();
-            inner.bind(bind.var.clone(), value);
-            let deeper = beneath(shadow, &bind.var);
+            let (inner, deeper) = bind_let_scope(env, &bind.pattern, &value, scope, sorts, shadow)?;
             let body = sort_of_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)?;
             sorts.find(&body)
         }
@@ -3732,7 +3885,7 @@ impl Defaulting<'_> {
             Formula::All(bind) => Formula::All(self.bind(bind)?),
             Formula::Some(bind) => Formula::Some(self.bind(bind)?),
             Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-                var: bind.var.clone(),
+                pattern: bind.pattern.clone(),
                 value: self.term(&bind.value)?.boxed(),
                 body: self.formula(&bind.body)?.boxed(),
             })),
@@ -3898,7 +4051,7 @@ impl Defaulting<'_> {
                     .collect::<Result<Vec<_>, String>>()?,
             ),
             Term::Let(bind) => Term::Let(Box::new(TermLet {
-                var: bind.var.clone(),
+                pattern: bind.pattern.clone(),
                 value: self.term(&bind.value)?.boxed(),
                 body: self.term(&bind.body)?.boxed(),
             })),
@@ -4116,7 +4269,7 @@ fn canonical_witness(term: &Term) -> Term {
                 .collect(),
         ),
         Term::Let(bind) => Term::Let(Box::new(TermLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: canonical_witness(&bind.value).boxed(),
             body: canonical_witness(&bind.body).boxed(),
         })),
@@ -4164,7 +4317,7 @@ fn canonical_witness_formula(formula: &Formula) -> Formula {
             body: canonical_witness_formula(&bind.body).boxed(),
         }),
         Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-            var: bind.var.clone(),
+            pattern: bind.pattern.clone(),
             value: canonical_witness(&bind.value).boxed(),
             body: canonical_witness_formula(&bind.body).boxed(),
         })),
@@ -4209,20 +4362,9 @@ fn well_sorted_shadowed(
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
         }
         Formula::Let(bind) => {
-            if let Some(reason) = crate::block::claimed(env, &bind.var) {
-                return Err(reason);
-            }
-            if scope.sort(&bind.var).is_some() {
-                return Err(format!(
-                    "{} is in scope, and cannot also be bound",
-                    bind.var
-                ));
-            }
             let value = sort_of_shadowed(&bind.value, scope, env, sorts, recorded, shadow)?;
             let value = sorts.find(&value);
-            let mut inner = scope.clone();
-            inner.bind(bind.var.clone(), value);
-            let deeper = beneath(shadow, &bind.var);
+            let (inner, deeper) = bind_let_scope(env, &bind.pattern, &value, scope, sorts, shadow)?;
             well_sorted_shadowed(&bind.body, &inner, env, sorts, recorded, &deeper)
         }
     }

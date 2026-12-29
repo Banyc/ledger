@@ -1592,3 +1592,39 @@ fn a_declared_default_checks_nth_at_declared_sorts_and_empty_reads() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Pattern bindings in `let`: a product pattern, a one-constructor declared sort, a nested
+/// pattern, a name and a wildcard, each standing for the body with its fields read out of the
+/// value; the constructor-headed statements reduce to the substituted bodies.
+#[test]
+fn let_pattern_bindings_check_in_terms_and_formulas() {
+    let file = tree("data/let_pattern.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   data   Unit",
+        "ok   data   Mark",
+        "ok   data   Wrap",
+        "ok   def   Prod_sum",
+        "ok   def   Mark_first",
+        "ok   def   Mark_second",
+        "ok   def   Wrap_second",
+        "ok   def   Three",
+        "ok   def   Bump",
+        "ok   lemma Prod_sum_pair",
+        "ok   lemma Prod_head",
+        "ok   lemma Mark_head",
+        "ok   lemma Wrap_head",
+        "ok   lemma Three_any",
+        "ok   lemma Bump_any",
+        "ok   lemma Formula_pair",
+        "ok   lemma Formula_pair_value",
+        "ok   lemma Formula_mark",
+        "ok   lemma Formula_nested",
+        "ok   lemma Formula_wild",
+        "21 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

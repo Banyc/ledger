@@ -936,6 +936,14 @@ fn each_refusal_names_its_reason() {
             "succ is no constructor of Flag, and a constructor pattern at Flag is written for one",
         ),
         (
+            "let_pattern_refutable",
+            "let pattern zero on Nat is refutable: another value takes succ",
+        ),
+        (
+            "let_pattern_ill_sorted",
+            "mkp carries 2 field(s), and this pattern writes 3",
+        ),
+        (
             "data_container_without_occurrence",
             "node's field writes Two(A, Int) and Two has no parameter carrying the declared sort, \
              and a nested field is one parameter position of a declared container carrying it at \
