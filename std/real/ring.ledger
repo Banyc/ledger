@@ -23,12 +23,12 @@ use crate::algebra::ring_basic::Eq_or_not;
 def Real_add =
   {t in Seq Real:
     some u in Real: some v in Real:
-      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u + v}
+      nth(t, 0, 0) = u && nth(t, 1, 0) = v && nth(t, 2, 0) = u + v}
 
 def Real_mul =
   {t in Seq Real:
     some u in Real: some v in Real:
-      nth(t, 0) = u && nth(t, 1) = v && nth(t, 2) = u * v}
+      nth(t, 0, 0) = u && nth(t, 1, 0) = v && nth(t, 2, 0) = u * v}
 
 lemma Real_mul_cong_left(a : Real, b : Real, c : Real):
   given 1: a = b
@@ -69,13 +69,13 @@ lemma Real_add_mem(x : Real, y : Real, z : Real):
   prove: Is_op(Real_add, x, y, z)
   proof:
     4. [x, y, z] in Seq Real by z_in
-    5. nth([x, y, z], 0) = x by eq_refl
-    6. nth([x, y, z], 1) = y by eq_refl
-    7. nth([x, y, z], 2) = x + y by hypothesis(3)
-    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
-    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x + y by and_intro(8, 7)
-    10. some v in Real: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x + v by some_intro(2, 9) [y]
-    11. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by some_intro(1, 10) [x]
+    5. nth([x, y, z], 0, 0) = x by eq_refl
+    6. nth([x, y, z], 1, 0) = y by eq_refl
+    7. nth([x, y, z], 2, 0) = x + y by hypothesis(3)
+    8. nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = y) && nth([x, y, z], 2, 0) = x + y by and_intro(8, 7)
+    10. some v in Real: (nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = x + v by some_intro(2, 9) [y]
+    11. some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v by some_intro(1, 10) [x]
     12. [x, y, z] in Real_add by comprehend_in(4, 11)
     13. Is_op(Real_add, x, y, z) by hypothesis(12)
 
@@ -84,14 +84,14 @@ lemma Real_add_pre(x : Real, y : Real, z : Real):
   prove: z = x + y
   proof:
     2. [x, y, z] in Real_add by hypothesis(1)
-    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by comprehend_out(2)
-    4. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(3)
+    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v) by comprehend_out(2)
+    4. some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v by and_elim_r(3)
     5. z = x + y by some_elim(4)
-      6. u in Real && (some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(4)
-      7. some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(6)
+      6. u in Real && (some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v) by witness(4)
+      7. some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v by and_elim_r(6)
       8. z = x + y by some_elim(7)
-        9. v in Real && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v) by witness(7)
-        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u + v by and_elim_r(9)
+        9. v in Real && ((nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v) by witness(7)
+        10. (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u + v by and_elim_r(9)
         11. (x = u && y = v) && z = u + v by hypothesis(10)
         12. x = u && y = v by and_elim_l(11)
         13. z = u + v by and_elim_r(11)
@@ -108,13 +108,13 @@ lemma Real_mul_mem(x : Real, y : Real, z : Real):
   prove: Is_op(Real_mul, x, y, z)
   proof:
     4. [x, y, z] in Seq Real by z_in
-    5. nth([x, y, z], 0) = x by eq_refl
-    6. nth([x, y, z], 1) = y by eq_refl
-    7. nth([x, y, z], 2) = x * y by hypothesis(3)
-    8. nth([x, y, z], 0) = x && nth([x, y, z], 1) = y by and_intro(5, 6)
-    9. (nth([x, y, z], 0) = x && nth([x, y, z], 1) = y) && nth([x, y, z], 2) = x * y by and_intro(8, 7)
-    10. some v in Real: (nth([x, y, z], 0) = x && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = x * v by some_intro(2, 9) [y]
-    11. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by some_intro(1, 10) [x]
+    5. nth([x, y, z], 0, 0) = x by eq_refl
+    6. nth([x, y, z], 1, 0) = y by eq_refl
+    7. nth([x, y, z], 2, 0) = x * y by hypothesis(3)
+    8. nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = y by and_intro(5, 6)
+    9. (nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = y) && nth([x, y, z], 2, 0) = x * y by and_intro(8, 7)
+    10. some v in Real: (nth([x, y, z], 0, 0) = x && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = x * v by some_intro(2, 9) [y]
+    11. some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v by some_intro(1, 10) [x]
     12. [x, y, z] in Real_mul by comprehend_in(4, 11)
     13. Is_op(Real_mul, x, y, z) by hypothesis(12)
 
@@ -123,14 +123,14 @@ lemma Real_mul_pre(x : Real, y : Real, z : Real):
   prove: z = x * y
   proof:
     2. [x, y, z] in Real_mul by hypothesis(1)
-    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by comprehend_out(2)
-    4. some u in Real: some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(3)
+    3. [x, y, z] in Seq Real && (some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v) by comprehend_out(2)
+    4. some u in Real: some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v by and_elim_r(3)
     5. z = x * y by some_elim(4)
-      6. u in Real && (some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(4)
-      7. some v in Real: (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(6)
+      6. u in Real && (some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v) by witness(4)
+      7. some v in Real: (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v by and_elim_r(6)
       8. z = x * y by some_elim(7)
-        9. v in Real && ((nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v) by witness(7)
-        10. (nth([x, y, z], 0) = u && nth([x, y, z], 1) = v) && nth([x, y, z], 2) = u * v by and_elim_r(9)
+        9. v in Real && ((nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v) by witness(7)
+        10. (nth([x, y, z], 0, 0) = u && nth([x, y, z], 1, 0) = v) && nth([x, y, z], 2, 0) = u * v by and_elim_r(9)
         11. (x = u && y = v) && z = u * v by hypothesis(10)
         12. x = u && y = v by and_elim_l(11)
         13. z = u * v by and_elim_r(11)

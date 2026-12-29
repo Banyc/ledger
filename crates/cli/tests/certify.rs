@@ -228,9 +228,8 @@ fn a_predicate_parameter_at_two_sorts_audits_both_and_refuses_to_certify() {
     );
 }
 
-/// A generic lemma's header names one type parameter per free sort its own text writes, and one
-/// `Inhabited` for the element `nth` reads: the noted element variable is resolved to the sort it
-/// ended at, so a header that kept the noted index would leave Lean guessing at every citation.
+/// A generic lemma's header names one type parameter per free sort its own text writes: the explicit
+/// fallback of `nth` is one parameter of that sort, so no `Inhabited` binder is asked of it.
 #[test]
 fn a_generic_lemma_binds_the_type_its_own_text_names() {
     let scratch = Scratch::new("generic-header");
@@ -253,7 +252,8 @@ fn a_generic_lemma_binds_the_type_its_own_text_names() {
             .find(|line| line.starts_with(&format!("theorem {law} ")))
             .unwrap_or_else(|| panic!("`{law}` is emitted: {module}"));
         assert_eq!(header.matches(" : Type}").count(), 1, "{law}: {header}");
-        assert_eq!(header.matches("[Inhabited ").count(), 1, "{law}: {header}");
+        assert_eq!(header.matches("[Inhabited ").count(), 0, "{law}: {header}");
+        assert!(header.contains("(d : α"), "{law}: {header}");
     }
     let at_set_int = module
         .lines()
@@ -1045,7 +1045,7 @@ fn the_sequence_translation_certifies_under_the_pinned_lean() {
          \x20 (P(nil) && (all a in Z: all xs in Seq Int: P(xs) => P(cons(a, xs)))) =>\n\
          \x20   all xs in Seq Int: P(xs)\n\n\
          axiom Nth_total :\n\
-         \x20 all xs in Seq Int: all k in Z: nth(xs, k) = nth(xs, k)\n\n\
+         \x20 all xs in Seq Int: all k in Z: nth(xs, k, 0) = nth(xs, k, 0)\n\n\
          axiom Length_added :\n\
          \x20 all xs in Seq Int: length(xs) + 1 = 1 + length(xs)\n\n\
          lemma Every_sequence_is_itself(xs):\n\
@@ -1080,7 +1080,7 @@ fn the_sequence_translation_certifies_under_the_pinned_lean() {
     assert_eq!(code, 0, "{text}");
     let module = std::fs::read_to_string(out.join("seq.lean")).expect("the emitted module");
     assert!(
-        module.contains("axiom Nth_total: ∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) → ((Ledger.seq_nth xs k) = (Ledger.seq_nth xs k))"),
+        module.contains("axiom Nth_total: ∀ xs : List ℤ, ∀ k, k ∈ (Set.univ : Set ℤ) → ((Ledger.seq_nth xs k (0 : ℤ)) = (Ledger.seq_nth xs k (0 : ℤ)))"),
         "{module}"
     );
     assert!(
@@ -1413,9 +1413,9 @@ fn the_image_pair_law_without_the_totality_premise_is_refused() {
         &format!(
             "{IMAGE_CITATION}lemma Image_nth_without_the_totality(R, xs, k):\n  \
              given 1: k in Range(length(xs))\n  \
-             prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+             prove: some y in power_set(Z): [nth(xs, k, {{}}), y] in R && nth(Image(R, xs), k, {{}}) = y\n  \
              proof:\n    \
-             2. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1)\n"
+             2. some y in power_set(Z): [nth(xs, k, {{}}), y] in R && nth(Image(R, xs), k, {{}}) = y by Image_nth_at(1)\n"
         ),
     );
     let (code, text) = run(&["certify", &main.display().to_string()]);
@@ -1434,11 +1434,11 @@ fn the_image_pair_law_certifies_with_the_totality_premise() {
         &format!(
             "{IMAGE_CITATION}lemma Image_pair_at(R, xs, k):\n  \
              given 1: k in Range(length(xs))\n  \
-             given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w), y] in R\n  \
+             given 2: all w in Range(length(xs)): some y in power_set(Z): [nth(xs, w, {{}}), y] in R\n  \
              given 3: Pairs_right(power_set(Z), power_set(Z), R)\n  \
-             prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+             prove: some y in power_set(Z): [nth(xs, k, {{}}), y] in R && nth(Image(R, xs), k, {{}}) = y\n  \
              proof:\n    \
-             4. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1, 2, 3)\n"
+             4. some y in power_set(Z): [nth(xs, k, {{}}), y] in R && nth(Image(R, xs), k, {{}}) = y by Image_nth_at(1, 2, 3)\n"
         ),
     );
     let (code, text) = run(&["certify", &main.display().to_string()]);

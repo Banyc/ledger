@@ -95,10 +95,10 @@ lemma Rewrite(a, b):
 # fact meet only in the normal form the substitution gives, and the step is that rewrite.
 lemma The_head_of_a_spine(a : Int, xs : Seq Int, ys : Seq Int):
   given 1: xs = cons(a, ys)
-  prove: nth(xs, 0) = a
+  prove: nth(xs, 0, 0) = a
   proof:
-    2. nth(cons(a, ys), 0) = a by eq_refl
-    3. nth(xs, 0) = a by eq_subst(1, 2)
+    2. nth(cons(a, ys), 0, 0) = a by eq_refl
+    3. nth(xs, 0, 0) = a by eq_subst(1, 2)
 
 # The same rewrite under `length`, where the stuck side is a count rather than a read.
 lemma The_length_of_a_spine(a : Int, xs : Seq Int, ys : Seq Int):
@@ -378,9 +378,9 @@ lemma The_second_arm_where_the_condition_fails(a : Int, b : Int):
 # position it fills, and the `Rat` literal in the other arm is what the two arms embed to.
 lemma A_narrower_arm_reads_at_the_wider_one(a : Int, xs : Seq Int, k : Int):
   given 1: 0 < a
-  prove: cond(0 < a, nth(xs, k), 1/2) = nth(xs, k)
+  prove: cond(0 < a, nth(xs, k, 0), 1/2) = nth(xs, k, 0)
   proof:
-    2. cond(0 < a, nth(xs, k), 1/2) = nth(xs, k) by eq_refl
+    2. cond(0 < a, nth(xs, k, 0), 1/2) = nth(xs, k, 0) by eq_refl
 
 # The product sort: `z_in` reaches the constant the product's sort names, `pair_set(Z, Rat)`, by
 # the arm every sort constant takes.
@@ -393,6 +393,6 @@ lemma A_pair_is_in_the_product_of_the_number_sets(p : Int * Rat):
 # reading is the one law, so a caller that cites nothing learns nothing about the term.
 lemma The_description_holds_the_formula(a : Int):
   given 1: some lv in Z: (lv = a) && (all lv2 in Z: (lv2 = a) => lv2 = lv)
-  prove: the(lv, lv = a) = a
+  prove: the(lv, lv = a, 0) = a
   proof:
-    2. the(lv, lv = a) = a by the_intro(1)
+    2. the(lv, lv = a, 0) = a by the_intro(1)

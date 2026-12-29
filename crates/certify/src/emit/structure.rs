@@ -413,16 +413,10 @@ fn lemma_text_of(
             }
         }
     }
-    let inhabited = ctx.collected_inhabited();
-    let declared: BTreeSet<u32> = ctx.collected_types().union(&inhabited).copied().collect();
-    let types: Vec<String> = declared
+    let types: Vec<String> = ctx
+        .collected_types()
         .iter()
         .map(|index| format!("{{α{index} : Type}}"))
-        .chain(
-            inhabited
-                .iter()
-                .map(|index| format!("[Inhabited α{index}]")),
-        )
         .collect();
     let parts: Vec<String> = types
         .into_iter()
@@ -2540,7 +2534,7 @@ impl Walk<'_> {
         let Formula::Atom(Atom::Eq(lhs, rhs)) = &statement else {
             return Err(refused());
         };
-        let Term::The(described) = lhs else {
+        let Term::The(described, _) = lhs else {
             return Err(refused());
         };
         let y = described.var.clone();
@@ -2964,11 +2958,15 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
             walk_term(right, visit);
         }
         ast::Term::Cons(head, tail)
-        | ast::Term::Nth(head, tail)
         | ast::Term::Append(head, tail)
         | ast::Term::Repeat(head, tail) => {
             walk_term(head, visit);
             walk_term(tail, visit);
+        }
+        ast::Term::Nth(list, index, fallback) => {
+            walk_term(list, visit);
+            walk_term(index, visit);
+            walk_term(fallback, visit);
         }
         ast::Term::Product(inner) | ast::Term::Length(inner) => walk_term(inner, visit),
         ast::Term::Gfold(carrier, op, identity, sequence) => {
@@ -2992,7 +2990,10 @@ fn walk_term<'a>(term: &'a ast::Term, visit: &mut dyn FnMut(&'a ast::Term)) {
             walk_term(sequence, visit);
             walk_terms(&entry.body, visit);
         }
-        ast::Term::The(described) => walk_terms(&described.body, visit),
+        ast::Term::The(described, fallback) => {
+            walk_terms(&described.body, visit);
+            walk_term(fallback, visit);
+        }
         ast::Term::Call(_, args) | ast::Term::Apply(_, args) => {
             for arg in args {
                 walk_term(arg, visit);

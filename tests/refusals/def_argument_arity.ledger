@@ -1,4 +1,4 @@
-def Pair(p, q) = {u in Seq Int: nth(u, 0) = p && nth(u, 1) = q}
+def Pair(p, q) = {u in Seq Int: nth(u, 0, 0) = p && nth(u, 1, 0) = q}
 
 lemma Holds_a_member(A, u):
   given 1: u in A

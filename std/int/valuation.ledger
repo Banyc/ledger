@@ -50,8 +50,8 @@ lemma Min_left(a : Int, b : Int):
     2. Min(a, b) < a || Min(a, b) = a by or_elim(1)
       3. b < a by suppose(1)
       4. Min(a, b) = b by cond_pos(P = b < hole, hole = hole, x = a, a = b, b = a, 3)
-      5. nth([Min(a, b)], 0) in Z by z_in
-      6. b = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0), b = b, 5, 4)
+      5. nth([Min(a, b)], 0, 0) in Z by z_in
+      6. b = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0, 0), b = b, 5, 4)
       7. Min(a, b) < a by eq_subst(6, 3)
       8. Min(a, b) < a || Min(a, b) = a by or_intro_l(7)
       end
@@ -74,13 +74,13 @@ lemma Min_right(a : Int, b : Int):
       8. a < b || a = b by ring(6)
       9. Min(a, b) < b || Min(a, b) = b by or_elim(8)
         10. a < b by suppose(8)
-        11. nth([Min(a, b)], 0) in Z by z_in
-        12. a = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0), b = a, 11, 7)
+        11. nth([Min(a, b)], 0, 0) in Z by z_in
+        12. a = Min(a, b) by Eq_symm(A = Z, a = nth([Min(a, b)], 0, 0), b = a, 11, 7)
         13. Min(a, b) < b by eq_subst(12, 10)
         14. Min(a, b) < b || Min(a, b) = b by or_intro_l(13)
         end
         15. a = b by suppose(8)
-        16. Min(a, b) = b by Eq_trans(a = nth([Min(a, b)], 0), b = a, c = b, 7, 15)
+        16. Min(a, b) = b by Eq_trans(a = nth([Min(a, b)], 0, 0), b = a, c = b, 7, 15)
         17. Min(a, b) < b || Min(a, b) = b by or_intro_r(16)
         end
       end
@@ -253,12 +253,12 @@ lemma Pow_add_univ_zero:
         5. Pow(a, 0) = 1 by Pow_zero_at(a = a)
         6. k + 0 = k by ring
         7. Pow(a, k + 0) = Pow(a, k) by Pow_exp(6, a = a, k = k + 0, j = k)
-        8. Pow(a, k) * Pow(a, 0) = Pow(a, k) * 1 by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([Pow(a, 0)], 0), c = 1, 5)
-        9. Pow(a, k) * 1 = Pow(a, k) by Mul_1(x = nth([Pow(a, k)], 0))
-        10. Pow(a, k) * Pow(a, 0) = Pow(a, k) by Eq_trans(a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k) * 1], 0), c = nth([Pow(a, k)], 0), 8, 9)
-        11. nth([Pow(a, k) * Pow(a, 0)], 0) in Z by z_in
-        12. Pow(a, k) = Pow(a, k) * Pow(a, 0) by Eq_symm(A = Z, a = nth([Pow(a, k) * Pow(a, 0)], 0), b = nth([Pow(a, k)], 0), 11, 10)
-        13. Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by Eq_trans(a = nth([Pow(a, k + 0)], 0), b = nth([Pow(a, k)], 0), c = nth([Pow(a, k) * Pow(a, 0)], 0), 7, 12)
+        8. Pow(a, k) * Pow(a, 0) = Pow(a, k) * 1 by Mul_cong_right(a = nth([Pow(a, k)], 0, 0), b = nth([Pow(a, 0)], 0, 0), c = 1, 5)
+        9. Pow(a, k) * 1 = Pow(a, k) by Mul_1(x = nth([Pow(a, k)], 0, 0))
+        10. Pow(a, k) * Pow(a, 0) = Pow(a, k) by Eq_trans(a = nth([Pow(a, k) * Pow(a, 0)], 0, 0), b = nth([Pow(a, k) * 1], 0, 0), c = nth([Pow(a, k)], 0, 0), 8, 9)
+        11. nth([Pow(a, k) * Pow(a, 0)], 0, 0) in Z by z_in
+        12. Pow(a, k) = Pow(a, k) * Pow(a, 0) by Eq_symm(A = Z, a = nth([Pow(a, k) * Pow(a, 0)], 0, 0), b = nth([Pow(a, k)], 0, 0), 11, 10)
+        13. Pow(a, k + 0) = Pow(a, k) * Pow(a, 0) by Eq_trans(a = nth([Pow(a, k + 0)], 0, 0), b = nth([Pow(a, k)], 0, 0), c = nth([Pow(a, k) * Pow(a, 0)], 0, 0), 7, 12)
         end
       end
     14. Pow_add_univ(0) by hypothesis(1)
@@ -285,16 +285,16 @@ lemma Pow_add_univ_step:
             17. k + (n + 1) = (k + n) + 1 by ring
             18. Pow(a, k + (n + 1)) = Pow(a, (k + n) + 1) by Pow_exp(17, a = a, k = k + (n + 1), j = (k + n) + 1)
             19. Pow(a, (k + n) + 1) = a * Pow(a, k + n) by Pow_succ_at(a = a, k = k + n, 14)
-            20. a * Pow(a, k + n) = a * (Pow(a, k) * Pow(a, n)) by Mul_cong_right(a = a, b = nth([Pow(a, k + n)], 0), c = nth([Pow(a, k) * Pow(a, n)], 0), 11)
-            21. a * (Pow(a, k) * Pow(a, n)) = Pow(a, k) * (a * Pow(a, n)) by Mul_rotate(x = a, y = nth([Pow(a, k)], 0), z = nth([Pow(a, n)], 0))
+            20. a * Pow(a, k + n) = a * (Pow(a, k) * Pow(a, n)) by Mul_cong_right(a = a, b = nth([Pow(a, k + n)], 0, 0), c = nth([Pow(a, k) * Pow(a, n)], 0, 0), 11)
+            21. a * (Pow(a, k) * Pow(a, n)) = Pow(a, k) * (a * Pow(a, n)) by Mul_rotate(x = a, y = nth([Pow(a, k)], 0, 0), z = nth([Pow(a, n)], 0, 0))
             22. Pow(a, n + 1) = a * Pow(a, n) by Pow_succ_at(a = a, k = n, 16)
-            23. nth([Pow(a, n + 1)], 0) in Z by z_in
-            24. a * Pow(a, n) = Pow(a, n + 1) by Eq_symm(A = Z, a = nth([Pow(a, n + 1)], 0), b = nth([a * Pow(a, n)], 0), 23, 22)
-            25. Pow(a, k) * (a * Pow(a, n)) = Pow(a, k) * Pow(a, n + 1) by Mul_cong_right(a = nth([Pow(a, k)], 0), b = nth([a * Pow(a, n)], 0), c = nth([Pow(a, n + 1)], 0), 24)
-            26. Pow(a, k + (n + 1)) = a * Pow(a, k + n) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, (k + n) + 1)], 0), c = nth([a * Pow(a, k + n)], 0), 18, 19)
-            27. Pow(a, k + (n + 1)) = a * (Pow(a, k) * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * Pow(a, k + n)], 0), c = nth([a * (Pow(a, k) * Pow(a, n))], 0), 26, 20)
-            28. Pow(a, k + (n + 1)) = Pow(a, k) * (a * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([a * (Pow(a, k) * Pow(a, n))], 0), c = nth([Pow(a, k) * (a * Pow(a, n))], 0), 27, 21)
-            29. Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0), b = nth([Pow(a, k) * (a * Pow(a, n))], 0), c = nth([Pow(a, k) * Pow(a, n + 1)], 0), 28, 25)
+            23. nth([Pow(a, n + 1)], 0, 0) in Z by z_in
+            24. a * Pow(a, n) = Pow(a, n + 1) by Eq_symm(A = Z, a = nth([Pow(a, n + 1)], 0, 0), b = nth([a * Pow(a, n)], 0, 0), 23, 22)
+            25. Pow(a, k) * (a * Pow(a, n)) = Pow(a, k) * Pow(a, n + 1) by Mul_cong_right(a = nth([Pow(a, k)], 0, 0), b = nth([a * Pow(a, n)], 0, 0), c = nth([Pow(a, n + 1)], 0, 0), 24)
+            26. Pow(a, k + (n + 1)) = a * Pow(a, k + n) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0, 0), b = nth([Pow(a, (k + n) + 1)], 0, 0), c = nth([a * Pow(a, k + n)], 0, 0), 18, 19)
+            27. Pow(a, k + (n + 1)) = a * (Pow(a, k) * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0, 0), b = nth([a * Pow(a, k + n)], 0, 0), c = nth([a * (Pow(a, k) * Pow(a, n))], 0, 0), 26, 20)
+            28. Pow(a, k + (n + 1)) = Pow(a, k) * (a * Pow(a, n)) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0, 0), b = nth([a * (Pow(a, k) * Pow(a, n))], 0, 0), c = nth([Pow(a, k) * (a * Pow(a, n))], 0, 0), 27, 21)
+            29. Pow(a, k + (n + 1)) = Pow(a, k) * Pow(a, n + 1) by Eq_trans(a = nth([Pow(a, k + (n + 1))], 0, 0), b = nth([Pow(a, k) * (a * Pow(a, n))], 0, 0), c = nth([Pow(a, k) * Pow(a, n + 1)], 0, 0), 28, 25)
             end
           end
         end
@@ -338,17 +338,17 @@ lemma Divides_Pow(p : Int, j : Int, m : Int):
       14. Pow(p, j + (m - j)) = Pow(p, j) * Pow(p, m - j) by Pow_add(a = p, k = j, j = m - j, 8, 13)
       15. m = j + (m - j) by ring
       16. Pow(p, m) = Pow(p, j + (m - j)) by Pow_exp(15, a = p, k = m, j = j + (m - j))
-      17. Pow(p, m) = Pow(p, j) * Pow(p, m - j) by Eq_trans(a = nth([Pow(p, m)], 0), b = nth([Pow(p, j + (m - j))], 0), c = nth([Pow(p, j) * Pow(p, m - j)], 0), 16, 14)
+      17. Pow(p, m) = Pow(p, j) * Pow(p, m - j) by Eq_trans(a = nth([Pow(p, m)], 0, 0), b = nth([Pow(p, j + (m - j))], 0, 0), c = nth([Pow(p, j) * Pow(p, m - j)], 0, 0), 16, 14)
       18. Pow(p, m - j) in Z by z_in
       19. Divides(Pow(p, j), Pow(p, m)) by some_intro(18, 17) [Pow(p, m - j)]
       end
       20. !(0 < j) by suppose(2)
       21. Pow(p, j) = 1 by Pow_nonpos_at(a = p, k = j, 20)
-      22. 1 * Pow(p, m) = Pow(p, m) by One_mul(x = nth([Pow(p, m)], 0))
-      23. nth([1 * Pow(p, m)], 0) in Z by z_in
-      24. Pow(p, m) = 1 * Pow(p, m) by Eq_symm(A = Z, a = nth([1 * Pow(p, m)], 0), b = nth([Pow(p, m)], 0), 23, 22)
-      25. nth([Pow(p, j)], 0) in Z by z_in
-      26. 1 = Pow(p, j) by Eq_symm(A = Z, a = nth([Pow(p, j)], 0), b = 1, 25, 21)
+      22. 1 * Pow(p, m) = Pow(p, m) by One_mul(x = nth([Pow(p, m)], 0, 0))
+      23. nth([1 * Pow(p, m)], 0, 0) in Z by z_in
+      24. Pow(p, m) = 1 * Pow(p, m) by Eq_symm(A = Z, a = nth([1 * Pow(p, m)], 0, 0), b = nth([Pow(p, m)], 0, 0), 23, 22)
+      25. nth([Pow(p, j)], 0, 0) in Z by z_in
+      26. 1 = Pow(p, j) by Eq_symm(A = Z, a = nth([Pow(p, j)], 0, 0), b = 1, 25, 21)
       27. Pow(p, m) = Pow(p, j) * Pow(p, m) by eq_subst(26, 24)
       28. Pow(p, m) in Z by z_in
       29. Divides(Pow(p, j), Pow(p, m)) by some_intro(28, 27) [Pow(p, m)]
@@ -363,9 +363,9 @@ lemma Pow_succ_mul(p : Int, e : Int):
     2. Pow(p, e + 1) = p * Pow(p, e) by Pow_succ_at(a = p, k = e, 1)
     3. 1 + e = e + 1 by ring
     4. Pow(p, 1 + e) = Pow(p, e + 1) by Pow_exp(3, a = p, k = 1 + e, j = e + 1)
-    5. p * Pow(p, e) = Pow(p, e) * p by Mul_swap(x = p, y = nth([Pow(p, e)], 0))
-    6. Pow(p, 1 + e) = p * Pow(p, e) by Eq_trans(a = nth([Pow(p, 1 + e)], 0), b = nth([Pow(p, e + 1)], 0), c = nth([p * Pow(p, e)], 0), 4, 2)
-    7. Pow(p, 1 + e) = Pow(p, e) * p by Eq_trans(a = nth([Pow(p, 1 + e)], 0), b = nth([p * Pow(p, e)], 0), c = nth([Pow(p, e) * p], 0), 6, 5)
+    5. p * Pow(p, e) = Pow(p, e) * p by Mul_swap(x = p, y = nth([Pow(p, e)], 0, 0))
+    6. Pow(p, 1 + e) = p * Pow(p, e) by Eq_trans(a = nth([Pow(p, 1 + e)], 0, 0), b = nth([Pow(p, e + 1)], 0, 0), c = nth([p * Pow(p, e)], 0, 0), 4, 2)
+    7. Pow(p, 1 + e) = Pow(p, e) * p by Eq_trans(a = nth([Pow(p, 1 + e)], 0, 0), b = nth([p * Pow(p, e)], 0, 0), c = nth([Pow(p, e) * p], 0, 0), 6, 5)
 
 # A divisor of the base divides one more power of it by that divisor's own multiple: the multiple
 # rides along on the same power.
@@ -378,15 +378,15 @@ lemma Pow_succ_divides(p : Int, e : Int, x : Int):
       4. u in Z && x = p * u by witness(2)
       5. u in Z by and_elim_l(4)
       6. x = p * u by and_elim_r(4)
-      7. Pow(p, e) * x = Pow(p, e) * (p * u) by Mul_cong_right(a = nth([Pow(p, e)], 0), b = x, c = p * u, 6)
-      8. nth([(Pow(p, e) * p) * u], 0) in Z by z_in
-      9. (Pow(p, e) * p) * u = Pow(p, e) * (p * u) by Mul_group(x = nth([Pow(p, e)], 0), y = p, z = u)
-      10. Pow(p, e) * (p * u) = (Pow(p, e) * p) * u by Eq_symm(A = Z, a = nth([(Pow(p, e) * p) * u], 0), b = nth([Pow(p, e) * (p * u)], 0), 8, 9)
-      11. nth([Pow(p, 1 + e)], 0) in Z by z_in
+      7. Pow(p, e) * x = Pow(p, e) * (p * u) by Mul_cong_right(a = nth([Pow(p, e)], 0, 0), b = x, c = p * u, 6)
+      8. nth([(Pow(p, e) * p) * u], 0, 0) in Z by z_in
+      9. (Pow(p, e) * p) * u = Pow(p, e) * (p * u) by Mul_group(x = nth([Pow(p, e)], 0, 0), y = p, z = u)
+      10. Pow(p, e) * (p * u) = (Pow(p, e) * p) * u by Eq_symm(A = Z, a = nth([(Pow(p, e) * p) * u], 0, 0), b = nth([Pow(p, e) * (p * u)], 0, 0), 8, 9)
+      11. nth([Pow(p, 1 + e)], 0, 0) in Z by z_in
       12. Pow(p, 1 + e) = Pow(p, e) * p by Pow_succ_mul(p = p, e = e, 1)
-      13. Pow(p, e) * p = Pow(p, 1 + e) by Eq_symm(A = Z, a = nth([Pow(p, 1 + e)], 0), b = nth([Pow(p, e) * p], 0), 11, 12)
+      13. Pow(p, e) * p = Pow(p, 1 + e) by Eq_symm(A = Z, a = nth([Pow(p, 1 + e)], 0, 0), b = nth([Pow(p, e) * p], 0, 0), 11, 12)
       14. Pow(p, e) * (p * u) = Pow(p, 1 + e) * u by eq_subst(13, 10)
-      15. Pow(p, e) * x = Pow(p, 1 + e) * u by Eq_trans(a = nth([Pow(p, e) * x], 0), b = nth([Pow(p, e) * (p * u)], 0), c = nth([Pow(p, 1 + e) * u], 0), 7, 14)
+      15. Pow(p, e) * x = Pow(p, 1 + e) * u by Eq_trans(a = nth([Pow(p, e) * x], 0, 0), b = nth([Pow(p, e) * (p * u)], 0, 0), c = nth([Pow(p, 1 + e) * u], 0, 0), 7, 14)
       16. Divides(Pow(p, 1 + e), Pow(p, e) * x) by some_intro(5, 15) [u]
       end
 
@@ -451,8 +451,8 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
       15. Pow(p, 1 + e) = 1 by Pow_nonpos_at(a = p, k = 1 + e, 14)
       16. !Divides(1, n) by eq_subst(15, 5)
       17. 1 * n = n by One_mul(x = n)
-      18. nth([1 * n], 0) in Z by z_in
-      19. n = 1 * n by Eq_symm(A = Z, a = nth([1 * n], 0), b = n, 18, 17)
+      18. nth([1 * n], 0, 0) in Z by z_in
+      19. n = 1 * n by Eq_symm(A = Z, a = nth([1 * n], 0, 0), b = n, 18, 17)
       20. n in Z by z_in
       21. Divides(1, n) by some_intro(20, 19) [n]
       22. false by not_elim(21, 16)
@@ -463,8 +463,8 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
       26. Pow(p, 1 + f) = 1 by Pow_nonpos_at(a = p, k = 1 + f, 25)
       27. !Divides(1, y) by eq_subst(26, 7)
       28. 1 * y = y by One_mul(x = y)
-      29. nth([1 * y], 0) in Z by z_in
-      30. y = 1 * y by Eq_symm(A = Z, a = nth([1 * y], 0), b = y, 29, 28)
+      29. nth([1 * y], 0, 0) in Z by z_in
+      30. y = 1 * y by Eq_symm(A = Z, a = nth([1 * y], 0, 0), b = y, 29, 28)
       31. y in Z by z_in
       32. Divides(1, y) by some_intro(31, 30) [y]
       33. false by not_elim(32, 27)
@@ -475,7 +475,7 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
     37. Divides(Pow(p, f), n) by or_elim(8)
       38. f < e by suppose(8)
       39. Divides(Pow(p, f), Pow(p, e)) by Divides_Pow(p = p, j = f, m = e, 38)
-      40. Divides(Pow(p, f), n) by Divides_trans(a = nth([Pow(p, f)], 0), b = nth([Pow(p, e)], 0), c = n, 39, 4)
+      40. Divides(Pow(p, f), n) by Divides_trans(a = nth([Pow(p, f)], 0, 0), b = nth([Pow(p, e)], 0, 0), c = n, 39, 4)
       end
       41. f = e by suppose(8)
       42. f in Z by z_in
@@ -485,7 +485,7 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
     45. t in Z by z_in
     46. s in Z by z_in
     47. Divides(t, t) by Divides_refl(a = t)
-    48. Divides(Pow(p, f) * t, n * t) by Divides_mul(a = nth([Pow(p, f)], 0), b = n, c = t, d = t, 37, 47)
+    48. Divides(Pow(p, f) * t, n * t) by Divides_mul(a = nth([Pow(p, f)], 0, 0), b = n, c = t, d = t, 37, 47)
     49. Divides(y, n * t) by eq_subst(10, 48)
     50. n * t = n * t by eq_refl
     51. Divides(n, n * t) by some_intro(45, 50) [t]
@@ -493,16 +493,16 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
     53. n * t in Z by z_in
     54. Divides(n, n * t) && Divides(y, n * t) => Divides(m, n * t) by all_elim(11, 53) [n * t]
     55. Divides(m, n * t) by modus_ponens(52, 54)
-    56. Divides(Pow(p, 1 + e), n * t) by Divides_trans(a = nth([Pow(p, 1 + e)], 0), b = m, c = n * t, 12, 55)
+    56. Divides(Pow(p, 1 + e), n * t) by Divides_trans(a = nth([Pow(p, 1 + e)], 0, 0), b = m, c = n * t, 12, 55)
     57. n in Z by z_in
-    58. Pow(p, e) * s = n by Eq_symm(A = Z, a = n, b = nth([Pow(p, e) * s], 0), 57, 9)
-    59. (Pow(p, e) * s) * t = Pow(p, e) * (s * t) by Mul_group(x = nth([Pow(p, e)], 0), y = s, z = t)
+    58. Pow(p, e) * s = n by Eq_symm(A = Z, a = n, b = nth([Pow(p, e) * s], 0, 0), 57, 9)
+    59. (Pow(p, e) * s) * t = Pow(p, e) * (s * t) by Mul_group(x = nth([Pow(p, e)], 0, 0), y = s, z = t)
     60. n * t = Pow(p, e) * (s * t) by eq_subst(58, 59)
     61. Divides(Pow(p, 1 + e), Pow(p, e) * (s * t)) by eq_subst(60, 56)
     62. Pow(p, 1 + e) = Pow(p, e) * p by Pow_succ_mul(p = p, e = e, 35)
     63. Divides(Pow(p, e) * p, Pow(p, e) * (s * t)) by eq_subst(62, 61)
     64. !(Pow(p, e) = 0) by Pow_ne_zero(p = p, e = e, n = n, 1, 4)
-    65. Divides(p, s * t) by Divides_cancel_left(c = nth([Pow(p, e)], 0), x = p, y = s * t, 64, 63)
+    65. Divides(p, s * t) by Divides_cancel_left(c = nth([Pow(p, e)], 0, 0), x = p, y = s * t, 64, 63)
     66. Prime(p) by Irreducible_imp_Prime(p = p, 3)
     67. !(p = 1) && !(p = 0 - 1) && (all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c)) by hypothesis(66)
     68. all b in Z: all c in Z: Divides(p, b * c) => Divides(p, b) || Divides(p, c) by and_elim_r(67)
@@ -522,7 +522,7 @@ lemma Pow_lcm_upper(p : Int, n : Int, m : Int, e : Int, y : Int, f : Int, s : In
       81. false by not_elim(7, 80)
       end
 
-def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j) = p}, c)
+def Count(xs, p, c : Int) = Card(Seq Int, {j in Range(length(xs)): nth(xs, j, 0) = p}, c, 0)
 
 def Is_lcm(a : Int, b : Int, m : Int) =
   Divides(a, m) && Divides(b, m) &&
@@ -601,23 +601,23 @@ lemma Gcd_exponents:
                         34. Min(e1, e2) < e1 || Min(e1, e2) = e1 by Min_left(a = e1, b = e2)
                         35. Divides(Pow(p, Min(e1, e2)), a) by or_elim(34)
                           36. Min(e1, e2) < e1 by suppose(34)
-                          37. Divides(Pow(p, Min(e1, e2)), Pow(p, e1)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0), m = e1, 36)
-                          38. Divides(Pow(p, Min(e1, e2)), a) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0), b = nth([Pow(p, e1)], 0), c = a, 37, 24)
+                          37. Divides(Pow(p, Min(e1, e2)), Pow(p, e1)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0, 0), m = e1, 36)
+                          38. Divides(Pow(p, Min(e1, e2)), a) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0, 0), b = nth([Pow(p, e1)], 0, 0), c = a, 37, 24)
                           end
                           39. Min(e1, e2) = e1 by suppose(34)
-                          40. nth([Min(e1, e2)], 0) in Z by z_in
-                          41. e1 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0), b = e1, 40, 39)
+                          40. nth([Min(e1, e2)], 0, 0) in Z by z_in
+                          41. e1 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0, 0), b = e1, 40, 39)
                           42. Divides(Pow(p, Min(e1, e2)), a) by eq_subst(41, 24)
                           end
                         43. Min(e1, e2) < e2 || Min(e1, e2) = e2 by Min_right(a = e1, b = e2)
                         44. Divides(Pow(p, Min(e1, e2)), b) by or_elim(43)
                           45. Min(e1, e2) < e2 by suppose(43)
-                          46. Divides(Pow(p, Min(e1, e2)), Pow(p, e2)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0), m = e2, 45)
-                          47. Divides(Pow(p, Min(e1, e2)), b) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0), b = nth([Pow(p, e2)], 0), c = b, 46, 27)
+                          46. Divides(Pow(p, Min(e1, e2)), Pow(p, e2)) by Divides_Pow(p = p, j = nth([Min(e1, e2)], 0, 0), m = e2, 45)
+                          47. Divides(Pow(p, Min(e1, e2)), b) by Divides_trans(a = nth([Pow(p, Min(e1, e2))], 0, 0), b = nth([Pow(p, e2)], 0, 0), c = b, 46, 27)
                           end
                           48. Min(e1, e2) = e2 by suppose(43)
-                          49. nth([Min(e1, e2)], 0) in Z by z_in
-                          50. e2 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0), b = e2, 49, 48)
+                          49. nth([Min(e1, e2)], 0, 0) in Z by z_in
+                          50. e2 = Min(e1, e2) by Eq_symm(A = Z, a = nth([Min(e1, e2)], 0, 0), b = e2, 49, 48)
                           51. Divides(Pow(p, Min(e1, e2)), b) by eq_subst(50, 27)
                           end
                         52. Divides(Pow(p, Min(e1, e2)), a) && Divides(Pow(p, Min(e1, e2)), b) by and_intro(35, 44)
@@ -630,7 +630,7 @@ lemma Gcd_exponents:
                           59. !Divides(Pow(p, 1 + Min(e1, e2)), d) by not_intro
                             60. Divides(Pow(p, 1 + Min(e1, e2)), d) by suppose
                             61. Divides(Pow(p, 1 + e1), d) by eq_subst(58, 60)
-                            62. Divides(Pow(p, 1 + e1), a) by Divides_trans(a = nth([Pow(p, 1 + e1)], 0), b = d, c = a, 61, 31)
+                            62. Divides(Pow(p, 1 + e1), a) by Divides_trans(a = nth([Pow(p, 1 + e1)], 0, 0), b = d, c = a, 61, 31)
                             63. false by not_elim(25, 62)
                             end
                           end
@@ -638,7 +638,7 @@ lemma Gcd_exponents:
                           65. !Divides(Pow(p, 1 + Min(e1, e2)), d) by not_intro
                             66. Divides(Pow(p, 1 + Min(e1, e2)), d) by suppose
                             67. Divides(Pow(p, 1 + e2), d) by eq_subst(64, 66)
-                            68. Divides(Pow(p, 1 + e2), b) by Divides_trans(a = nth([Pow(p, 1 + e2)], 0), b = d, c = b, 67, 32)
+                            68. Divides(Pow(p, 1 + e2), b) by Divides_trans(a = nth([Pow(p, 1 + e2)], 0, 0), b = d, c = b, 67, 32)
                             69. false by not_elim(28, 68)
                             end
                           end
@@ -729,11 +729,11 @@ lemma Lcm_exponents:
                         38. Max(e1, e2) = e1 || Max(e1, e2) = e2 by Max_either(a = e1, b = e2)
                         39. Divides(Pow(p, Max(e1, e2)), m) by or_elim(38)
                           40. Max(e1, e2) = e1 by suppose(38)
-                          41. Divides(Pow(p, e1), m) by Divides_trans(a = nth([Pow(p, e1)], 0), b = a, c = m, 28, 35)
+                          41. Divides(Pow(p, e1), m) by Divides_trans(a = nth([Pow(p, e1)], 0, 0), b = a, c = m, 28, 35)
                           42. Divides(Pow(p, Max(e1, e2)), m) by eq_subst(40, 41)
                           end
                           43. Max(e1, e2) = e2 by suppose(38)
-                          44. Divides(Pow(p, e2), m) by Divides_trans(a = nth([Pow(p, e2)], 0), b = b, c = m, 31, 36)
+                          44. Divides(Pow(p, e2), m) by Divides_trans(a = nth([Pow(p, e2)], 0, 0), b = b, c = m, 31, 36)
                           45. Divides(Pow(p, Max(e1, e2)), m) by eq_subst(43, 44)
                           end
                         46. all c in Z: Divides(b, c) && Divides(a, c) => Divides(m, c) by all_intro

@@ -339,17 +339,13 @@ pub fn match_written(
             return sorts.unify(&found, &sort_of_name_with(formal, Some(datatypes)));
         }
         return match found {
-            Sort::Indexed(got, _, indices)
-                if got == *name
-                    && indices.len() == terms.len()
-                    && terms.iter().zip(&indices).all(|(written, actual)| {
-                        crate::sort::index_equal(
-                            &sorts.refine_index(written),
-                            &sorts.refine_index(actual),
-                        )
-                    }) =>
-            {
+            Sort::Indexed(got, _, indices) if got == *name && indices.len() == terms.len() => {
                 let _ = arguments;
+                for (written, actual) in terms.iter().zip(&indices) {
+                    let written = sorts.refine_index(written);
+                    let actual = sorts.refine_index(actual);
+                    sorts.unify_term(&written, &actual)?;
+                }
                 Ok(())
             }
             other => Err(format!(
@@ -2313,9 +2309,9 @@ fn children(term: &Term) -> Vec<Term> {
         | Term::PairSet(a, b)
         | Term::Pair(a, b)
         | Term::Cons(a, b)
-        | Term::Nth(a, b)
         | Term::Append(a, b)
         | Term::Repeat(a, b) => vec![(**a).clone(), (**b).clone()],
+        Term::Nth(a, b, fallback) => vec![(**a).clone(), (**b).clone(), (**fallback).clone()],
         Term::Power(inner)
         | Term::Universe(inner)
         | Term::SUnion(inner)
@@ -2348,7 +2344,8 @@ fn children(term: &Term) -> Vec<Term> {
             .chain(arms.iter().map(|arm| (*arm.term).clone()))
             .collect(),
         Term::Let(bind) => vec![(*bind.value).clone(), (*bind.body).clone()],
-        Term::The(_) | Term::Cond(..) => Vec::new(),
+        Term::The(_, fallback) => vec![(**fallback).clone()],
+        Term::Cond(..) => Vec::new(),
         Term::Var(_)
         | Term::Int(_)
         | Term::Rat(_)
@@ -2774,9 +2771,10 @@ fn rebuild(
             rebuild(head, transform)?.boxed(),
             rebuild(tail, transform)?.boxed(),
         ),
-        Term::Nth(list, index) => Term::Nth(
+        Term::Nth(list, index, fallback) => Term::Nth(
             rebuild(list, transform)?.boxed(),
             rebuild(index, transform)?.boxed(),
+            rebuild(fallback, transform)?.boxed(),
         ),
         Term::Append(left, right) => Term::Append(
             rebuild(left, transform)?.boxed(),
@@ -2813,10 +2811,13 @@ fn rebuild(
                 body: rebuilt_formula(&entry.body, transform)?.boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: rebuilt_formula(&described.body, transform)?.boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: rebuilt_formula(&described.body, transform)?.boxed(),
+            }),
+            rebuild(fallback, transform)?.boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             rebuilt_formula(condition, transform)?.boxed(),
             rebuild(first, transform)?.boxed(),

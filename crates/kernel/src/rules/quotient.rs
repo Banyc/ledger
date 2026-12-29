@@ -43,7 +43,7 @@ pub fn quotient_lift(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Stri
             "quotient_lift concludes `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)`, and this line concludes `{written}`"
         ));
     };
-    let Term::The(described) = lhs else {
+    let Term::The(described, _) = lhs else {
         return Err(format!(
             "quotient_lift concludes the description on the quotient on its left, and `{lhs}` is not one"
         ));

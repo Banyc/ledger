@@ -262,8 +262,14 @@ fn atom(input: &mut &str, union: bool) -> ModalResult<Term> {
         return Ok(Term::Length(inner.boxed()));
     }
     if keyword(input, "nth").is_ok() {
-        let (list, index) = pair(input)?;
-        return Ok(Term::Nth(list.boxed(), index.boxed()));
+        symbol(input, "(")?;
+        let list = term(input)?;
+        symbol(input, ",")?;
+        let index = term(input)?;
+        symbol(input, ",")?;
+        let fallback = term(input)?;
+        symbol(input, ")")?;
+        return Ok(Term::Nth(list.boxed(), index.boxed(), fallback.boxed()));
     }
     if keyword(input, "append").is_ok() {
         let (left, right) = pair(input)?;
@@ -329,11 +335,16 @@ fn atom(input: &mut &str, union: bool) -> ModalResult<Term> {
         let var = ident(input)?;
         symbol(input, ",")?;
         let body = formula(input)?;
+        symbol(input, ",")?;
+        let fallback = term(input)?;
         symbol(input, ")")?;
-        return Ok(Term::The(Box::new(FBind {
-            var,
-            body: body.boxed(),
-        })));
+        return Ok(Term::The(
+            Box::new(FBind {
+                var,
+                body: body.boxed(),
+            }),
+            fallback.boxed(),
+        ));
     }
     if keyword(input, "match").is_ok() {
         let scrutinee = term(input)?;

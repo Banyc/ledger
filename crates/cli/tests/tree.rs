@@ -427,9 +427,9 @@ fn the_image_pair_law_needs_the_totality_premise() {
          use crate::set::image::Image_nth_at;\nuse crate::set::image::Pairs_right;\n\n\
          lemma Image_nth_without_the_totality(R, xs, k):\n  \
          given 1: k in Range(length(xs))\n  \
-         prove: some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y\n  \
+         prove: some y in power_set(Z): [nth(xs, k, {}), y] in R && nth(Image(R, xs), k, {}) = y\n  \
          proof:\n    \
-         2. some y in power_set(Z): [nth(xs, k), y] in R && nth(Image(R, xs), k) = y by Image_nth_at(1)\n",
+         2. some y in power_set(Z): [nth(xs, k, {}), y] in R && nth(Image(R, xs), k, {}) = y by Image_nth_at(1)\n",
     );
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 1, "{text}");
@@ -449,10 +449,10 @@ fn the_successor_law_needs_the_range_premise() {
         "nth",
         "\nuse crate::int::modular::Range;\nuse crate::seq::Nth_succ;\n\n\
          lemma Nth_succ_without_the_range:\n  \
-         prove: all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1) = nth(xs, k)\n  \
+         prove: all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1, 0) = nth(xs, k, 0)\n  \
          proof:\n    \
-         1. all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1) = nth(xs, k) by \
-         Nth_succ()\n",
+         1. all t in Z: all xs in Seq Int: all k in Z: nth(cons(t, xs), k + 1, 0) = nth(xs, k, 0) by \
+         Nth_succ(d = 0)\n",
     );
     let (code, text) = run(&["check", &main.display().to_string()]);
     assert_eq!(code, 1, "{text}");

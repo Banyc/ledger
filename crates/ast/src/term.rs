@@ -124,14 +124,14 @@ pub enum Term {
     Cons(Box<Term>, Box<Term>),
     Product(Box<Term>),
     Length(Box<Term>),
-    Nth(Box<Term>, Box<Term>),
+    Nth(Box<Term>, Box<Term>, Box<Term>),
     Append(Box<Term>, Box<Term>),
     Repeat(Box<Term>, Box<Term>),
     Gfold(Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     Powers(Box<Term>, Box<Term>, Box<Term>, Box<Term>, Box<Term>),
     OfFn(Box<Term>, Box<TBind>),
     Filter(Box<Term>, Box<FBind>),
-    The(Box<FBind>),
+    The(Box<FBind>, Box<Term>),
     /// `cond(c, a, b)` is `a` where `c` holds and `b` where it does not; its two laws are its reading.
     Cond(Box<Formula>, Box<Term>, Box<Term>),
     Fold(Box<Term>, Box<Term>, Box<FoldBind>),
@@ -411,9 +411,10 @@ impl Term {
             }
             Term::Product(inner) => Term::Product(inner.rename(name, to).boxed()),
             Term::Length(inner) => Term::Length(inner.rename(name, to).boxed()),
-            Term::Nth(list, index) => Term::Nth(
+            Term::Nth(list, index, fallback) => Term::Nth(
                 list.rename(name, to).boxed(),
                 index.rename(name, to).boxed(),
+                fallback.rename(name, to).boxed(),
             ),
             Term::Append(left, right) => Term::Append(
                 left.rename(name, to).boxed(),
@@ -444,7 +445,10 @@ impl Term {
                 sequence.rename(name, to).boxed(),
                 Box::new(entry.rename(name, to)),
             ),
-            Term::The(described) => Term::The(Box::new(described.rename(name, to))),
+            Term::The(described, fallback) => Term::The(
+                Box::new(described.rename(name, to)),
+                fallback.rename(name, to).boxed(),
+            ),
             Term::Cond(condition, first, second) => Term::Cond(
                 condition.rename(name, to).boxed(),
                 first.rename(name, to).boxed(),
@@ -521,7 +525,12 @@ impl Term {
             },
             Term::Product(inner) => format!("product({})", inner.text()),
             Term::Length(inner) => format!("length({})", inner.text()),
-            Term::Nth(list, index) => format!("nth({}, {})", list.text(), index.text()),
+            Term::Nth(list, index, fallback) => format!(
+                "nth({}, {}, {})",
+                list.text(),
+                index.text(),
+                fallback.text()
+            ),
             Term::Append(left, right) => format!("append({}, {})", left.text(), right.text()),
             Term::Repeat(head, count) => format!("repeat({}, {})", head.text(), count.text()),
             Term::Gfold(carrier, op, identity, sequence) => format!(
@@ -548,7 +557,12 @@ impl Term {
             Term::Filter(sequence, entry) => {
                 format!("filter({}, {}, {})", sequence.text(), entry.var, entry.body)
             }
-            Term::The(described) => format!("the({}, {})", described.var, described.body),
+            Term::The(described, fallback) => format!(
+                "the({}, {}, {})",
+                described.var,
+                described.body,
+                fallback.text()
+            ),
             Term::Cond(condition, first, second) => {
                 format!("cond({}, {}, {})", condition, first.text(), second.text())
             }

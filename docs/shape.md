@@ -226,14 +226,14 @@ oracle will read, which is why `arith` cannot be turned into a set-theoretic fal
 | `[t1, ..., tn]` | terms of one element sort `T` | `Seq T`, sugar for the `cons` spine ending in `nil` |
 | `product(xs)` | `xs : Seq Int` | `Int` |
 | `length(xs)` | `xs : Seq T` | `Int` |
-| `nth(xs, i)` | `xs : Seq T`, `i : Int` | `T`, total: `nth(nil, i)` is the element sort's default when one exists, and a `cons` at a negative or symbolic index stays written |
+| `nth(xs, i, d)` | `xs : Seq T`, `i : Int`, and a fallback `d : T` written at the element sort | `T`, total: `nth(nil, i, d)` is `d`, and a `cons` at a negative or symbolic index stays written |
 | `append(xs, ys)` | `xs, ys : Seq T` | `Seq T` |
 | `repeat(a, k)` | `a : T` and `k : Int` | `Seq T`, total: `nil` at a count at most zero |
 | `gfold(A, O, e, xs)` | `A : Set T`, `O : Set (Seq T)`, `e : T` and `xs : Seq T` | `T`, total: `e` at `nil`, and a `cons` keeps the operator |
 | `powers(A, O, e, g, k)` | `A : Set (Set Int)`, `O : Set (Seq (Set Int))`, `e, g : Set Int` and `k : Int` | `Seq (Set Int)`, total: `nil` at a count at most zero, and entry `i` is the fold at `i` copies of `g` |
 | `of_fn(k, x, t)` | `k : Int`, and a term `t` of any element sort well sorted under the index `x : Int` | `Seq T`, total: `nil` at a count at most zero, and entry `i` below `k` is `t` with `i` written for `x` |
 | `filter(xs, y, F)` | `xs : Seq T`, and a formula `F` well sorted under the entry `y : T` | `Seq T`, total: `nil` at `nil`, and otherwise the entries of `xs` `F` accepts, in `xs`'s order |
-| `the(x, F)` | a formula `F` well sorted under the binder `x : T`, at any sort `T` with a default: the numbers, the sets, the sequences, the products, or a declared sort | `T`, total: the one element of `T` `F` holds of, its whole reading being `the_intro` of §2.4 |
+| `the(x, F, d)` | a formula `F` well sorted under the binder `x : T`, and a fallback `d : T` at any first-order sort `T` | `T`, the one element of `T` `F` holds of where its uniqueness premise holds and `d` otherwise; its whole reading is `the_intro` of §2.4 |
 | `cond(c, a, b)` | a formula `c`, and two terms `a`, `b` at one sort: the tower widens a narrower arm, as it does in a sum | that sort, total: its definition is the two equations `c => cond(c, a, b) = a` and `!c => cond(c, a, b) = b`, which reduce the term at a condition a premise decides |
 | `fold(s, e, x, acc, t)` | `s : Seq T`, or `s` at a declared container `C(A)` (one parameter, a nullary base constructor, and a step constructor with one payload field at `A` and one recursive field of `C(A)`); `e : R` and `t : R` well sorted under `x : T` and `acc : R` | `R`, total: the base constructor is `e` and the step `c(a, r)` is `t` with `a` for `x` and the fold of `r` for `acc`; a recursive call on `x` in a definition's arm whose matched value has the container as a nested field is structural, and a fold over any other sort is refused |
 | `match t with \| c₀(x…) => e₀ \| …` | `t` at a declared sort, at `Seq T`, or at a product `T * U` (one arm `pair(a, b)`), every constructor of that sort named once, each arm binding that constructor's fields, and every `eᵢ` at one result sort `S` — or, when `t` is a variable or a constructor-headed term, at the arm instances `S[cᵢ(x…)/t]` of one result family `S` the patterns determine; a constructor-headed arm whose pattern constructor matches `t`'s head unifies its fields with `t`'s fields, and a differing arm is unreachable and accepts only `absurd` | `S`: the equation `match cᵢ(a…) with … \| cᵢ(x…) => eᵢ \| …` reduces to `eᵢ[a…/x…]`; the scrutinee variable is substituted by the arm pattern in the result sort and in statements and nested matches, and a constructor-headed scrutinee's fields are unified with the matching arm's pattern fields; a recursive call on a nested match's recursive-field binder is structural; a dependent match whose scrutinee is no variable and no constructor-headed term, an unreachable arm that is not `absurd` at a different result sort, or an arm pattern that does not determine the result sort is refused, and a match over any other sort is refused |
@@ -260,17 +260,17 @@ reduction is the defining equation of a primitive rather than an axiom, so no pr
 | `product(cons(t, xs))` | `t * product(xs)` |
 | `append(nil, ys)` | `ys` |
 | `append(cons(t, xs), ys)` | `cons(t, append(xs, ys))` |
-| `nth(nil, i)` | the element sort's default: `0` for a number, `{}` for a set, `nil` for a sequence, the pair of the two defaults for a product, and the first constructor of a non-indexed declared data sort whose every field has a default |
-| `nth(cons(t, xs), 0)` | `t` |
-| `nth(cons(t, xs), n)` | `nth(xs, n - 1)`, for a literal `n > 0` |
+| `nth(nil, i, d)` | `d` |
+| `nth(cons(t, xs), 0, d)` | `t` |
+| `nth(cons(t, xs), n, d)` | `nth(xs, n - 1, d)`, for a literal `n > 0` |
 | `repeat(a, n)` | `nil`, for a literal `n` at most `0` |
 | `gfold(A, O, e, nil)` | `e` |
 | `powers(A, O, e, g, n)` | `nil`, for a literal `n` at most `0` |
 | `length(powers(A, O, e, g, n))` | `n`, for a literal `n` at least `0` |
-| `nth(powers(A, O, e, g, n), i)` | `gfold(A, O, e, repeat(g, i))`, for literal `n` and `i` at `0 <= i < n` |
+| `nth(powers(A, O, e, g, n), i, d)` | `gfold(A, O, e, repeat(g, i))`, for literal `n` and `i` at `0 <= i < n` |
 | `of_fn(n, x, t)` | `nil`, for a literal `n` at most `0` |
 | `length(of_fn(n, x, t))` | `n`, for a literal `n` at least `0` |
-| `nth(of_fn(n, x, t), i)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
+| `nth(of_fn(n, x, t), i, d)` | `t` with `i` written for `x`, for literal `n` and `i` at `0 <= i < n` |
 | `filter(nil, y, F)` | `nil` |
 | `length(filter(nil, y, F))` | `0` |
 | `let P = t in u` | `u` with each binder of `P` written for the field-read term of `t` (capture-avoiding), and a wildcard or nullary constructor pattern to `u`; the formula form reduces the same way |
@@ -280,33 +280,25 @@ index, or a literal count at most zero, so the reduction terminates; on a well-s
 on a term of the same sort. A conditional reduces at a condition a premise decides: its definition is
 the two equations above, so `cond(c, a, b)` is `a` under `c` and `b` under `!c`, and it stays written
 at every condition no premise decides. Its condition and two arms
-are the parts a reduction reaches. A description reduces nothing either: `the(x, F)` is the one
+are the parts a reduction reaches. A description reduces nothing either: `the(x, F, d)` is the one
 element of its binder's sort `F` holds of, its whole reading is `the_intro` of §2.4, and the premise
 that rule carries —
-existence together with uniqueness — is what makes the term a description rather than a choice. A
+existence together with uniqueness — is what makes the term a description rather than a choice,
+while `d` is a term of that same sort the caller supplies. A
 step that cites no premise learns nothing about it, and nothing below the term is rewritten. A pair reduces nothing: `pair(a, b)`'s whole reading is the named theorems
 `pair_in`, `pair_out` and the rule `z_in`, and a component is read through `pair_out`'s `some`.
-`nth` is generic in its sequence's element sort, and its empty-sequence default is read from the
-sort the elaboration fixed: `0` for `Int` through `Complex`, `{}` for `Set T`, `nil` for `Seq T`,
-the pair of the two defaults for `T * U`, and the first constructor of a non-indexed declared data
-sort every field of which has a default, its fields taking the defaults of their sorts and a
-parameter field taking `default` when its argument sort has an instance. A declared sort with no
-finite default — a constructor cycle such as `Cycle = next(Cycle)`, or a parameter field whose
-argument has none — an indexed or value-parameterised sort, `Any` and a declared carrier refuse
-the step (`nth of an empty sequence has no default at ...`, or `` `nth` reads an element of ... and
-Lean has no `Inhabited ...` instance ``) rather than guessing one. The emitter writes an
-`Inhabited` instance for each declared data sort with a default, polymorphic in the declaration's
-parameters with an `[Inhabited α]` binder for each parameter a field's default reads. In a file
-that imports the definition,
-`nth` elaborates to `Nth(xs, k, default)`; an unsolved element sort carries a placeholder resolved at
-emission to Lean's `default`, with the `[Inhabited α]` binder — on the variable the element settled
-at, and only for the type parameters the declaration's own text names, so a citation of it needs no
-type argument Lean has to guess. The prelude's `Ledger.nth` remains the fallback spelling for a file
-without the definition in scope.
+`nth` is generic in its sequence's element sort, and every read carries its explicit fallback `d` at
+that sort: `nth(nil, i, d)` is `d`, and no sort needs an inhabited or default element. Numbers,
+sets, sequences, products, `Any`, carriers, declared sorts with parameters or value parameters, and
+indexed or cyclic declared sorts all take a fallback term written at the element sort; `nth`
+elaborates to `Nth(xs, k, d)` in a file that imports the definition and the emitter writes the same
+three arguments to Lean's `Ledger.seq_nth` otherwise. `the(x, F, d)` similarly carries `d` at the
+binder's sort and the emitter writes `d` as the fallback arm of its condition; no `Inhabited`
+instance or default binder is emitted.
 
-An operation no row matches is kept as written: `nth(cons(t, xs), k + 1)` keeps its list because `k + 1`
+An operation no row matches is kept as written: `nth(cons(t, xs), k + 1, d)` keeps its list because `k + 1`
 is symbolic, and the unconditional successor law is false at `k = -1`, where it forces
-`t = nth(xs, -1)`; `nth(cons(t, xs), i)` keeps it for an index that is not an integer literal.
+`t = nth(xs, -1, d)`; `nth(cons(t, xs), i, d)` keeps it for an index that is not an integer literal.
 `well_sorted` reads the unreduced form because of the ill-sorted case: `product(cons(1/3, nil))`
 reduces to `1/3 * 1`, a `Rat`, so only its unreduced `Seq Rat` argument refuses it (`product takes a
 sequence of Int`). The laws in `std/seq/mod.ledger` are the check of this table; a symbolic index
@@ -334,7 +326,7 @@ emitted proof is one `congrArg` at the cited fact.
 
 `Gfold(A, O, e, xs, v)` is the described fold relation: `nil` folds to `e`, and a `cons(x, xs)`
 folds to `w` when the tail folds to `v` and `[v, x, w] in O`. The described term
-`Gfold_val(A, O, e, xs) = the(v, Gfold(A, O, e, xs, v))` reads the unique value, and `gfold_cons`
+`Gfold_val(A, O, e, xs) = the(v, Gfold(A, O, e, xs, v), {})` reads the unique value, and `gfold_cons`
 states the step under the operation-functional premise and the original `some z in A` premise. The
 retired keyword `gfold` terms are now used only in `gfold_equal`, which states that the fold reads
 its sequence alone; concrete call sites in `std/` use their own structural definitions.
@@ -348,7 +340,7 @@ former is not what the definition is written over.
 
 `Of_fn(B/2, a, k, xs)` is the index-body relation: `nil` when `k <= 0`, and a `cons` when `k > 0`
 and `B(a, x)` holds at the head and the tail is described at `a + 1, k - 1`. Its value is unique under
-functional `B` (`Of_fn_unique`), and `Of_fn_val(B, k) = the(xs, Of_fn(B, 0, k, xs))` is the
+functional `B` (`Of_fn_unique`), and `Of_fn_val(B, k) = the(xs, Of_fn(B, 0, k, xs), nil)` is the
 described term. `of_fn_length` and `of_fn_nth` are the length and entry laws over `B/2`, and
 `of_fn_nth_eq` is the equality form under a functional `B`. The concrete index-body sequences in
 `std/` — `Class_from`, `Sub_seq`, `Removed_from`, `Affine_seq`, `Singleton_seq`, `Map`, `Shift_seq`
@@ -361,8 +353,8 @@ equations, the named theorems `cond_pos` and `cond_neg` in `std/logic/conditiona
 the condition and `b` under its negation, and a premise that decides the condition reduces the term to
 that arm. A condition that is itself a comparison is the ordinary case, two equal arms state the one
 value under both equations, and an `Int` arm beside a `Rat` literal widens as the operands of `+` do.
-It is the term a removal is written with: `i < p ? nth(xs, i) : nth(xs, i + 1)` is `cond(i < p,
-nth(xs, i), nth(xs, i + 1))`. A minimum is one: `Int` has no `≤`, so its condition is the disjunction
+It is the term a removal is written with: `i < p ? nth(xs, i, d) : nth(xs, i + 1, d)` is `cond(i < p,
+nth(xs, i, d), nth(xs, i + 1, d))`. A minimum is one: `Int` has no `≤`, so its condition is the disjunction
 the order has — `def Min(a, b) = cond(b < a, b, a)` and `def Max(a, b) = cond(b < a, a, b)` in
 `std/int/valuation.ledger` — and the laws a proof reads of them are the two arms `cond_pos` and
 `cond_neg` prove.
@@ -463,29 +455,29 @@ no rule was added with it.
 | `eq_refl` | — | `t = t` |
 | `set_ext` | `all x in a: x in b`, `all x in b: x in a` | `a = b` |
 | `comprehend_in` | `t in a`, `F(t)` | `t in {x in a: F(x)}` |
-| ~~`nth_cons_succ`~~ retired: named theorem `nth_cons_succ` in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1) = nth(xs, k)` |
-| ~~`nth_cons_zero`~~ retired: named theorem `nth_cons_zero` in `std/seq/mod.ledger` | `0 = k` | `nth(cons(t, xs), k) = t` |
-| ~~`nth_append_left`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(append(xs, ys), k) = nth(xs, k)` |
-| ~~`nth_append_right`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k) = nth(ys, k)` |
+| ~~`nth_cons_succ`~~ retired: named theorem `nth_cons_succ` in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(cons(t, xs), k + 1, d) = nth(xs, k, d)` |
+| ~~`nth_cons_zero`~~ retired: named theorem `nth_cons_zero` in `std/seq/mod.ledger` | `0 = k` | `nth(cons(t, xs), k, d) = t` |
+| ~~`nth_append_left`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(xs))` | `nth(append(xs, ys), k, d) = nth(xs, k, d)` |
+| ~~`nth_append_right`~~ retired: named theorem in `std/seq/mod.ledger` | `k in Range(length(ys))` | `nth(append(xs, ys), length(xs) + k, d) = nth(ys, k, d)` |
 | ~~`append_length`~~ retired: named theorem in `std/seq/mod.ledger` | — | `length(append(xs, ys)) = length(xs) + length(ys)` |
 | ~~`repeat_succ`~~ retired: named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `repeat(a, k + 1) = cons(a, repeat(a, k))` |
 | ~~`repeat_length`~~ retired: named theorem in `std/seq/mod.ledger` | `0 < k || 0 = k` | `length(repeat(a, k)) = k` |
-| ~~`repeat_nth`~~ retired: named theorem in `std/seq/mod.ledger` | `i in Range(j)` | `nth(repeat(a, j), i) = a` |
+| ~~`repeat_nth`~~ retired: named theorem in `std/seq/mod.ledger` | `i in Range(j)` | `nth(repeat(a, j), i, d) = a` |
 | ~~`repeat_nonpos`~~ retired: named theorem in `std/seq/mod.ledger` | `!(0 < k)` | `repeat(a, k) = nil` |
 | ~~`product_repeat_succ`~~ retired | `0 < k || 0 = k` | `product(repeat(a, k + 1)) = a * product(repeat(a, k))` |
 | ~~`product_equal`~~ retired | `xs = ys` | `product(xs) = product(ys)` |
 | ~~`powers_length`~~ retired | `0 < k || 0 = k` | `length(powers(A, O, e, g, k)) = k` |
-| ~~`powers_nth`~~ retired | `i in Range(k)` | `nth(powers(A, O, e, g, k), i) = gfold(A, O, e, repeat(g, i))` |
+| ~~`powers_nth`~~ retired | `i in Range(k)` | `nth(powers(A, O, e, g, k), i, d) = gfold(A, O, e, repeat(g, i))` |
 | ~~`gfold_cons`~~ retired: named theorem `gfold_cons` in `std/data/described.ledger` over `Gfold_val` and functional `O` | `some z in A: [Gfold_val(A, O, e, xs), x, z] in O` | `[Gfold_val(A, O, e, xs), x, Gfold_val(A, O, e, cons(x, xs))] in O && Gfold_val(A, O, e, cons(x, xs)) in A` |
 | ~~`gfold_equal`~~ retired: named theorem `gfold_equal` in `std/algebra/power.ledger` | `xs = ys` | `gfold(A, O, e, xs) = gfold(A, O, e, ys)` |
 | ~~`of_fn_length`~~ retired: named theorem `of_fn_length` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `0 < k || 0 = k` | `length(xs) = k` |
-| ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `idx in Range(k)` | `B(a + idx, nth(xs, idx))`, with `nth = x` under a functional `B` |
-| ~~`filter_in`~~ retired: named theorem `Filter_in` in `std/data/filter.ledger` over `Filtered` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` |
-| ~~`filter_out`~~ retired: named theorem `Filter_out` in `std/data/filter.ledger` over `Filtered` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t` | `some j in Range(length(xs)): nth(xs, j) = t && t in S` |
-| ~~`filter_distinct`~~ retired: named theorem `Filter_distinct` in `std/data/filter.ledger` over `Filtered` | `Distinct(xs)` | `Distinct(Filtered(xs, S))` |
+| ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `idx in Range(k)` | `B(a + idx, nth(xs, idx, d))`, with `nth = x` under a functional `B` |
+| ~~`filter_in`~~ retired: named theorem `Filter_in` in `std/data/filter.ledger` over `Filtered` | `some j in Range(length(xs)): nth(xs, j, {}) = t && t in S` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t` |
+| ~~`filter_out`~~ retired: named theorem `Filter_out` in `std/data/filter.ledger` over `Filtered` | `some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t` | `some j in Range(length(xs)): nth(xs, j, {}) = t && t in S` |
+| ~~`filter_distinct`~~ retired: named theorem `Filter_distinct` in `std/data/filter.ledger` over `Filtered` | `Distinct(xs, {})` | `Distinct(Filtered(xs, S), {})` |
 | ~~`cond_pos`~~ retired: named theorem `cond_pos` in `std/logic/conditional.ledger` | `c` | `cond(c, a, b) = a` |
 | ~~`cond_neg`~~ retired: named theorem `cond_neg` in `std/logic/conditional.ledger` | `!c` | `cond(c, a, b) = b` |
-| `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S` | `P(the(lv, P))` |
+| `the_intro` | `some lv in S: P(lv) && (all lv2 in S: P(lv2) => lv2 = lv)`, at any sort `S`, and a fallback `d` at `S` | `P(the(lv, P, d))` |
 | `comprehend_out` | `t in {x in a: F(x)}` | `t in a && F(t)` |
 | ~~`power_set_in`~~ retired: named theorem `power_set_in` in `std/set/terms.ledger`, over `Power_set(A) = {S in Set(power_set(A)): all x in S: x in A}` | `all x in X: x in A` | `X in power_set(A)` |
 | ~~`power_set_out`~~ retired: named theorem `power_set_out` in `std/set/terms.ledger` | `X in power_set(A)` | `all x in X: x in A` |
@@ -571,8 +563,8 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | ~~`s_union_in`, `s_union_out`~~ retired: named theorems over `S_union` in `std/set/terms.ledger` | `s_union(S)`, and the `some` over the family it names | `S` is `Set (Set T)`, so `s_union(S)` is `Set T` and a member of a member is one `T` |
 | ~~`pair_in`, `pair_out`~~ retired: named theorems over `Pair_set` in `std/set/terms.ledger` | `pair(a, b)`, `pair_set(A, B)`, and the `some` over the two sets it names | `A` is `Set S` and `B` is `Set T`, so `pair_set(A, B)` is `Set (S * T)`, and a member of it is a pair of one `S` first and one `T` second in that order |
 | `all_elim`, `some_intro` | the instance substitution builds, and its witness | the membership premise unified the witness with the binder's element sort, and the substitution renames a binder that would capture it |
-| `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written; the statement with the term substituted and the fact the step reads are compared in the normal form the gate gives every statement, so a rewrite the reducer closes on one side of the step and leaves stuck on the other (`nth(xs, 0)` at a variable sequence against `nth(cons(a, ys), 0)`) is that rewrite, since one normal form is one formula to every other rule |
-| ~~`nth_cons_succ`, `nth_append_left`, `nth_append_right`~~ retired: named theorems in `std/seq/mod.ledger` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
+| `eq_subst` | occurrences of the equal term that denote it | a binder that binds a free variable of the replaced term does not read it, so the body below that binder is left as written; the statement with the term substituted and the fact the step reads are compared in the normal form the gate gives every statement, so a rewrite the reducer closes on one side of the step and leaves stuck on the other (`nth(xs, 0, d)` at a variable sequence against `nth(cons(a, ys), 0, d)`) is that rewrite, since one normal form is one formula to every other rule |
+| ~~`nth_cons_succ`, `nth_append_left`, `nth_append_right`~~ retired: named theorems in `std/seq/mod.ledger` | the premise as the elaborated `Range(n)`, which is `{k in Z: (0 < k || 0 = k) && k < n}`, the equation's own index term, and the sequence the equation reads on the right | `length(xs)` counts the positions `nth` reads, so `k` below it is one of them; the guard is the whole of the law's hypothesis, and the arithmetic it names — `k + 1`, `k`, `length(xs) + k` — is the whole of the rest. Without it the successor law is false at `k = -1`, where it forces `t = nth(xs, -1, d)`; the right append law at `k = -1`, where `length(xs) + k` still points into the first sequence; and the left append law past the first length |
 | ~~`nth_cons_zero`~~ retired: named theorem `nth_cons_zero` in `std/seq/mod.ledger` | the premise as the equality `0 = k` at the equation's own index, and the list the equation reads, which must be a `cons` whose head is the equation's right side | the reducer reads a `cons`'s head at the literal `0` alone, so the equation is that reduction and the guard is the only thing that fixes the index at it; a `nil` or variable list has no head to read, another right side states another equation, and an index the premise fixes elsewhere is the successor law's |
 | ~~`repeat_succ`~~ retired: named theorem `repeat_succ` in `std/seq/mod.ledger` | the count `k` the successor equation adds one to, the repeated entry, and the premise `0 < k || 0 = k` | `repeat(a, k)` is `k` copies of `a` at every count the guard admits, so the sequence one copy longer is the entry consed onto it; at `k = -1` the count opens no copy, so the equation is false there and the guard is the whole of its hypothesis |
 | ~~`repeat_length`~~ retired: named theorem `repeat_length` in `std/seq/mod.ledger` | the count `k` the length equation counts to, and the same premise | `repeat(a, k)` is `k` copies at a non-negative count, so `length` counts exactly `k`; at `k = -1` the sequence is `nil` and its length is `0`, so the unguarded equation states `0 = -1` |
@@ -583,12 +575,12 @@ matches only the connective or quantifier it spells, whose form is the whole of 
 | ~~`gfold_cons`~~ retired | the described value `Gfold_val`, the carrier, operation and identity, the functional-operation premise, and the original `some z in A` premise | the relation `Gfold` and its `the` description replace the rule; `gfold_cons` is a theorem over `Gfold_val` in `std/data/described.ledger` |
 | ~~`gfold_equal`~~ retired | the two folds of the equation, their carrier, operation and identity, and the premise as an equality of the two sequences | retired: named theorem `gfold_equal` in `std/algebra/power.ledger` |
 | ~~`of_fn_length`~~ retired: named theorem `of_fn_length` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `0 < k || 0 = k` | `length(xs) = k` |
-| ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `idx in Range(k)` | `B(a + idx, nth(xs, idx))`, with `nth = x` under a functional `B` |
+| ~~`of_fn_nth`~~ retired: named theorem `of_fn_nth` in `std/data/described.ledger` | `Of_fn(B, a, k, xs)` and `idx in Range(k)` | `B(a + idx, nth(xs, idx, d))`, with `nth = x` under a functional `B` |
 | ~~`filter_in`, `filter_out`~~ retired | the set-indexed `Filtered(xs, S)` and the two membership premises | the membership laws are theorems by data induction in `std/data/filter.ledger` |
-| ~~`filter_distinct`~~ retired | `Distinct(xs)` and the distinctness laws at `Seq (Set (Set Int))` | `Filter_distinct` is a theorem by data induction in `std/data/filter.ledger` |
+| ~~`filter_distinct`~~ retired | `Distinct(xs, {})` and the distinctness laws at `Seq (Set (Set Int))` | `Filter_distinct` is a theorem by data induction in `std/data/filter.ledger` |
 | ~~`cond_pos`~~ retired: named theorem `cond_pos` in `std/logic/conditional.ledger` | the condition the conclusion writes, as the premise states it | the term's first arm is what it is wherever the condition holds; the condition is a formula, so a premise about another one states nothing, and the conclusion's own condition is the whole of what the equation reads |
 | ~~`cond_neg`~~ retired: named theorem `cond_neg` in `std/logic/conditional.ledger` | the premise as the negation of the condition the conclusion writes | the second arm is the term wherever the condition fails, and `!c` is that failure; the condition is not a term, so no equation about one is the premise |
-| `the_intro` | the description `the(lv, P)` the conclusion writes, the binder it binds, and the premise as an elaborated `some` over the description's own sort whose body is `P` conjoint with `all lv2 in S: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2)` would name one of two values; drop existence and it would name nothing; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
+| `the_intro` | the description `the(lv, P, d)` the conclusion writes, the binder it binds, the fallback `d` at the binder's sort, and the premise as an elaborated `some` over the description's own sort whose body is `P` conjoint with `all lv2 in S: P(lv2) => lv2 = lv` | the premise carries existence and uniqueness together, so the value the description names is the only one `P` holds of, and the conclusion is `P` at it. Drop uniqueness and `the(lv, lv = 1 \|\| lv = 2, d)` would name one of two values; drop existence and it would name nothing; and a `P` with no free `lv` would describe a value at large. Each is refused, and nothing else states anything about the term |
 | `well_ordering` | a set term, an element of it, and a floor | the primitive declares `Set Int`, and the gate refuses a set at any other sort |
 | `arith`, `rat_arith`, `ring` | a linear constraint on one variable, and `ring` a polynomial constraint | the primitive declares the number sorts it decides, and the gate refuses the rest |
 
@@ -1231,8 +1223,8 @@ statements. **Reduced:** the landed container form is `Seq` at one step before a
 a declared container over an indexed occurrence (`Bag(Tree(A, k))`) and nested `Seq` steps over an
 indexed occurrence are not emitted and stay outside this item.
 
-A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil)` at
-`Vec(A, 0)`) and emits that fibre's constructor as its fallback. `fold` over an indexed family whose
+A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil, Vec_vnil)` at
+`Vec(A, 0)`) and emits the explicit fallback `Vec_vnil` at that fibre's index. `fold` over an indexed family whose
 step does not need a varying index checks: the emitted helper (`Vec_fold`) takes the index as an
 implicit parameter `{n : ℤ}` and recurses on the constrained tail, and its step binds only the payload
 and accumulator, so no fibre index enters the step. `tests/data/indexed_fibre.ledger` states the
@@ -1441,7 +1433,7 @@ the arm's pattern constructor, and refused otherwise.
 | `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over the index sort (`Int` or the declared sort) first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index; in a mutual block a peer field is bound at its index, and a peer container field binds its index variable (`Seq(Odd(A, k))`) while its container hypothesis belongs to the joint principle, since the per-sort motive ranges over the target sort | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
 | `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
-| `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x)) = F(a)` |
+| `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x), a) = F(a)` |
 
 A constructor is its fields, so two applications of one constructor are one term exactly where every
 field is, and two constructors construct different terms. That is `X_inj` and `X_disjoint` without a
@@ -1495,7 +1487,7 @@ of a class, from `Quot.exists_rep` and `Classical.choice` — the choice every d
 already emits as `Classical.choose` — so the representative adds no `axiom`, no primitive and no rule.
 The one new rule,
 `quotient_lift`, states the computation of a function on the quotient lifted from a term family `F(x)`
-that respects `Rel`: the description `the(y, some x in Base: q(a) = q(x) && y = F(x))` is `F(a)`, and
+that respects `Rel`: the description `the(y, some x in Base: q(a) = q(x) && y = F(x), a)` is `F(a)`, and
 its emitted proof builds the lifted function with `Quot.lift`. No function is quantified over and no
 lambda is added to the surface; the rule is first-order and sound because Lean's `Quot.lift`
 constructs the value.
@@ -1788,7 +1780,7 @@ hypothesis it assumes. A recursive call the arm writes into a statement is refus
 What the form still does not reach is a list-*producing* map: a definition that returns a declared
 sort takes values only, so `def Map(R/2, l : List) : List` is refused (`Map is a predicate parameter,
 and a definition takes values`, `tests/refusals/function_predicate_parameter.ledger`), and its arm
-would stand on a description term at the element sort, which `the(y, …)` now is
+would stand on a description term at the element sort, which `the(y, …, d)` now is
 (`tests/machinery/described_at_a_datum.ledger`). The relation form carries the length law today.
 
 #### Inductively defined relations
@@ -1936,7 +1928,7 @@ justification, and none adds a rule or a trusted item:
 | a lexicographic measure | `def Ack(m : Int, n : Int) : Int decreasing (m, n) = match m with \| nonpos => … \| succ(j) => …` | `def Ack (m : ℤ) (n : ℤ) : ℤ := … termination_by ((m).toNat, (n).toNat) decreasing_by all_goals (first \| (simp_wf; omega) \| (simp_wf; rw [Int.toNat_lt_toNat (by omega)]; omega))` | the kernel proves each call below the arm lexicographically: at the first position where the components differ, the call's component is nonnegative and below the arm's, with the earlier positions equal; a finite product of `Z≥0` under `<` is well-founded, so the lexicographic order on it is, and Lean's `termination_by` takes the same pair |
 | a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
 | a measure into a declared sort | `def Leaves(t : Tree) : Int decreasing Size(t)`, where `def Size(t : Tree) : Int = match t with \| leaf => 0 \| node(l, x, r) => 1 + Size(l) + Size(r)`, and a tuple `decreasing (Size(t), n)` or a `Max`-valued arm `1 + Max(Depth(l), Depth(r))` | `termination_by (Size t).toNat decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))`, a tuple `termination_by ((Size t).toNat, (n).toNat)` with `decreasing_by` also unfolding `Size` and closing both positions through `ledger_sizes`, and beside `Size`'s own `def` the theorem `theorem Size_nonneg {α : Type} (t : Datatype.Tree α) : 0 ≤ Size t := by induction t with \| leaf => … \| node l ih_l x r ih_r => simp only [Size]; omega` (a conditional arm by `split_ifs <;> omega`) | the kernel unfolds the measure definition's equations at the arm and at each call, splits any conditional from another definition's unfolded equation and assumes its branch condition, and proves body nonnegativity and `Size(call) < Size(arm)` — or each tuple position lexicographically — over the residual sizes, each nonnegative by the arms; `Z` under `<` is not well-founded, so Lean's measure is the size's `toNat` and `Size_nonneg` is what makes the two the same fact — Lean's obligation is read through the same `omega` arithmetic, and no nonnegativity is assumed: it is proved from the equations |
-| a described term at a sort | `the(y, P)` at any sort `T` with a default, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else default)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the sort's default where it does not |
+| a described term at a sort | `the(y, P, d)` at any first-order sort `T` with an explicit fallback `d : T`, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys), nil)`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else d)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P, d))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the explicit fallback `d` where it does not |
 | a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)`, and an indexed column `relation All(n : Nat, v : Vec(A, n)) = \| all_nil: All(Nat_zero, Vec_vnil) \| all_cons(a : A, n : Nat, v : Vec(A, n)): All(n, v) => All(Nat_succ(n), Vec_vcons(a, v))` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …`, and `inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where \| all_nil : … \| all_cons : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; an indexed column binds its index to the relation's earlier index columns and Lean checks the same dependent `All.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
@@ -2141,7 +2133,7 @@ element sort: its `D`, `C` and two sequences take the sort their first use pins,
 two counts' non-negativity, because a length is non-negative only at a sort a formula names
 (§ below); `Card_append` is its `Set Int` reading, where `Length_nonneg` is the premise.
 `Card_eq` reads the two counts of `Card` without naming an enumeration;
-`Distinct(xs)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k)` and `nth(xs, j)` equal only
+`Distinct(xs, d)` in `std/seq/mod.ledger` is repeat-freedom — `nth(xs, k, d)` and `nth(xs, j, d)` equal only
 at `k = j` — and `Distinct_bound` bounds such a sequence by the count of any enumeration of the set
 its entries lie in, so `Pigeonhole` repeats one entry at two increasing indices when `n + 1` entries
 lie in a set counted `n`, and `Card_of_unique` reads the bound both ways since `Card_of`'s fourth
@@ -2210,7 +2202,7 @@ count law under a product, and `Existence_positive` returns a witness whose entr
 
 `std/algebra/power.ledger` defines the group power by the stated measure
 `PowG(A, O, e, g, k)`: `e` at `k <= 0`, and at a successor the described value
-`the(pval, pval in A && [PowG(A, O, e, g, m), g, pval] in O)`. `PowG(A, O, e, g, k)` is the
+`the(pval, pval in A && [PowG(A, O, e, g, m), g, pval] in O, {})`. `PowG(A, O, e, g, k)` is the
 left-associated product of `k` copies of `g` under `O`, read inside the carrier `A`. The five laws
 are ledger proofs and cite no Lean theorem: `PowG_zero` reduces, `PowG_nonpos` reads
 `repeat_nonpos`, and `PowG_succ_eq`, `PowG_succ_mem_op` and `PowG_exp` read the measure equation and
@@ -2294,17 +2286,16 @@ own: `seq_induction` and `cons_inj` are retired (`rules` then 69 → 67; the lat
 two additions take it to 38, `docs/plan/expressiveness-next3.md` §Final tally).
 
 With the declaration, the structural laws of the sequence sort are lemmas or imports, not
-axioms. `nth` is total on every `Seq T`: the kernel reduces `nth(nil, i)` to the element sort's
-default, `nth(cons(t, xs), 0)` to `t`, and `nth(cons(t, xs), n)` to `nth(xs, n - 1)` for a
-literal `n > 0`, and keeps a `cons` at any other index as written. That default is the third
-argument of the `nth` definition, so the emitter writes a `nth` whose third argument is the empty
-set — the default element of a set sort — as Lean's `default`: a `{}` the tree writes there and the
-keyword's own default are one term. The guarded
-successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1) = nth(xs, k)`
+axioms. `nth` is total on every `Seq T` through the caller's explicit fallback `d : T`: the kernel reduces
+`nth(nil, i, d)` to `d`, `nth(cons(t, xs), 0, d)` to `t`, and `nth(cons(t, xs), n, d)` to
+`nth(xs, n - 1, d)` for a literal `n > 0`, and keeps a `cons` at any other index as written. The
+third argument is written at the element sort at every first-order sort, with no `Inhabited`
+instance needed. The guarded
+successor law `k in Range(length(xs)) => nth(cons(t, xs), k + 1, d) = nth(xs, k, d)`
 is `Nth_succ` in `std/seq/mod.ledger`, proved there from the named theorem `nth_cons_succ`, which emits the
 `List` recursion `List.getElem_cons_succ` under the same guard; the zero law
-`0 = k => nth(cons(t, xs), k) = t` is `Nth_zero_guarded` there, proved from the named theorem
-`nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.nth` already computes.
+`0 = k => nth(cons(t, xs), k, d) = t` is `Nth_zero_guarded` there, proved from the named theorem
+`nth_cons_zero`, which emits the guard's direction and the reduction `Ledger.seq_nth` already computes.
 
 `data_inj` is what makes the sort free rather than merely inductive: it reads
 `cons(a, xs) = cons(b, ys)` as `a = b && xs = ys`, so an equation of two spines is an equation of
@@ -2313,7 +2304,7 @@ it inverts an `=` and not a membership: `pair_out` and `comprehend_out` turn a m
 `some`, which is a witness no step identifies with a component in hand. `certify` emits it as the
 prelude's `Ledger.seq_cons_injective`, which is `List.cons.injEq`, so Lean's own constructor law is
 what is checked and the ledger states nothing Lean does not. What it does not give is the other
-direction of the spine law: `nth(xs, i)` at a variable sequence is kept by the reducer, and a
+direction of the spine law: `nth(xs, i, d)` at a variable sequence is kept by the reducer, and a
 symbolic index reads no entry, so a sequence cannot be read back field-wise from
 `length(xs) = n` — the equation of two spines is the half of that law this kernel has, and a literal
 index reads one entry at a time.
@@ -2369,7 +2360,7 @@ Every construct here is the general case of one already in the language: `of_fn`
 per index where `cons` writes one entry, and `powers` names the iterate `repeat` cannot. `filter`
 reads its entries by the formula the caller writes and drops the rest, so an empty selection is `nil`:
 the edge case is the former's own reduction and the two membership laws, not a branch in a consumer. A
-description is the third: `the(lv, P)` has one rule and no edge case of its own, since existence and
+description is the third: `the(lv, P, d)` has one rule and no edge case of its own, since existence and
 uniqueness are `the_intro`'s premise — a formula that holds at two values, or at none, is a premise
 no step can supply rather than a case the term carries. The
 edge cases belong to the construct's own definition — an empty count, an empty family — and never
@@ -2406,15 +2397,15 @@ the diagonal membership lemmas `Eq_refl_member`, `Eq_refl_member_set` and `Eq_so
 
 `std/data/described.ledger` writes a description at `Seq (Set A)`, and it is not the only
 module that writes one away from `Z`: `std/set/cardinality.ledger`'s `Removed(ys, n, d) :
-Seq (Set Int)` is `the(xs, Removed_rel(ys, n, d, xs))`. In `described.ledger`
+Seq (Set Int)` is `the(xs, Removed_rel(ys, n, d, xs), nil)`. In `described.ledger`
 `relation Filter(S : Set (Set A), xs : Seq (Set A), ys : Seq (Set A))` is
 the filtered sequence as a relation of three columns — the set, and the two sequences at its element
 sort `Set A` — with the empty clause, the kept head assuming `x in S`, and the dropped head
 assuming `!(x in S)`, and `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set
-A) = the(ys, Filter(S, xs, ys))` is the term `the` names. The element is `Set A`, one set above the
+A) = the(ys, Filter(S, xs, ys), nil)` is the term `the` names. The element is `Set A`, one set above the
 sequence declaration's carrier, and not the carrier: the columns are a scheme, so this one copy
 serves `Seq (Set Int)` at `A := Int` and `Seq (Set (Set Int))` at `A := Set Int`, and the element is
-a set because `nth`'s read past the end needs a default value a bare carrier has no instance for.
+a set so one filter relation serves the set-valued sequence sorts, with the explicit fallback `nil`.
 The set is a column and not a
 relation parameter: a parameter is applied and a column holds a term, so a filter over a set a proof
 binds is one description at that set. `Filter_total`, `Filter_nil`, `Filter_case` and `Filter_unique`
@@ -2595,7 +2586,7 @@ product       := atom ("*" atom)*
 atom          := "{}" | "{" name "in" term ":" formula "}"
                | "power_set(" term ")" | "(" term ")" | "Z" | "Rat" | "Real" | "Complex" | "Any"
                | "Seq" ("(" sort ")")? | "nil" | "cons(" term "," term ")"
-               | "product(" term ")" | "length(" term ")" | "nth(" term "," term ")"
+               | "product(" term ")" | "length(" term ")" | "nth(" term "," term "," term ")"
                | "append(" term "," term ")" | "[" (term ("," term)*)? "]"
                | "fold(" term "," term "," name "," name "," term ")"
                | "match" term "with" ("|" name ("(" name ("," name)* ")")? "=>" term)+
@@ -2822,7 +2813,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a `from:` naming a module the root has not built | `\`from: <source>\` names module <module>, and <dir> has not built it` |
 | a lemma with both a `proof:` and a `source:`, in either order | `<name> carries both a proof and a source, and a lemma is one or the other` |
 | a `nil` at an element sort no line pins | `` `nil` has no element sort pinned: `?n` is unsolved, and no name in scope is read at it... `` |
-| `nth` at an element sort with no `Inhabited` instance (`Any`, a declared carrier, a declared sort with no finite default) | `` `nth` reads an element of Any, and Lean has no `Inhabited Any` instance ... `` |
+| a missing fallback in `nth` or `the` | `` `nth(xs, i, d)` takes a sequence, an index and an explicit fallback `d` ``; `` `the(x, F, d)` takes a variable, a formula and an explicit fallback `d` `` |
 | a lemma with neither a `proof:` nor a `source:` | `a declaration was expected` |
 | a lambda term or a parameter whose sort is a function `Int -> Int` | `a declaration was expected` |
 | a term-family parameter `f/1` used in a term position | `f is not a set` |

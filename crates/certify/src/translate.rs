@@ -21,8 +21,6 @@ pub(crate) fn builtin(name: &str) -> Option<&'static str> {
 pub struct Collected {
     folds: usize,
     types: BTreeSet<u32>,
-    /// The type parameters `Ledger.nth` reads, which need `Inhabited` for its default element.
-    inhabited: BTreeSet<u32>,
     parameters: BTreeMap<Name, Vec<Option<Sort>>>,
     /// One Lean type variable per sort name that is a type and not a carrier.
     opaque: BTreeMap<Name, u32>,
@@ -53,21 +51,6 @@ impl Collected {
         self.opaque.insert(name.clone(), index);
         self.types.insert(index);
         index
-    }
-
-    /// The type parameters an `Inhabited` binder is added for, because `nth` needs one.
-    pub fn inhabited(&self) -> &BTreeSet<u32> {
-        &self.inhabited
-    }
-
-    /// Note that `nth` reads an element of this sequence sort, so an unresolved element sort gets
-    /// the `Inhabited` instance the default element needs.
-    fn reads_nth(&mut self, sorts: &mut Sorts, sequence: &Sort) {
-        if let Sort::Seq(element) = sorts.find(sequence)
-            && let Sort::Var(index) = sorts.find(&element)
-        {
-            self.inhabited.insert(index);
-        }
     }
 
     /// The sort each argument of a predicate parameter is applied at, if it is applied at all.
@@ -648,7 +631,7 @@ impl<'a> Ctx<'a> {
             Term::Call(name, fields)
                 if name == "Nth" && self.env.function(name).is_some() && fields.len() == 3 =>
             {
-                self.nth_text(&fields[0], &fields[1], Some(&fields[2]))?
+                self.nth_text(&fields[0], &fields[1], &fields[2])?
             }
             Term::Call(name, fields) if self.env.function(name).is_some() => {
                 let signature = self
@@ -903,7 +886,7 @@ impl<'a> Ctx<'a> {
                     format!("(Ledger.length{})", self.argument(inner, &sequence)?)
                 }
             }
-            Term::Nth(list, index) => self.nth_text(list, index, None)?,
+            Term::Nth(list, index, fallback) => self.nth_text(list, index, fallback)?,
             Term::Append(left, right) => {
                 let element = self.own(left)?;
                 let other = self.own(right)?;
@@ -1024,7 +1007,7 @@ impl<'a> Ctx<'a> {
                 let body = self.beneath(&bind.var, |ctx| ctx.formula(&bind.body))?;
                 format!("{{{} ∈ {} | {}}}", bind.var, set, body)
             }
-            Term::The(described) => {
+            Term::The(described, fallback) => {
                 let body = self.beneath(&described.var, |ctx| ctx.formula(&described.body))?;
                 let var = described.var.as_str();
                 let other = format!("«{var}#the»");
@@ -1041,7 +1024,7 @@ impl<'a> Ctx<'a> {
                         "∀ {other}, {other} ∈ {set} → (((fun {var} => ({body})) {other}) → ({other} = {var}))"
                     )
                 };
-                let fallback = self.default_of(&at)?;
+                let fallback = self.term(fallback, &at)?;
                 format!(
                     "(if «the:h» : (∃ {var} : {sort_text}, {var} ∈ {set} ∧ (({body}) ∧ {unique})) then \
                      Classical.choose «the:h» else {fallback})"
@@ -1691,166 +1674,32 @@ impl<'a> Ctx<'a> {
         Ok((own != *at && own.at_most(at)).then_some(own))
     }
 
-    /// The empty set at an element sort: Lean's own `∅`, which a `nth` default at a set element
-    /// sort reduces to by the instance, so a written `{}` and a keyword default stay one term.
+    /// The empty set at an element sort: Lean's own `∅`.
     fn empty_set(&mut self, element: &Sort) -> Result<String, String> {
         Ok(format!("(∅ : Set {})", self.sort_argument(element)?))
     }
 
-    /// A `nth` as Lean text, its third argument the element sort's default written `default`, or
-    /// the pin's `Ledger.seq_nth` when the tree defines none.
-    fn nth_text(
-        &mut self,
-        list: &Term,
-        index: &Term,
-        default: Option<&Term>,
-    ) -> Result<String, String> {
+    /// A `nth` as Lean text, the pin's `Ledger.seq_nth` when the tree defines none.
+    fn nth_text(&mut self, list: &Term, index: &Term, fallback: &Term) -> Result<String, String> {
         let sequence = self.own(list)?;
+        let Sort::Seq(element) = self.sorts.find(&sequence) else {
+            return Err(format!("`nth` reads {sequence}, and not a sequence"));
+        };
+        let element = self.sorts.find(&element);
+        let fallback = self.argument(fallback, &element)?;
         if self.env.function("Nth").is_some() {
-            let Sort::Seq(element) = self.sorts.find(&sequence) else {
-                return Err(format!("`nth` reads {sequence}, and not a sequence"));
-            };
-            let element = self.sorts.find(&element);
-            // A written `{}` is that default too; only `default` needs the sort inhabited.
-            let fallback = match default {
-                Some(written) if !is_the_empty_set(written) => self.argument(written, &element)?,
-                _ => {
-                    self.collected.reads_nth(self.sorts, &sequence);
-                    "default".to_owned()
-                }
-            };
             Ok(format!(
-                "({}{}{} {fallback})",
+                "({}{}{}{fallback})",
                 self.spell("Nth"),
                 self.argument(list, &sequence)?,
                 self.argument(index, &Sort::Int)?
             ))
         } else {
-            self.collected.reads_nth(self.sorts, &sequence);
             Ok(format!(
-                "(Ledger.seq_nth{}{})",
+                "(Ledger.seq_nth{}{}{fallback})",
                 self.argument(list, &sequence)?,
                 self.argument(index, &Sort::Int)?
             ))
-        }
-    }
-
-    /// A default value of a settled sort, for the fallback arm of a description term.
-    fn default_of(&mut self, sort: &Sort) -> Result<String, String> {
-        match self.sorts.find(sort) {
-            Sort::Int | Sort::Rat | Sort::Real | Sort::Complex => {
-                Ok(format!("(0 : {})", self.sort(sort)?))
-            }
-            Sort::Set(inner) => {
-                let element = self.sorts.find(&inner);
-                self.empty_set(&element)
-            }
-            Sort::Seq(inner) => {
-                let element = self.sort_argument(&inner)?;
-                Ok(format!("([] : List {element})"))
-            }
-            Sort::Product(left, right) => {
-                let first = self.default_of(&left)?;
-                let second = self.default_of(&right)?;
-                Ok(format!("({first}, {second})"))
-            }
-            Sort::Applied(name, arguments) => {
-                let Some(data) = self.env.datatype(&name) else {
-                    return Err(format!(
-                        "a description at {name} has no default value for its fallback arm"
-                    ));
-                };
-                let constructor = data
-                    .constructors
-                    .iter()
-                    .find(|constructor| constructor.fields.is_empty())
-                    .ok_or_else(|| {
-                        format!("a description at {name} has no default value for its fallback arm")
-                    })?;
-                let block = self.datatypes(&data.name);
-                let head = data.emitted_name();
-                let _ = arguments;
-                Ok(format!("{block}.{head}.{}", constructor.name))
-            }
-            Sort::Indexed(name, _, terms) => {
-                let Some(data) = self.env.datatype(&name) else {
-                    return Err(format!(
-                        "a description at {name} has no default value for its fallback arm"
-                    ));
-                };
-                let indices = &terms[data.value_params.len().min(terms.len())..];
-                let index_text = indices
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let constructor = data
-                    .constructors
-                    .iter()
-                    .find(|constructor| {
-                        constructor.fields.is_empty()
-                            && constructor.constraints.len() == indices.len()
-                            && constructor
-                                .constraints
-                                .iter()
-                                .zip(indices)
-                                .all(|(constraint, index)| {
-                                    kernel::sort::index_equal(
-                                        &kernel::sort::normalize_index(&constraint.value),
-                                        &kernel::sort::normalize_index(index),
-                                    )
-                                })
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "a description at {name} has no default value at index {index_text} for \
-                             its fallback arm"
-                        )
-                    })?;
-                let block = self.datatypes(&data.name);
-                let head = data.emitted_name();
-                Ok(format!("{block}.{head}.{}", constructor.name))
-            }
-            Sort::Opaque(name) => {
-                let Some(data) = self.env.datatype(&name) else {
-                    return Err(format!(
-                        "a description at {name} has no default value for its fallback arm"
-                    ));
-                };
-                let field = data
-                    .constructors
-                    .first()
-                    .ok_or_else(|| format!("{name} has no constructor to default"))?
-                    .clone();
-                let mut parts = Vec::new();
-                for field_sort in &field.fields {
-                    let field_sort = sort_name(&field_sort.sort)?;
-                    parts.push(self.default_of(&field_sort)?);
-                }
-                let head = if data.builtin() {
-                    if parts.is_empty() {
-                        "[]".to_owned()
-                    } else {
-                        format!("List.cons {}", parts.join(" "))
-                    }
-                } else {
-                    let block = self.datatypes(&name);
-                    let rendered = data.emitted_name().to_owned();
-                    format!("{block}.{rendered}.{}", field.name)
-                };
-                Ok(format!(
-                    "({head}{})",
-                    if parts.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" {}", parts.join(" "))
-                    }
-                ))
-            }
-            Sort::Any | Sort::Var(_) => Err(format!(
-                "a description at {} has no default value for its fallback arm",
-                self.sorts.find(sort)
-            )),
         }
     }
 
@@ -2092,19 +1941,6 @@ impl<'a> Ctx<'a> {
     /// The type parameters collected so far.
     pub fn collected_types(&self) -> &BTreeSet<u32> {
         self.collected.types()
-    }
-
-    /// The type parameters an `Inhabited` binder is added for: the element variable is noted when
-    /// `nth` reads it and a later use may pin it, so each is resolved to the sort it ended at, and one
-    /// pinned to a named sort needs none, because Lean has that instance.
-    pub fn collected_inhabited(&mut self) -> BTreeSet<u32> {
-        let held: Vec<u32> = self.collected.inhabited().iter().copied().collect();
-        held.into_iter()
-            .filter_map(|index| match self.sorts.find(&Sort::Var(index)) {
-                Sort::Var(resolved) => Some(resolved),
-                _ => None,
-            })
-            .collect()
     }
 
     /// The sorts a predicate parameter's arguments were collected at.
@@ -2548,21 +2384,6 @@ fn refuse_set_or_number(term: &Term) -> String {
     format!(
         "`{term}` is a set or a number and the elaboration fixed neither, so no operator has a sort"
     )
-}
-
-/// Whether a term is the empty set: the bare former, the `#default` an unsolved element sort
-/// leaves, the tree's `Empty_set` definition, or that definition unfolded — the comprehension over
-/// a whole universe whose condition is `false`. The element default of a set sort is this term.
-fn is_the_empty_set(term: &Term) -> bool {
-    match term {
-        Term::Empty => true,
-        Term::Opaque(name) => name == kernel::notations::DEFAULT_TERM,
-        Term::Call(name, args) => name == "Empty_set" && args.is_empty(),
-        Term::Comprehend(bind) => {
-            matches!(&bind.set, Term::Universe(_)) && bind.body == ast::Formula::falsum().boxed()
-        }
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -3261,12 +3082,12 @@ mod tests {
         assert_eq!(
             text(
                 &eq(
-                    Term::Nth(xs().boxed(), int_literal(0).boxed()),
+                    Term::Nth(xs().boxed(), int_literal(0).boxed(), Term::Int(0).boxed()),
                     int_literal(1)
                 ),
                 &scope
             ),
-            "(Ledger.seq_nth xs (0 : ℤ)) = (1 : ℤ)"
+            "(Ledger.seq_nth xs (0 : ℤ) (0 : ℤ)) = (1 : ℤ)"
         );
         assert_eq!(
             text(&eq(Term::Append(xs().boxed(), xs().boxed()), xs()), &scope),
@@ -3299,12 +3120,12 @@ mod tests {
         assert_eq!(
             text(
                 &eq(
-                    Term::Nth(var("xs").boxed(), var("k").boxed()),
+                    Term::Nth(var("xs").boxed(), var("k").boxed(), Term::Int(0).boxed()),
                     int_literal(0)
                 ),
                 &[("xs", seq(int())), ("k", int())]
             ),
-            "(Ledger.seq_nth xs k) = (0 : ℤ)"
+            "(Ledger.seq_nth xs k (0 : ℤ)) = (0 : ℤ)"
         );
     }
 

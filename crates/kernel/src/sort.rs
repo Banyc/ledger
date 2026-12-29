@@ -83,17 +83,6 @@ impl Sort {
         self.row().is_some_and(|row| row.ordered)
     }
 
-    /// Whether Lean holds an `Inhabited` instance for the sort, so a total read at an index has a
-    /// default to reach: a row's bit, and a set and a sequence build one from their element. A carrier
-    /// and `Any` are `axiom`s, so `nth` at one has no default.
-    pub fn inhabited(&self) -> bool {
-        match self {
-            Sort::Set(_) | Sort::Seq(_) => true,
-            Sort::Product(left, right) => left.inhabited() && right.inhabited(),
-            other => other.row().is_some_and(|row| row.inhabited),
-        }
-    }
-
     /// How far up the number tower a sort sits, or `None` when it is not a number.
     fn rank(&self) -> Option<u8> {
         self.row().and_then(|row| row.rank)
@@ -1091,8 +1080,8 @@ mod tests {
         }
     }
 
-    /// `A * B` is one sort: it unifies its two components in order, nests to the right, is inhabited
-    /// when both components are, holds `Real` on either side, and is not a number.
+    /// `A * B` is one sort: it unifies its two components in order, nests to the right, holds
+    /// `Real` on either side, and is not a number.
     #[test]
     fn a_product_sort_unifies_its_two_components() {
         let mut sorts = Sorts::default();
@@ -1111,11 +1100,6 @@ mod tests {
         assert!(
             Sort::Product(Box::new(Sort::Int), Box::new(Sort::Real)).has_real(),
             "a product holds `Real` on either side"
-        );
-        assert!(pair().inhabited());
-        assert!(
-            !Sort::Product(Box::new(Sort::Int), Box::new(Sort::Any)).inhabited(),
-            "a product is inhabited when both components are"
         );
         assert_eq!(
             Sort::Product(Box::new(pair()), Box::new(Sort::Int)).to_string(),

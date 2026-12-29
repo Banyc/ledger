@@ -365,7 +365,11 @@ impl IndexNormalizer {
             Term::Cons(head, tail) => Term::Cons(term_at(head).boxed(), term_at(tail).boxed()),
             Term::Product(inner) => Term::Product(term_at(inner).boxed()),
             Term::Length(inner) => Term::Length(term_at(inner).boxed()),
-            Term::Nth(list, index) => Term::Nth(term_at(list).boxed(), term_at(index).boxed()),
+            Term::Nth(list, index, fallback) => Term::Nth(
+                term_at(list).boxed(),
+                term_at(index).boxed(),
+                term_at(fallback).boxed(),
+            ),
             Term::Append(left, right) => {
                 Term::Append(term_at(left).boxed(), term_at(right).boxed())
             }
@@ -399,10 +403,13 @@ impl IndexNormalizer {
                     body: entry.body.clone(),
                 }),
             ),
-            Term::The(described) => Term::The(Box::new(ast::FBind {
-                var: described.var.clone(),
-                body: described.body.clone(),
-            })),
+            Term::The(described, fallback) => Term::The(
+                Box::new(ast::FBind {
+                    var: described.var.clone(),
+                    body: described.body.clone(),
+                }),
+                term_at(fallback).boxed(),
+            ),
             Term::Cond(condition, first, second) => Term::Cond(
                 condition.clone(),
                 term_at(first).boxed(),
@@ -1488,9 +1495,14 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(right, named);
         }
         Term::SUnion(inner) => collect_term(inner, named),
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             collect_term(head, named);
             collect_term(tail, named);
+        }
+        Term::Nth(list, index, fallback) => {
+            collect_term(list, named);
+            collect_term(index, named);
+            collect_term(fallback, named);
         }
         Term::Repeat(head, count) => {
             collect_term(head, named);
@@ -1517,7 +1529,10 @@ fn collect_term(term: &Term, named: &mut BTreeSet<Name>) {
             collect_term(sequence, named);
             collect_formula(&entry.body, named);
         }
-        Term::The(described) => collect_formula(&described.body, named),
+        Term::The(described, fallback) => {
+            collect_formula(&described.body, named);
+            collect_term(fallback, named);
+        }
         Term::Cond(condition, first, second) => {
             collect_formula(condition, named);
             collect_term(first, named);
@@ -1825,11 +1840,15 @@ fn resolve_term_patterns(
         | Term::PairSet(a, b)
         | Term::Pair(a, b)
         | Term::Cons(a, b)
-        | Term::Nth(a, b)
         | Term::Append(a, b)
         | Term::Repeat(a, b) => {
             resolve_term_patterns(a, scope, data);
             resolve_term_patterns(b, scope, data);
+        }
+        Term::Nth(a, b, fallback) => {
+            resolve_term_patterns(a, scope, data);
+            resolve_term_patterns(b, scope, data);
+            resolve_term_patterns(fallback, scope, data);
         }
         Term::Power(inner)
         | Term::Universe(inner)
@@ -1864,10 +1883,11 @@ fn resolve_term_patterns(
             remove_binder(&mut inner, &entry.var);
             resolve_formula_patterns(&mut entry.body, &inner, data);
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
             let mut inner = scope.clone();
             remove_binder(&mut inner, &described.var);
             resolve_formula_patterns(&mut described.body, &inner, data);
+            resolve_term_patterns(fallback, scope, data);
         }
         Term::Cond(condition, first, second) => {
             resolve_formula_patterns(condition, scope, data);

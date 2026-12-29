@@ -1,15 +1,10 @@
-//! `nth`, `append`, `repeat` elaborated to the definitions in scope, their fallback kept
-//! otherwise. `nth` supplies the element sort's default for the definition's third argument.
+//! `nth`, `append`, `repeat` elaborated to the definitions in scope, their arguments kept
+//! otherwise. The caller writes every fallback.
 
 use ast::{Atom, Bind, FBind, FoldBind, Formula, FormulaLet, MatchArm, TBind, Term, TermLet};
 
 use crate::env::{Env, Recorded};
-use crate::sort::{Sort, Sorts};
-
-/// The placeholder a keyword `nth` at an unsolved element sort takes as the definition's third
-/// argument. It is not a surface name: its sort is the fresh sort of whatever element context pins,
-/// and the emitter renders the keyword's own default, never this marker.
-pub const DEFAULT_TERM: &str = "#default";
+use crate::sort::Sorts;
 
 /// The formula with every keyword form a definition in scope elaborates to that definition's
 /// application.
@@ -189,28 +184,14 @@ pub fn term(
                 Term::Length(inner.boxed())
             }
         }
-        Term::Nth(list, index) => {
+        Term::Nth(list, index, fallback) => {
             let list = term(list, env, sorts, recorded)?;
             let index = term(index, env, sorts, recorded)?;
+            let fallback = term(fallback, env, sorts, recorded)?;
             if env.function("Nth").is_some() {
-                let at = recorded
-                    .term(given, sorts)
-                    .ok_or_else(|| "the element sort of `nth` was not recorded".to_owned())?;
-                match env.default_element(&at) {
-                    Some(default) => Term::Call("Nth".to_owned(), vec![list, index, default]),
-                    None if matches!(at, Sort::Var(_)) => Term::Call(
-                        "Nth".to_owned(),
-                        vec![list, index, Term::Opaque(DEFAULT_TERM.to_owned())],
-                    ),
-                    None => {
-                        return Err(format!(
-                            "the `nth` keyword reads an element of {at}, which has no written \
-                             default; write Nth(xs, k, d) with a default"
-                        ));
-                    }
-                }
+                Term::Call("Nth".to_owned(), vec![list, index, fallback])
             } else {
-                Term::Nth(list.boxed(), index.boxed())
+                Term::Nth(list.boxed(), index.boxed(), fallback.boxed())
             }
         }
         Term::Append(left, right) => {
@@ -258,10 +239,13 @@ pub fn term(
                 body: formula(&entry.body, env, sorts, recorded)?.boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: formula(&described.body, env, sorts, recorded)?.boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: formula(&described.body, env, sorts, recorded)?.boxed(),
+            }),
+            term(fallback, env, sorts, recorded)?.boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             Box::new(formula(condition, env, sorts, recorded)?),
             term(first, env, sorts, recorded)?.boxed(),
@@ -299,8 +283,8 @@ pub fn term(
 }
 
 /// The term with the keyword `append` and `repeat` applications a definition in scope made calls,
-/// before any sort is known: those two take the keyword's own arguments, so no sort is needed to
-/// elaborate them. `nth` waits for the sort that fixes its default.
+/// before any sort is known: the keyword takes the caller.s own arguments, so no sort is needed to
+/// elaborate it.
 pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
     match _given {
         Term::Var(name) => Term::Var(name.clone()),
@@ -403,9 +387,10 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
                 Term::Length(inner.boxed())
             }
         }
-        Term::Nth(list, index) => Term::Nth(
+        Term::Nth(list, index, fallback) => Term::Nth(
             shorthand_term(list, env).boxed(),
             shorthand_term(index, env).boxed(),
+            shorthand_term(fallback, env).boxed(),
         ),
         Term::Append(left, right) => {
             let left = shorthand_term(left, env);
@@ -452,10 +437,13 @@ pub fn shorthand_term(_given: &Term, env: &Env) -> Term {
                 body: Box::new(shorthand_formula(&entry.body, env)),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: Box::new(shorthand_formula(&described.body, env)),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: Box::new(shorthand_formula(&described.body, env)),
+            }),
+            shorthand_term(fallback, env).boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             Box::new(shorthand_formula(condition, env)),
             shorthand_term(first, env).boxed(),

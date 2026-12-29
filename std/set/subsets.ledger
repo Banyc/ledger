@@ -56,7 +56,7 @@ use crate::algebra::ring_basic::Eq_symm;
 use crate::algebra::ring_basic::Eq_trans;
 
 def Sub(xs : Seq (Set Int), j : Int) =
-  {x in power_set(Z): some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k)}
+  {x in power_set(Z): some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(j, k)}
 
 lemma Range_below(k : Int, n : Int):
   given 1: k in Range(n)
@@ -119,7 +119,7 @@ lemma Sub_in_power(xs : Seq (Set Int), j : Int):
   proof:
     1. all x in Sub(xs, j): x in power_set(Z) by all_intro
       2. x in Sub(xs, j) by intro
-      3. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k) by comprehend_out(2)
+      3. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(j, k) by comprehend_out(2)
       4. x in power_set(Z) by and_elim_l(3)
       end
     5. Sub(xs, j) in power_set(power_set(Z)) by z_in
@@ -128,20 +128,20 @@ lemma Sub_in_power(xs : Seq (Set Int), j : Int):
 # came from, so a caller that knows which entries an enumeration holds knows it of the subset.
 lemma Sub_read(xs : Seq (Set Int), j : Int, x : Set Int):
   given 1: x in Sub(xs, j)
-  prove: some k in Range(length(xs)): nth(xs, k) = x
+  prove: some k in Range(length(xs)): nth(xs, k, {}) = x
   proof:
-    2. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k) by comprehend_out(1)
-    3. some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k) by and_elim_r(2)
-    4. some k in Range(length(xs)): nth(xs, k) = x by some_elim(3)
-      5. k in Range(length(xs)) && (nth(xs, k) = x && Bit(j, k)) by witness(3)
+    2. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(j, k) by comprehend_out(1)
+    3. some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(j, k) by and_elim_r(2)
+    4. some k in Range(length(xs)): nth(xs, k, {}) = x by some_elim(3)
+      5. k in Range(length(xs)) && (nth(xs, k, {}) = x && Bit(j, k)) by witness(3)
       6. k in Range(length(xs)) by and_elim_l(5)
-      7. nth(xs, k) = x && Bit(j, k) by and_elim_r(5)
-      8. nth(xs, k) = x by and_elim_l(7)
-      9. some k in Range(length(xs)): nth(xs, k) = x by some_intro(6, 8) [k]
+      7. nth(xs, k, {}) = x && Bit(j, k) by and_elim_r(5)
+      8. nth(xs, k, {}) = x by and_elim_l(7)
+      9. some k in Range(length(xs)): nth(xs, k, {}) = x by some_intro(6, 8) [k]
       end
 
 lemma Sub_member(xs : Seq (Set Int), j : Int, x : Set Int):
-  given 1: some k in Range(length(xs)): nth(xs, k) = x && Bit(j, k)
+  given 1: some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(j, k)
   prove: x in Sub(xs, j)
   proof:
     2. x in power_set(Z) by z_in
@@ -154,9 +154,9 @@ lemma Sub_nil(j : Int):
   proof:
     1. all x in Sub(nil, j): x in {} by all_intro
       2. x in Sub(nil, j) by intro
-      3. some k in Range(length(nil)): nth(nil, k) = x by Sub_read(xs = nil, j = j, x = x, 2)
+      3. some k in Range(length(nil)): nth(nil, k, {}) = x by Sub_read(xs = nil, j = j, x = x, 2)
       4. x in {} by some_elim(3)
-        5. k in Range(length(nil)) && nth(nil, k) = x by witness(3)
+        5. k in Range(length(nil)) && nth(nil, k, {}) = x by witness(3)
         6. k in Range(0) by and_elim_l(5)
         7. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(6)
         8. (0 < k || 0 = k) && k < 0 by and_elim_r(7)
@@ -191,21 +191,21 @@ lemma Sub_cons_in(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set Int
   proof:
     3. x in Sub(cons(a, xs), 2 * q + r) by or_elim(2)
       4. x in Sub(xs, q) by suppose(2)
-      5. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k) = x && Bit(q, k) by comprehend_out(4)
-      6. some k in Range(length(xs)): nth(xs, k) = x && Bit(q, k) by and_elim_r(5)
-      7. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by some_elim(6)
-        8. k in Range(length(xs)) && (nth(xs, k) = x && Bit(q, k)) by witness(6)
+      5. x in power_set(Z) && some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(q, k) by comprehend_out(4)
+      6. some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(q, k) by and_elim_r(5)
+      7. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by some_elim(6)
+        8. k in Range(length(xs)) && (nth(xs, k, {}) = x && Bit(q, k)) by witness(6)
         9. k in Range(length(xs)) by and_elim_l(8)
-        10. nth(xs, k) = x && Bit(q, k) by and_elim_r(8)
+        10. nth(xs, k, {}) = x && Bit(q, k) by and_elim_r(8)
         11. Bit(q, k) by and_elim_r(10)
-        12. nth(xs, k) = x by and_elim_l(10)
+        12. nth(xs, k, {}) = x by and_elim_l(10)
         13. k in Nonneg by Range_nonneg(k = k, d = length(xs), 9)
         14. k + 1 in Range(length(cons(a, xs))) by Range_cons_succ(xx = a, ws = xs, k = k, 9)
-        15. nth(cons(a, xs), k + 1) = nth(xs, k) by nth_cons_succ(t = a, xs = xs, k = k, 9)
-        16. nth(cons(a, xs), k + 1) = x by eq_subst(12, 15)
+        15. nth(cons(a, xs), k + 1, {}) = nth(xs, k, {}) by nth_cons_succ(d = {}, t = a, xs = xs, k = k, 9)
+        16. nth(cons(a, xs), k + 1, {}) = x by eq_subst(12, 15)
         17. Bit(2 * q + r, k + 1) by Bit_shift_in(1, 13, 11, q = q, r = r, k = k)
-        18. nth(cons(a, xs), k + 1) = x && Bit(2 * q + r, k + 1) by and_intro(16, 17)
-        19. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by some_intro(14, 18) [k + 1]
+        18. nth(cons(a, xs), k + 1, {}) = x && Bit(2 * q + r, k + 1) by and_intro(16, 17)
+        19. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by some_intro(14, 18) [k + 1]
         end
       20. x in Sub(cons(a, xs), 2 * q + r) by Sub_member(xs = cons(a, xs), j = 2 * q + r, x = x, 7)
       end
@@ -218,8 +218,8 @@ lemma Sub_cons_in(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set Int
       27. 2 * q + 1 = 2 * q + r by ring(26)
       28. Bit(2 * q + 1, 0) by Bit_zero_true(q = q)
       29. Bit(2 * q + r, 0) by eq_subst(27, 28)
-      30. nth(cons(a, xs), 0) = x && Bit(2 * q + r, 0) by and_intro(25, 29)
-      31. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by some_intro(22, 30) [0]
+      30. nth(cons(a, xs), 0, {}) = x && Bit(2 * q + r, 0) by and_intro(25, 29)
+      31. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by some_intro(22, 30) [0]
       32. x in Sub(cons(a, xs), 2 * q + r) by Sub_member(xs = cons(a, xs), j = 2 * q + r, x = x, 31)
       end
 
@@ -231,13 +231,13 @@ lemma Sub_cons_out(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set In
   given 2: x in Sub(cons(a, xs), 2 * q + r)
   prove: x in Sub(xs, q) || (x = a && r = 1)
   proof:
-    3. x in power_set(Z) && some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by comprehend_out(2)
-    4. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by and_elim_r(3)
+    3. x in power_set(Z) && some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by comprehend_out(2)
+    4. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by and_elim_r(3)
     5. x in Sub(xs, q) || (x = a && r = 1) by some_elim(4)
-      6. k in Range(length(cons(a, xs))) && (nth(cons(a, xs), k) = x && Bit(2 * q + r, k)) by witness(4)
+      6. k in Range(length(cons(a, xs))) && (nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k)) by witness(4)
       7. k in Range(length(cons(a, xs))) by and_elim_l(6)
-      8. nth(cons(a, xs), k) = x && Bit(2 * q + r, k) by and_elim_r(6)
-      9. nth(cons(a, xs), k) = x by and_elim_l(8)
+      8. nth(cons(a, xs), k, {}) = x && Bit(2 * q + r, k) by and_elim_r(6)
+      9. nth(cons(a, xs), k, {}) = x by and_elim_l(8)
       10. Bit(2 * q + r, k) by and_elim_r(8)
       11. 0 < k || 0 = k by Range_nonneg_or(k = k, n = length(cons(a, xs)), 7)
       12. x in Sub(xs, q) || (x = a && r = 1) by or_elim(11)
@@ -246,20 +246,20 @@ lemma Sub_cons_out(xs : Seq (Set Int), a : Set Int, q : Int, r : Int, x : Set In
         15. k < length(cons(a, xs)) by Range_below(k = k, n = length(cons(a, xs)), 7)
         16. k - 1 < length(xs) by Pred_lt(k = k, n = length(xs), 15)
         17. k - 1 in Range(length(xs)) by Range_in(s = k - 1, b = length(xs), 14, 16)
-        18. nth(cons(a, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(t = a, xs = xs, k = k - 1, 17)
+        18. nth(cons(a, xs), (k - 1) + 1, {}) = nth(xs, k - 1, {}) by nth_cons_succ(d = {}, t = a, xs = xs, k = k - 1, 17)
         19. (k - 1) + 1 = k by ring
-        20. nth(cons(a, xs), k) = nth(xs, k - 1) by eq_subst(19, 18)
-        21. nth(xs, k - 1) = x by eq_subst(20, 9)
+        20. nth(cons(a, xs), k, {}) = nth(xs, k - 1, {}) by eq_subst(19, 18)
+        21. nth(xs, k - 1, {}) = x by eq_subst(20, 9)
         22. Bit(2 * q + r, (k - 1) + 1) by eq_subst(19, 10)
         23. k - 1 in Nonneg by Range_nonneg(k = k - 1, d = length(xs), 17)
         24. Bit(q, k - 1) by Bit_shift_out(1, 23, 22, q = q, r = r, k = k - 1)
-        25. nth(xs, k - 1) = x && Bit(q, k - 1) by and_intro(21, 24)
-        26. some k in Range(length(xs)): nth(xs, k) = x && Bit(q, k) by some_intro(17, 25) [k - 1]
+        25. nth(xs, k - 1, {}) = x && Bit(q, k - 1) by and_intro(21, 24)
+        26. some k in Range(length(xs)): nth(xs, k, {}) = x && Bit(q, k) by some_intro(17, 25) [k - 1]
         27. x in Sub(xs, q) by Sub_member(xs = xs, j = q, x = x, 26)
         28. x in Sub(xs, q) || (x = a && r = 1) by or_intro_l(27)
         end
         29. 0 = k by suppose(11)
-        30. nth(cons(a, xs), k) = a by nth_cons_zero(t = a, xs = xs, k = k, 29)
+        30. nth(cons(a, xs), k, {}) = a by nth_cons_zero(d = {}, t = a, xs = xs, k = k, 29)
         31. a = x by eq_subst(30, 9)
         32. a in power_set(Z) by z_in
         33. x = a by Eq_symm(A = power_set(Z), a = a, b = x, 32, 31)
@@ -322,49 +322,49 @@ lemma Range_double_succ(q : Int, P : Int):
 # head's, because a set that excludes the head cannot hold the entry at index zero. The premises are
 # pointwise, so nothing binds the member and a citation is a term.
 lemma Read_cons(C : Set (Set Int), xs : Seq (Set Int), a : Set Int, t : Set Int):
-  given 1: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = t
+  given 1: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = t
   given 2: t in C
   given 3: !(t = a)
-  prove: some k in Range(length(xs)): nth(xs, k) = t
+  prove: some k in Range(length(xs)): nth(xs, k, {}) = t
   proof:
-    4. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = t by hypothesis(1)
-    5. some k in Range(length(xs)): nth(xs, k) = t by some_elim(4)
-      6. k in Range(length(cons(a, xs))) && nth(cons(a, xs), k) = t by witness(4)
+    4. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = t by hypothesis(1)
+    5. some k in Range(length(xs)): nth(xs, k, {}) = t by some_elim(4)
+      6. k in Range(length(cons(a, xs))) && nth(cons(a, xs), k, {}) = t by witness(4)
       7. k in Range(length(cons(a, xs))) by and_elim_l(6)
-      8. nth(cons(a, xs), k) = t by and_elim_r(6)
+      8. nth(cons(a, xs), k, {}) = t by and_elim_r(6)
       9. 0 < k || 0 = k by Range_nonneg_or(k = k, n = length(cons(a, xs)), 7)
-      10. some k in Range(length(xs)): nth(xs, k) = t by or_elim(9)
+      10. some k in Range(length(xs)): nth(xs, k, {}) = t by or_elim(9)
         11. 0 < k by suppose(9)
         12. 0 < k - 1 || 0 = k - 1 by arith(11)
         13. k < length(cons(a, xs)) by Range_below(k = k, n = length(cons(a, xs)), 7)
         14. k - 1 < length(xs) by Pred_lt(k = k, n = length(xs), 13)
         15. k - 1 in Range(length(xs)) by Range_in(s = k - 1, b = length(xs), 12, 14)
-        16. nth(cons(a, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(t = a, xs = xs, k = k - 1, 15)
+        16. nth(cons(a, xs), (k - 1) + 1, {}) = nth(xs, k - 1, {}) by nth_cons_succ(d = {}, t = a, xs = xs, k = k - 1, 15)
         17. (k - 1) + 1 = k by ring
-        18. nth(cons(a, xs), k) = nth(xs, k - 1) by eq_subst(17, 16)
-        19. nth(xs, k - 1) = t by eq_subst(18, 8)
-        20. some k in Range(length(xs)): nth(xs, k) = t by some_intro(15, 19) [k - 1]
+        18. nth(cons(a, xs), k, {}) = nth(xs, k - 1, {}) by eq_subst(17, 16)
+        19. nth(xs, k - 1, {}) = t by eq_subst(18, 8)
+        20. some k in Range(length(xs)): nth(xs, k, {}) = t by some_intro(15, 19) [k - 1]
         end
         21. 0 = k by suppose(9)
-        22. nth(cons(a, xs), k) = a by nth_cons_zero(t = a, xs = xs, k = k, 21)
+        22. nth(cons(a, xs), k, {}) = a by nth_cons_zero(d = {}, t = a, xs = xs, k = k, 21)
         23. a = t by eq_subst(22, 8)
         24. a in power_set(Z) by z_in
         25. t = a by Eq_symm(A = power_set(Z), a = a, b = t, 24, 23)
         26. false by not_elim(25, 3)
-        27. some k in Range(length(xs)): nth(xs, k) = t by ex_falso(26)
+        27. some k in Range(length(xs)): nth(xs, k, {}) = t by ex_falso(26)
         end
       end
 
 lemma Read_tail(C : Set (Set Int), xs : Seq (Set Int), a : Set Int):
-  given 1: all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u
+  given 1: all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u
   given 2: all u in C: !(u = a)
-  prove: all u in C: some k in Range(length(xs)): nth(xs, k) = u
+  prove: all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u
   proof:
-    3. all u in C: some k in Range(length(xs)): nth(xs, k) = u by all_intro
+    3. all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u by all_intro
       4. u in C by intro
-      5. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u by all_elim(1, 4) [u]
+      5. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u by all_elim(1, 4) [u]
       6. !(u = a) by all_elim(2, 4) [u]
-      7. some k in Range(length(xs)): nth(xs, k) = u by Read_cons(C = C, xs = xs, a = a, t = u, 5, 4, 6)
+      7. some k in Range(length(xs)): nth(xs, k, {}) = u by Read_cons(C = C, xs = xs, a = a, t = u, 5, 4, 6)
       end
 
 # Every subset of a set read by `xs` is the entry at an index below the width: the induction halves the
@@ -372,22 +372,22 @@ lemma Read_tail(C : Set (Set Int), xs : Seq (Set Int), a : Set Int):
 # index of one that drops it is even. Nothing is chosen: the index of the tail's subset is the
 # induction's own witness, and the head's digit is one.
 lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
-  given 1: all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C
-  prove: all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C
+  given 1: all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C
+  prove: all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C
   proof:
-    2. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by all_intro
+    2. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by all_intro
       3. C in power_set(power_set(Z)) by intro
-      4. (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by imply_intro
-        5. all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u by suppose
+      4. (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by imply_intro
+        5. all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u by suppose
         6. a in C || !(a in C) by Mem_or_not(A = a, C = C)
         7. some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by or_elim(6)
           8. a in C by suppose(6)
-          9. all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u by all_intro
+          9. all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u by all_intro
             10. u in {t in power_set(Z): t in C && !(t = a)} by intro
             11. u in power_set(Z) && (u in C && !(u = a)) by comprehend_out(10)
             12. u in C && !(u = a) by and_elim_r(11)
             13. u in C by and_elim_l(12)
-            14. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u by all_elim(5, 13) [u]
+            14. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u by all_elim(5, 13) [u]
             end
           15. all u in {t in power_set(Z): t in C && !(t = a)}: !(u = a) by all_intro
             16. u in {t in power_set(Z): t in C && !(t = a)} by intro
@@ -395,20 +395,20 @@ lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
             18. u in C && !(u = a) by and_elim_r(17)
             19. !(u = a) by and_elim_r(18)
             end
-          20. all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(xs)): nth(xs, k) = u by Read_tail(C = {t in power_set(Z): t in C && !(t = a)}, xs = xs, a = a, 9, 15)
+          20. all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(xs)): nth(xs, k, {}) = u by Read_tail(C = {t in power_set(Z): t in C && !(t = a)}, xs = xs, a = a, 9, 15)
           21. all u in {t in power_set(Z): t in C && !(t = a)}: u in power_set(Z) by all_intro
             22. u in {t in power_set(Z): t in C && !(t = a)} by intro
             23. u in power_set(Z) && (u in C && !(u = a)) by comprehend_out(22)
             24. u in power_set(Z) by and_elim_l(23)
             end
           25. {t in power_set(Z): t in C && !(t = a)} in power_set(power_set(Z)) by z_in
-          26. (all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = {t in power_set(Z): t in C && !(t = a)} by all_elim(1, 25) [{t in power_set(Z): t in C && !(t = a)}]
+          26. (all u in {t in power_set(Z): t in C && !(t = a)}: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = {t in power_set(Z): t in C && !(t = a)} by all_elim(1, 25) [{t in power_set(Z): t in C && !(t = a)}]
           27. some j in Range(Pow(2, length(xs))): Sub(xs, j) = {t in power_set(Z): t in C && !(t = a)} by modus_ponens(20, 26)
           28. some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by some_elim(27)
             29. q in Range(Pow(2, length(xs))) && Sub(xs, q) = {t in power_set(Z): t in C && !(t = a)} by witness(27)
             30. q in Range(Pow(2, length(xs))) by and_elim_l(29)
             31. Sub(xs, q) = {t in power_set(Z): t in C && !(t = a)} by and_elim_r(29)
-            32. 2 * q + 1 in Range(2 * Pow(2, length(xs))) by Range_double_succ(30, q = q, P = nth([Pow(2, length(xs))], 0))
+            32. 2 * q + 1 in Range(2 * Pow(2, length(xs))) by Range_double_succ(30, q = q, P = nth([Pow(2, length(xs))], 0, 0))
             33. Pow(2, length(cons(a, xs))) = 2 * Pow(2, length(xs)) by Pow_cons(xs = xs, a = a)
             34. 2 * q + 1 in Range(Pow(2, length(cons(a, xs)))) by eq_subst(33, 32)
             35. 1 = 1 by eq_refl
@@ -460,14 +460,14 @@ lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
               73. false by not_elim(72, 67)
               end
             end
-          74. all u in C: some k in Range(length(xs)): nth(xs, k) = u by Read_tail(C = C, xs = xs, a = a, 5, 68)
-          75. (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(1, 3) [C]
+          74. all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u by Read_tail(C = C, xs = xs, a = a, 5, 68)
+          75. (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(1, 3) [C]
           76. some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by modus_ponens(74, 75)
           77. some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by some_elim(76)
             78. q in Range(Pow(2, length(xs))) && Sub(xs, q) = C by witness(76)
             79. q in Range(Pow(2, length(xs))) by and_elim_l(78)
             80. Sub(xs, q) = C by and_elim_r(78)
-            81. 2 * q in Range(2 * Pow(2, length(xs))) by Range_double(79, q = q, P = nth([Pow(2, length(xs))], 0))
+            81. 2 * q in Range(2 * Pow(2, length(xs))) by Range_double(79, q = q, P = nth([Pow(2, length(xs))], 0, 0))
             82. Pow(2, length(cons(a, xs))) = 2 * Pow(2, length(xs)) by Pow_cons(xs = xs, a = a)
             83. 2 * q in Range(Pow(2, length(cons(a, xs)))) by eq_subst(82, 81)
             84. 0 = 0 by eq_refl
@@ -504,17 +504,17 @@ lemma Sub_covers_step(xs : Seq (Set Int), a : Set Int):
 # power set of a counted set is enumerated by `of_fn(Pow(2, length(xs)), j, Sub(xs, j))`. The empty
 # enumeration has one subset, the empty one, and at index zero; the step is `Sub_covers_step`.
 lemma Sub_covers:
-  prove: all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C
+  prove: all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C
   proof:
-    1. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(nil)): nth(nil, k) = u) => some j in Range(Pow(2, length(nil))): Sub(nil, j) = C by all_intro
+    1. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(nil)): nth(nil, k, {}) = u) => some j in Range(Pow(2, length(nil))): Sub(nil, j) = C by all_intro
       2. C in power_set(power_set(Z)) by intro
-      3. (all u in C: some k in Range(length(nil)): nth(nil, k) = u) => some j in Range(Pow(2, length(nil))): Sub(nil, j) = C by imply_intro
-        4. all u in C: some k in Range(length(nil)): nth(nil, k) = u by suppose
+      3. (all u in C: some k in Range(length(nil)): nth(nil, k, {}) = u) => some j in Range(Pow(2, length(nil))): Sub(nil, j) = C by imply_intro
+        4. all u in C: some k in Range(length(nil)): nth(nil, k, {}) = u by suppose
         5. all u in C: u in {} by all_intro
           6. u in C by intro
-          7. some k in Range(length(nil)): nth(nil, k) = u by all_elim(4, 6) [u]
+          7. some k in Range(length(nil)): nth(nil, k, {}) = u by all_elim(4, 6) [u]
           8. u in {} by some_elim(7)
-            9. k in Range(length(nil)) && nth(nil, k) = u by witness(7)
+            9. k in Range(length(nil)) && nth(nil, k, {}) = u by witness(7)
             10. k in Range(0) by and_elim_l(9)
             11. k in Z && ((0 < k || 0 = k) && k < 0) by comprehend_out(10)
             12. (0 < k || 0 = k) && k < 0 by and_elim_r(11)
@@ -531,26 +531,26 @@ lemma Sub_covers:
           end
         21. {} = C by set_ext(17, 5)
         22. Sub(nil, 0) = {} by Sub_nil(j = 0)
-        23. Sub(nil, 0) = C by Eq_trans(a = nth([Sub(nil, 0)], 0), b = {}, c = C, 22, 21)
+        23. Sub(nil, 0) = C by Eq_trans(a = nth([Sub(nil, 0)], 0, {}), b = {}, c = C, 22, 21)
         24. 0 = 0 by eq_refl
         25. 0 < 0 || 0 = 0 by or_intro_r(24)
         26. 0 < 1 by arith
         27. 0 < Pow(2, length(nil)) by hypothesis(26)
-        28. 0 in Range(Pow(2, length(nil))) by Range_in(s = 0, b = nth([Pow(2, length(nil))], 0), 25, 27)
+        28. 0 in Range(Pow(2, length(nil))) by Range_in(s = 0, b = nth([Pow(2, length(nil))], 0, 0), 25, 27)
         29. some j in Range(Pow(2, length(nil))): Sub(nil, j) = C by some_intro(28, 23) [0]
         end
       end
-    30. all a in power_set(Z): all xs in Seq (Set Int): (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by all_intro
+    30. all a in power_set(Z): all xs in Seq (Set Int): (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by all_intro
       31. a in power_set(Z) by intro
-      32. all xs in Seq (Set Int): (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by all_intro
+      32. all xs in Seq (Set Int): (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by all_intro
         33. xs in Seq (Set Int) by intro
-        34. (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by imply_intro
-          35. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by suppose
-          36. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by Sub_covers_step(xs = xs, a = a, 35)
+        34. (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C) => (all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C) by imply_intro
+          35. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by suppose
+          36. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = u) => some j in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), j) = C by Sub_covers_step(xs = xs, a = a, 35)
           end
         end
       end
-    37. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by data_induction(1, 30, P = all C in power_set(power_set(Z)): (all u in C: some k in Range(length(z)): nth(z, k) = u) => some j in Range(Pow(2, length(z))): Sub(z, j) = C)
+    37. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by data_induction(1, 30, P = all C in power_set(power_set(Z)): (all u in C: some k in Range(length(z)): nth(z, k, {}) = u) => some j in Range(Pow(2, length(z))): Sub(z, j) = C)
 
 # Two indices with one bit are one index: `Bit` at a renamed bit is `Bit` at the name, which is `Pow`'s
 # own congruence under the digit's witness.
@@ -561,7 +561,7 @@ lemma Bit_cong(j : Int, k : Int, m : Int):
   proof:
     3. Pow(2, k) = Pow(2, m) by Pow_exp(1, a = 2, k = k, j = m)
     4. Pow(2, k) in Z by z_in
-    5. Pow(2, m) = Pow(2, k) by Eq_symm(A = Z, a = nth([Pow(2, k)], 0), b = nth([Pow(2, m)], 0), 4, 3)
+    5. Pow(2, m) = Pow(2, k) by Eq_symm(A = Z, a = nth([Pow(2, k)], 0, 0), b = nth([Pow(2, m)], 0, 0), 4, 3)
     6. some a in Z: Pow(2, k) * (2 * a + 1) < j + 1 && j < Pow(2, k) * (2 * a + 2) by hypothesis(2)
     7. Bit(j, m) by some_elim(6)
       8. a in Z && (Pow(2, k) * (2 * a + 1) < j + 1 && j < Pow(2, k) * (2 * a + 2)) by witness(6)
@@ -631,19 +631,19 @@ lemma Half_range(j : Int, q : Int, r : Int, P : Int):
 # The head's index is bit zero: the block of entry zero is the head exactly where the digit is one, and
 # an entry read at a positive index is the tail's, which the enumeration's distinctness forbids.
 lemma Bit_head(xs : Seq (Set Int), a : Set Int, j : Int):
-  given 1: Distinct(cons(a, xs))
+  given 1: Distinct(cons(a, xs), {})
   prove: (a in Sub(cons(a, xs), j) => Bit(j, 0)) && (Bit(j, 0) => a in Sub(cons(a, xs), j))
   proof:
     2. a in Sub(cons(a, xs), j) => Bit(j, 0) by imply_intro
       3. a in Sub(cons(a, xs), j) by suppose
-      4. a in power_set(Z) && some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = a && Bit(j, k) by comprehend_out(3)
-      5. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = a && Bit(j, k) by and_elim_r(4)
+      4. a in power_set(Z) && some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = a && Bit(j, k) by comprehend_out(3)
+      5. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = a && Bit(j, k) by and_elim_r(4)
       6. Bit(j, 0) by some_elim(5)
-        7. k in Range(length(cons(a, xs))) && (nth(cons(a, xs), k) = a && Bit(j, k)) by witness(5)
+        7. k in Range(length(cons(a, xs))) && (nth(cons(a, xs), k, {}) = a && Bit(j, k)) by witness(5)
         8. k in Range(length(cons(a, xs))) by and_elim_l(7)
-        9. nth(cons(a, xs), k) = a && Bit(j, k) by and_elim_r(7)
+        9. nth(cons(a, xs), k, {}) = a && Bit(j, k) by and_elim_r(7)
         10. Bit(j, k) by and_elim_r(9)
-        11. nth(cons(a, xs), k) = a by and_elim_l(9)
+        11. nth(cons(a, xs), k, {}) = a by and_elim_l(9)
         12. 0 < k || 0 = k by Range_nonneg_or(k = k, n = length(cons(a, xs)), 8)
         13. Bit(j, 0) by or_elim(12)
           14. 0 < k by suppose(12)
@@ -651,14 +651,14 @@ lemma Bit_head(xs : Seq (Set Int), a : Set Int, j : Int):
           16. k < length(cons(a, xs)) by Range_below(k = k, n = length(cons(a, xs)), 8)
           17. k - 1 < length(xs) by Pred_lt(k = k, n = length(xs), 16)
           18. k - 1 in Range(length(xs)) by Range_in(s = k - 1, b = length(xs), 15, 17)
-          19. nth(cons(a, xs), (k - 1) + 1) = nth(xs, k - 1) by nth_cons_succ(t = a, xs = xs, k = k - 1, 18)
+          19. nth(cons(a, xs), (k - 1) + 1, {}) = nth(xs, k - 1, {}) by nth_cons_succ(d = {}, t = a, xs = xs, k = k - 1, 18)
           20. (k - 1) + 1 = k by ring
-          21. nth(cons(a, xs), k) = nth(xs, k - 1) by eq_subst(20, 19)
-          22. a = nth(xs, k - 1) by eq_subst(11, 21)
+          21. nth(cons(a, xs), k, {}) = nth(xs, k - 1, {}) by eq_subst(20, 19)
+          22. a = nth(xs, k - 1, {}) by eq_subst(11, 21)
           23. a in power_set(Z) by z_in
-          24. nth(xs, k - 1) = a by Eq_symm(A = power_set(Z), a = a, b = nth(xs, k - 1), 23, 22)
-          25. all k in Range(length(xs)): !(nth(xs, k) = a) by Distinct_cons_head(xx = a, xs = xs, 1)
-          26. !(nth(xs, k - 1) = a) by all_elim(25, 18) [k - 1]
+          24. nth(xs, k - 1, {}) = a by Eq_symm(A = power_set(Z), a = a, b = nth(xs, k - 1, {}), 23, 22)
+          25. all k in Range(length(xs)): !(nth(xs, k, {}) = a) by Distinct_cons_head(d = {}, xx = a, xs = xs, 1)
+          26. !(nth(xs, k - 1, {}) = a) by all_elim(25, 18) [k - 1]
           27. false by not_elim(24, 26)
           28. Bit(j, 0) by ex_falso(27)
           end
@@ -672,8 +672,8 @@ lemma Bit_head(xs : Seq (Set Int), a : Set Int, j : Int):
       33. Bit(j, 0) by suppose
       34. 0 in Range(length(cons(a, xs))) by Range_cons_zero(xx = a, ws = xs)
       35. a = a by eq_refl
-      36. nth(cons(a, xs), 0) = a && Bit(j, 0) by and_intro(35, 33)
-      37. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k) = a && Bit(j, k) by some_intro(34, 36) [0]
+      36. nth(cons(a, xs), 0, {}) = a && Bit(j, 0) by and_intro(35, 33)
+      37. some k in Range(length(cons(a, xs))): nth(cons(a, xs), k, {}) = a && Bit(j, k) by some_intro(34, 36) [0]
       38. a in Sub(cons(a, xs), j) by Sub_member(xs = cons(a, xs), j = j, x = a, 37)
       end
     39. (a in Sub(cons(a, xs), j) => Bit(j, 0)) && (Bit(j, 0) => a in Sub(cons(a, xs), j)) by and_intro(2, 32)
@@ -681,20 +681,20 @@ lemma Bit_head(xs : Seq (Set Int), a : Set Int, j : Int):
 # An entry of the tail's subset is no head: the enumeration is repeat-free, and the tail's entries are the
 # entries after the head.
 lemma Not_head(xs : Seq (Set Int), a : Set Int, q : Int, u : Set Int):
-  given 1: Distinct(cons(a, xs))
+  given 1: Distinct(cons(a, xs), {})
   given 2: u in Sub(xs, q)
   prove: !(u = a)
   proof:
-    3. some k in Range(length(xs)): nth(xs, k) = u by Sub_read(xs = xs, j = q, x = u, 2)
+    3. some k in Range(length(xs)): nth(xs, k, {}) = u by Sub_read(xs = xs, j = q, x = u, 2)
     4. !(u = a) by some_elim(3)
-      5. k in Range(length(xs)) && nth(xs, k) = u by witness(3)
+      5. k in Range(length(xs)) && nth(xs, k, {}) = u by witness(3)
       6. k in Range(length(xs)) by and_elim_l(5)
-      7. nth(xs, k) = u by and_elim_r(5)
-      8. all k in Range(length(xs)): !(nth(xs, k) = a) by Distinct_cons_head(xx = a, xs = xs, 1)
-      9. !(nth(xs, k) = a) by all_elim(8, 6) [k]
+      7. nth(xs, k, {}) = u by and_elim_r(5)
+      8. all k in Range(length(xs)): !(nth(xs, k, {}) = a) by Distinct_cons_head(d = {}, xx = a, xs = xs, 1)
+      9. !(nth(xs, k, {}) = a) by all_elim(8, 6) [k]
       10. !(u = a) by not_intro
         11. u = a by suppose
-        12. nth(xs, k) = a by eq_subst(11, 7)
+        12. nth(xs, k, {}) = a by eq_subst(11, 7)
         13. false by not_elim(12, 9)
         end
       end
@@ -702,7 +702,7 @@ lemma Not_head(xs : Seq (Set Int), a : Set Int, q : Int, u : Set Int):
 # The two halves of two equal indices read equal tails: the head is the difference between the two
 # enumerations, so a member of one tail is a member of the other once the head is excluded.
 lemma Sub_tail_eq(xs : Seq (Set Int), a : Set Int, q : Int, qp : Int, r : Int, rp : Int, j : Int, l : Int):
-  given 1: Distinct(cons(a, xs))
+  given 1: Distinct(cons(a, xs), {})
   given 2: j = 2 * q + r
   given 3: l = 2 * qp + rp
   given 4: r = rp
@@ -784,7 +784,7 @@ lemma Bit_of_one(q : Int, r : Int):
 # The head is the digit: entry `2 * q + r` holds the head exactly at a digit of one, so a member of the
 # enumeration at that index says what the digit is, and the digit says it is a member.
 lemma Head_digit(xs : Seq (Set Int), a : Set Int, q : Int, r : Int):
-  given 1: Distinct(cons(a, xs))
+  given 1: Distinct(cons(a, xs), {})
   given 2: r = 1 || r = 0
   prove: (a in Sub(cons(a, xs), 2 * q + r) => r = 1) && (r = 1 => a in Sub(cons(a, xs), 2 * q + r))
   proof:
@@ -829,8 +829,8 @@ lemma Division_two(a : Int, b : Int):
 # the digit, and the halves agree because the tails' subsets are equal and the tail's enumeration is
 # distinct. The four witnesses are `Division`'s own, one halving per index.
 lemma Sub_distinct_step(xs : Seq (Set Int), a : Set Int):
-  given 1: Distinct(cons(a, xs))
-  given 2: Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o
+  given 1: Distinct(cons(a, xs), {})
+  given 2: Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o
   prove: all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o
   proof:
     3. all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o by all_intro
@@ -867,8 +867,8 @@ lemma Sub_distinct_step(xs : Seq (Set Int), a : Set Int):
             34. 0 < rp || 0 = rp by and_elim_l(32)
             35. rp < 2 by and_elim_r(32)
             36. rp = 1 || rp = 0 by Digit_split(34, 35, r = rp)
-            37. q in Range(Pow(2, length(xs))) by Half_range(10, 22, 23, 24, j = n, q = q, r = r, P = nth([Pow(2, length(xs))], 0))
-            38. qp in Range(Pow(2, length(xs))) by Half_range(11, 33, 34, 35, j = o, q = qp, r = rp, P = nth([Pow(2, length(xs))], 0))
+            37. q in Range(Pow(2, length(xs))) by Half_range(10, 22, 23, 24, j = n, q = q, r = r, P = nth([Pow(2, length(xs))], 0, 0))
+            38. qp in Range(Pow(2, length(xs))) by Half_range(11, 33, 34, 35, j = o, q = qp, r = rp, P = nth([Pow(2, length(xs))], 0, 0))
             39. r = rp by or_elim(25)
               40. r = 1 by suppose(25)
               41. (a in Sub(cons(a, xs), 2 * q + r) => r = 1) && (r = 1 => a in Sub(cons(a, xs), 2 * q + r)) by Head_digit(xs = xs, a = a, q = q, r = r, 1, 25)
@@ -903,7 +903,7 @@ lemma Sub_distinct_step(xs : Seq (Set Int), a : Set Int):
               67. r = rp by eq_subst(53, 52)
               end
               68. Sub(xs, q) = Sub(xs, qp) by Sub_tail_eq(xs = xs, a = a, q = q, qp = qp, r = r, rp = rp, j = n, l = o, 1, 22, 33, 39, 25, 8)
-              69. Distinct(xs) by Distinct_cons_tail(xx = a, xs = xs, 1)
+              69. Distinct(xs, {}) by Distinct_cons_tail(d = {}, xx = a, xs = xs, 1)
               70. all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by modus_ponens(69, 2)
               71. all o in Range(Pow(2, length(xs))): Sub(xs, q) = Sub(xs, o) => q = o by all_elim(70, 37) [q]
               72. Sub(xs, q) = Sub(xs, qp) => q = qp by all_elim(71, 38) [qp]
@@ -925,23 +925,23 @@ lemma Sub_distinct_step(xs : Seq (Set Int), a : Set Int):
 # halves both indices and reads the head's digit off the two subsets. The empty enumeration has one
 # index, zero, so its two indices are one.
 lemma Sub_distinct:
-  prove: all xs in Seq (Set Int): Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o
+  prove: all xs in Seq (Set Int): Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o
   proof:
-    1. Distinct(nil) => all n in Range(Pow(2, length(nil))): all o in Range(Pow(2, length(nil))): Sub(nil, n) = Sub(nil, o) => n = o by imply_intro
-      2. Distinct(nil) by suppose
+    1. Distinct(nil, {}) => all n in Range(Pow(2, length(nil))): all o in Range(Pow(2, length(nil))): Sub(nil, n) = Sub(nil, o) => n = o by imply_intro
+      2. Distinct(nil, {}) by suppose
       3. all n in Range(Pow(2, length(nil))): all o in Range(Pow(2, length(nil))): Sub(nil, n) = Sub(nil, o) => n = o by all_intro
         4. n in Range(Pow(2, length(nil))) by intro
         5. all o in Range(Pow(2, length(nil))): Sub(nil, n) = Sub(nil, o) => n = o by all_intro
           6. o in Range(Pow(2, length(nil))) by intro
           7. Sub(nil, n) = Sub(nil, o) => n = o by imply_intro
             8. Sub(nil, n) = Sub(nil, o) by suppose
-            9. n < Pow(2, length(nil)) by Range_below(k = n, n = nth([Pow(2, length(nil))], 0), 4)
+            9. n < Pow(2, length(nil)) by Range_below(k = n, n = nth([Pow(2, length(nil))], 0, 0), 4)
             10. n < 1 by hypothesis(9)
-            11. 0 < n || 0 = n by Range_nonneg_or(k = n, n = nth([Pow(2, length(nil))], 0), 4)
+            11. 0 < n || 0 = n by Range_nonneg_or(k = n, n = nth([Pow(2, length(nil))], 0, 0), 4)
             12. n = 0 by arith(11, 10)
-            13. o < Pow(2, length(nil)) by Range_below(k = o, n = nth([Pow(2, length(nil))], 0), 6)
+            13. o < Pow(2, length(nil)) by Range_below(k = o, n = nth([Pow(2, length(nil))], 0, 0), 6)
             14. o < 1 by hypothesis(13)
-            15. 0 < o || 0 = o by Range_nonneg_or(k = o, n = nth([Pow(2, length(nil))], 0), 6)
+            15. 0 < o || 0 = o by Range_nonneg_or(k = o, n = nth([Pow(2, length(nil))], 0, 0), 6)
             16. o = 0 by arith(15, 14)
             17. o in Z by z_in
             18. 0 = o by Eq_symm(A = Z, a = o, b = 0, 17, 16)
@@ -950,20 +950,20 @@ lemma Sub_distinct:
           end
         end
       end
-    20. all a in power_set(Z): all xs in Seq (Set Int): (Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs)) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by all_intro
+    20. all a in power_set(Z): all xs in Seq (Set Int): (Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs), {}) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by all_intro
       21. a in power_set(Z) by intro
-      22. all xs in Seq (Set Int): (Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs)) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by all_intro
+      22. all xs in Seq (Set Int): (Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs), {}) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by all_intro
         23. xs in Seq (Set Int) by intro
-        24. (Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs)) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by imply_intro
-          25. Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by suppose
-          26. Distinct(cons(a, xs)) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o by imply_intro
-            27. Distinct(cons(a, xs)) by suppose
+        24. (Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o) => (Distinct(cons(a, xs), {}) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o) by imply_intro
+          25. Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by suppose
+          26. Distinct(cons(a, xs), {}) => all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o by imply_intro
+            27. Distinct(cons(a, xs), {}) by suppose
             28. all n in Range(Pow(2, length(cons(a, xs)))): all o in Range(Pow(2, length(cons(a, xs)))): Sub(cons(a, xs), n) = Sub(cons(a, xs), o) => n = o by Sub_distinct_step(xs = xs, a = a, 27, 25)
             end
           end
         end
       end
-    29. all xs in Seq (Set Int): Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by data_induction(1, 20, P = Distinct(z) => all n in Range(Pow(2, length(z))): all o in Range(Pow(2, length(z))): Sub(z, n) = Sub(z, o) => n = o)
+    29. all xs in Seq (Set Int): Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by data_induction(1, 20, P = Distinct(z, {}) => all n in Range(Pow(2, length(z))): all o in Range(Pow(2, length(z))): Sub(z, n) = Sub(z, o) => n = o)
 
 # The power set of the set `xs` reads, enumerated: index `j` below `Pow(2, length(xs))` reads the subset
 # that keeps the entry at every index whose bit is set. `Sub_covers` puts every subset at an index and
@@ -1021,46 +1021,46 @@ lemma Sub_seq_length(xs : Seq (Set Int), a : Int, n : Int):
     24. length(Sub_seq(xs, a, n)) = n by all_elim(22, 23) [a]
 
 lemma Sub_seq_nth_base(xs : Seq (Set Int)):
-  prove: all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0) = Sub(xs, a0 + j0)
+  prove: all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0, {}) = Sub(xs, a0 + j0)
   proof:
-    1. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0) = Sub(xs, a0 + j0) by all_intro
+    1. all a0 in Z: all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0, {}) = Sub(xs, a0 + j0) by all_intro
       2. a0 in Z by intro
-      3. all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0) = Sub(xs, a0 + j0) by all_intro
+      3. all j0 in Z: j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0, {}) = Sub(xs, a0 + j0) by all_intro
         4. j0 in Z by intro
-        5. j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0) = Sub(xs, a0 + j0) by imply_intro
+        5. j0 in Range(0) => nth(Sub_seq(xs, a0, 0), j0, {}) = Sub(xs, a0 + j0) by imply_intro
           6. j0 in Range(0) by suppose
           7. false by nil_range_empty(k = j0, 6)
-          8. nth(Sub_seq(xs, a0, 0), j0) = Sub(xs, a0 + j0) by ex_falso(7)
+          8. nth(Sub_seq(xs, a0, 0), j0, {}) = Sub(xs, a0 + j0) by ex_falso(7)
           end
         end
       end
 
 lemma Sub_seq_nth(xs : Seq (Set Int), st : Int, n : Int, j : Int):
   given 1: j in Range(n)
-  prove: nth(Sub_seq(xs, st, n), j) = Sub(xs, st + j)
+  prove: nth(Sub_seq(xs, st, n), j, {}) = Sub(xs, st + j)
   proof:
-    2. all u0 in Z: all v0 in Z: v0 in Range(0) => nth(Sub_seq(xs, u0, 0), v0) = Sub(xs, u0 + v0) by Sub_seq_nth_base(xs = xs)
+    2. all u0 in Z: all v0 in Z: v0 in Range(0) => nth(Sub_seq(xs, u0, 0), v0, {}) = Sub(xs, u0 + v0) by Sub_seq_nth_base(xs = xs)
     3. 0 = 0 by eq_refl
     4. 0 = 0 by eq_refl
     5. 0 = 0 by eq_refl
     6. 0 = 0 by eq_refl
     7. 0 = 0 by eq_refl
-    8. all m in Nonneg: (all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0) = Sub(xs, u0 + v0)) => (all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0)) by all_intro
+    8. all m in Nonneg: (all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0, {}) = Sub(xs, u0 + v0)) => (all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0)) by all_intro
       9. m in Nonneg by intro
-      10. (all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0) = Sub(xs, u0 + v0)) => (all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0)) by imply_intro
-        11. all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0) = Sub(xs, u0 + v0) by suppose
-        12. all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by all_intro
+      10. (all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0, {}) = Sub(xs, u0 + v0)) => (all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0)) by imply_intro
+        11. all u0 in Z: all v0 in Z: v0 in Range(m) => nth(Sub_seq(xs, u0, m), v0, {}) = Sub(xs, u0 + v0) by suppose
+        12. all u0 in Z: all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by all_intro
           13. u0 in Z by intro
-          14. all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by all_intro
+          14. all v0 in Z: v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by all_intro
             15. v0 in Z by intro
-            16. v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by imply_intro
+            16. v0 in Range(m + 1) => nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by imply_intro
               17. v0 in Range(m + 1) by suppose
               18. v0 in Z && ((0 < v0 || 0 = v0) && v0 < m + 1) by comprehend_out(17)
               19. (0 < v0 || 0 = v0) && v0 < m + 1 by and_elim_r(18)
               20. 0 < v0 || 0 = v0 by and_elim_l(19)
               21. v0 < m + 1 by and_elim_r(19)
               22. 0 < m || 0 = m by Nonneg_self(k = m, 9)
-              23. nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by or_elim(20)
+              23. nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by or_elim(20)
                 24. 0 < v0 by suppose(20)
                 25. !(0 = v0) by not_intro
                   26. 0 = v0 by suppose
@@ -1071,37 +1071,37 @@ lemma Sub_seq_nth(xs : Seq (Set Int), st : Int, n : Int, j : Int):
                 30. v0 - 1 < m by ring(21)
                 31. v0 - 1 in Range(m) by Range_in(s = v0 - 1, b = m, 29, 30)
                 32. Sub_seq(xs, u0, m + 1) = cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)) by Sub_seq_succ(xs = xs, a = u0, n = m, 22)
-                33. nth(cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)), v0) = nth(Sub_seq(xs, u0 + 1, m), v0 - 1) by nth_cons_ne(t = Sub(xs, u0), xs = Sub_seq(xs, u0 + 1, m), k = v0, 25)
-                34. nth(Sub_seq(xs, u0, m + 1), v0) = nth(Sub_seq(xs, u0 + 1, m), v0 - 1) by eq_subst(32, 33)
+                33. nth(cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)), v0, {}) = nth(Sub_seq(xs, u0 + 1, m), v0 - 1, {}) by nth_cons_ne(d = {}, t = Sub(xs, u0), xs = Sub_seq(xs, u0 + 1, m), k = v0, 25)
+                34. nth(Sub_seq(xs, u0, m + 1), v0, {}) = nth(Sub_seq(xs, u0 + 1, m), v0 - 1, {}) by eq_subst(32, 33)
                 35. u0 + 1 in Z by z_in
-                36. all j1 in Z: j1 in Range(m) => nth(Sub_seq(xs, u0 + 1, m), j1) = Sub(xs, (u0 + 1) + j1) by all_elim(11, 35) [u0 + 1]
-                37. nth(Sub_seq(xs, u0 + 1, m), v0 - 1) = Sub(xs, (u0 + 1) + (v0 - 1)) by range_all(P = nth(Sub_seq(xs, u0 + 1, m), q) = Sub(xs, (u0 + 1) + q), q = q, n = m, k = v0 - 1, 36, 31)
+                36. all j1 in Z: j1 in Range(m) => nth(Sub_seq(xs, u0 + 1, m), j1, {}) = Sub(xs, (u0 + 1) + j1) by all_elim(11, 35) [u0 + 1]
+                37. nth(Sub_seq(xs, u0 + 1, m), v0 - 1, {}) = Sub(xs, (u0 + 1) + (v0 - 1)) by range_all(P = nth(Sub_seq(xs, u0 + 1, m), q, {}) = Sub(xs, (u0 + 1) + q), q = q, n = m, k = v0 - 1, 36, 31)
                 38. u0 + v0 = (u0 + 1) + (v0 - 1) by ring
-                39. nth(Sub_seq(xs, u0 + 1, m), v0 - 1) = Sub(xs, u0 + v0) by eq_subst(38, 37)
-                40. nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by eq_subst(39, 34)
+                39. nth(Sub_seq(xs, u0 + 1, m), v0 - 1, {}) = Sub(xs, u0 + v0) by eq_subst(38, 37)
+                40. nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by eq_subst(39, 34)
                 end
                 41. 0 = v0 by suppose(20)
                 42. Sub_seq(xs, u0, m + 1) = cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)) by Sub_seq_succ(xs = xs, a = u0, n = m, 22)
-                43. nth(cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)), v0) = Sub(xs, u0) by nth_cons_zero(t = Sub(xs, u0), xs = Sub_seq(xs, u0 + 1, m), k = v0, 41)
-                44. nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0) by eq_subst(42, 43)
+                43. nth(cons(Sub(xs, u0), Sub_seq(xs, u0 + 1, m)), v0, {}) = Sub(xs, u0) by nth_cons_zero(d = {}, t = Sub(xs, u0), xs = Sub_seq(xs, u0 + 1, m), k = v0, 41)
+                44. nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0) by eq_subst(42, 43)
                 45. u0 + v0 = u0 by ring(41)
-                46. nth(Sub_seq(xs, u0, m + 1), v0) = Sub(xs, u0 + v0) by eq_subst(45, 44)
+                46. nth(Sub_seq(xs, u0, m + 1), v0, {}) = Sub(xs, u0 + v0) by eq_subst(45, 44)
                 end
               end
             end
           end
         end
       end
-    47. all n0 in Nonneg: all u0 in Z: all v0 in Z: v0 in Range(n0) => nth(Sub_seq(xs, u0, n0), v0) = Sub(xs, u0 + v0) by Induction(2, 8, P = all u0 in Z: all v0 in Z: v0 in Range(z) => nth(Sub_seq(xs, u0, z), v0) = Sub(xs, u0 + v0))
+    47. all n0 in Nonneg: all u0 in Z: all v0 in Z: v0 in Range(n0) => nth(Sub_seq(xs, u0, n0), v0, {}) = Sub(xs, u0 + v0) by Induction(2, 8, P = all u0 in Z: all v0 in Z: v0 in Range(z) => nth(Sub_seq(xs, u0, z), v0, {}) = Sub(xs, u0 + v0))
     48. n in Z by z_in
     49. 0 < n || 0 = n by Range_nonneg_bound(k = j, n = n, 1)
     50. n in Nonneg by comprehend_in(48, 49)
-    51. all u0 in Z: all v0 in Z: v0 in Range(n) => nth(Sub_seq(xs, u0, n), v0) = Sub(xs, u0 + v0) by all_elim(47, 50) [n]
+    51. all u0 in Z: all v0 in Z: v0 in Range(n) => nth(Sub_seq(xs, u0, n), v0, {}) = Sub(xs, u0 + v0) by all_elim(47, 50) [n]
     52. st in Z by z_in
-    53. all v0 in Z: v0 in Range(n) => nth(Sub_seq(xs, st, n), v0) = Sub(xs, st + v0) by all_elim(51, 52) [st]
+    53. all v0 in Z: v0 in Range(n) => nth(Sub_seq(xs, st, n), v0, {}) = Sub(xs, st + v0) by all_elim(51, 52) [st]
     54. j in Z by z_in
-    55. j in Range(n) => nth(Sub_seq(xs, st, n), j) = Sub(xs, st + j) by all_elim(53, 54) [j]
-    56. nth(Sub_seq(xs, st, n), j) = Sub(xs, st + j) by modus_ponens(1, 55)
+    55. j in Range(n) => nth(Sub_seq(xs, st, n), j, {}) = Sub(xs, st + j) by all_elim(53, 54) [j]
+    56. nth(Sub_seq(xs, st, n), j, {}) = Sub(xs, st + j) by modus_ponens(1, 55)
 
 lemma Sub_enum_length(xs : Seq (Set Int)):
   prove: length(Sub_enum(xs)) = Pow(2, length(xs))
@@ -1114,54 +1114,54 @@ lemma Sub_enum_length(xs : Seq (Set Int)):
 
 lemma Sub_enum_nth(xs : Seq (Set Int), k : Int):
   given 1: k in Range(Pow(2, length(xs)))
-  prove: nth(Sub_enum(xs), k) = Sub(xs, k)
+  prove: nth(Sub_enum(xs), k, {}) = Sub(xs, k)
   proof:
     2. 0 in Z by z_in
-    3. nth(Sub_seq(xs, 0, Pow(2, length(xs))), k) = Sub(xs, 0 + k) by Sub_seq_nth(xs = xs, st = 0, n = Pow(2, length(xs)), j = k, 1)
+    3. nth(Sub_seq(xs, 0, Pow(2, length(xs))), k, {}) = Sub(xs, 0 + k) by Sub_seq_nth(xs = xs, st = 0, n = Pow(2, length(xs)), j = k, 1)
     4. 0 + k = k by ring
-    5. nth(Sub_enum(xs), k) = Sub(xs, k) by eq_subst(4, 3)
+    5. nth(Sub_enum(xs), k, {}) = Sub(xs, k) by eq_subst(4, 3)
 
 lemma Sub_enum_covers(xs : Seq (Set Int), C : Set (Set Int)):
-  given 1: all u in C: some k in Range(length(xs)): nth(xs, k) = u
+  given 1: all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u
   given 2: C in power_set(power_set(Z))
-  prove: some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = C
+  prove: some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j, {}) = C
   proof:
     3. length(Sub_enum(xs)) = Pow(2, length(xs)) by Sub_enum_length(xs = xs)
-    4. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by Sub_covers()
+    4. all xs in Seq (Set Int): all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by Sub_covers()
     5. xs in Seq (Set Int) by z_in
-    6. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(4, 5) [xs]
-    7. (all u in C: some k in Range(length(xs)): nth(xs, k) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(6, 2) [C]
+    6. all C in power_set(power_set(Z)): (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(4, 5) [xs]
+    7. (all u in C: some k in Range(length(xs)): nth(xs, k, {}) = u) => some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by all_elim(6, 2) [C]
     8. some j in Range(Pow(2, length(xs))): Sub(xs, j) = C by modus_ponens(1, 7)
-    9. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = C by some_elim(8)
+    9. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j, {}) = C by some_elim(8)
       10. j in Range(Pow(2, length(xs))) && Sub(xs, j) = C by witness(8)
       11. j in Range(Pow(2, length(xs))) by and_elim_l(10)
       12. Sub(xs, j) = C by and_elim_r(10)
       13. j in Range(length(Sub_enum(xs))) by eq_subst(3, 11)
-      14. nth(Sub_enum(xs), j) = Sub(xs, j) by Sub_enum_nth(xs = xs, k = j, 11)
-      15. nth(Sub_enum(xs), j) = C by eq_subst(12, 14)
-      16. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j) = C by some_intro(13, 15) [j]
+      14. nth(Sub_enum(xs), j, {}) = Sub(xs, j) by Sub_enum_nth(xs = xs, k = j, 11)
+      15. nth(Sub_enum(xs), j, {}) = C by eq_subst(12, 14)
+      16. some j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), j, {}) = C by some_intro(13, 15) [j]
       end
 
 lemma Sub_enum_distinct(xs : Seq (Set Int)):
-  given 1: Distinct(xs)
-  prove: Distinct(Sub_enum(xs))
+  given 1: Distinct(xs, {})
+  prove: Distinct(Sub_enum(xs), {})
   proof:
     2. length(Sub_enum(xs)) = Pow(2, length(xs)) by Sub_enum_length(xs = xs)
-    3. all xs in Seq (Set Int): Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by Sub_distinct()
+    3. all xs in Seq (Set Int): Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by Sub_distinct()
     4. xs in Seq (Set Int) by z_in
-    5. Distinct(xs) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by all_elim(3, 4) [xs]
+    5. Distinct(xs, {}) => all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by all_elim(3, 4) [xs]
     6. all n in Range(Pow(2, length(xs))): all o in Range(Pow(2, length(xs))): Sub(xs, n) = Sub(xs, o) => n = o by modus_ponens(1, 5)
-    7. all k in Range(length(Sub_enum(xs))): all j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), k) = nth(Sub_enum(xs), j) => k = j by all_intro
+    7. all k in Range(length(Sub_enum(xs))): all j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), k, {}) = nth(Sub_enum(xs), j, {}) => k = j by all_intro
       8. k in Range(length(Sub_enum(xs))) by intro
-      9. all j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), k) = nth(Sub_enum(xs), j) => k = j by all_intro
+      9. all j in Range(length(Sub_enum(xs))): nth(Sub_enum(xs), k, {}) = nth(Sub_enum(xs), j, {}) => k = j by all_intro
         10. j in Range(length(Sub_enum(xs))) by intro
-        11. nth(Sub_enum(xs), k) = nth(Sub_enum(xs), j) => k = j by imply_intro
-          12. nth(Sub_enum(xs), k) = nth(Sub_enum(xs), j) by suppose
+        11. nth(Sub_enum(xs), k, {}) = nth(Sub_enum(xs), j, {}) => k = j by imply_intro
+          12. nth(Sub_enum(xs), k, {}) = nth(Sub_enum(xs), j, {}) by suppose
           13. k in Range(Pow(2, length(xs))) by eq_subst(2, 8)
           14. j in Range(Pow(2, length(xs))) by eq_subst(2, 10)
-          15. nth(Sub_enum(xs), k) = Sub(xs, k) by Sub_enum_nth(xs = xs, k = k, 13)
-          16. nth(Sub_enum(xs), j) = Sub(xs, j) by Sub_enum_nth(xs = xs, k = j, 14)
-          17. Sub(xs, k) = nth(Sub_enum(xs), j) by eq_subst(15, 12)
+          15. nth(Sub_enum(xs), k, {}) = Sub(xs, k) by Sub_enum_nth(xs = xs, k = k, 13)
+          16. nth(Sub_enum(xs), j, {}) = Sub(xs, j) by Sub_enum_nth(xs = xs, k = j, 14)
+          17. Sub(xs, k) = nth(Sub_enum(xs), j, {}) by eq_subst(15, 12)
           18. Sub(xs, k) = Sub(xs, j) by eq_subst(16, 17)
           19. all o in Range(Pow(2, length(xs))): Sub(xs, k) = Sub(xs, o) => k = o by all_elim(6, 13) [k]
           20. Sub(xs, k) = Sub(xs, j) => k = j by all_elim(19, 14) [j]
@@ -1169,4 +1169,4 @@ lemma Sub_enum_distinct(xs : Seq (Set Int)):
           end
         end
       end
-    22. Distinct(Sub_enum(xs)) by hypothesis(7)
+    22. Distinct(Sub_enum(xs), {}) by hypothesis(7)

@@ -302,11 +302,15 @@ fn convert_term(term: &mut Term, containers: &BTreeMap<Name, Data>) -> Result<()
         | Term::PairSet(left, right)
         | Term::Pair(left, right)
         | Term::Cons(left, right)
-        | Term::Nth(left, right)
         | Term::Append(left, right)
         | Term::Repeat(left, right) => {
             convert_term(left, containers)?;
             convert_term(right, containers)
+        }
+        Term::Nth(left, right, fallback) => {
+            convert_term(left, containers)?;
+            convert_term(right, containers)?;
+            convert_term(fallback, containers)
         }
         Term::Power(inner)
         | Term::Universe(inner)
@@ -334,7 +338,10 @@ fn convert_term(term: &mut Term, containers: &BTreeMap<Name, Data>) -> Result<()
             convert_term(sequence, containers)?;
             convert_formula(&mut entry.body, containers)
         }
-        Term::The(described) => convert_formula(&mut described.body, containers),
+        Term::The(described, fallback) => {
+            convert_formula(&mut described.body, containers)?;
+            convert_term(fallback, containers)
+        }
         Term::Cond(condition, first, second) => {
             convert_formula(condition, containers)?;
             convert_term(first, containers)?;

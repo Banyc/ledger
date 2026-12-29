@@ -2,7 +2,7 @@
 
 mod harness;
 
-use harness::{fixtures, run, tree};
+use harness::{Scratch, fixtures, run, tree};
 
 #[test]
 fn every_refusal_fixture_is_refused() {
@@ -316,22 +316,6 @@ fn each_refusal_names_its_reason() {
         ),
         ("nil_at_an_open_sort", "has no element sort pinned"),
         ("nil_no_cons_head_writes", "has no element sort pinned"),
-        (
-            "nth_at_an_uninhabited_sort",
-            "reads an element of Any, and Lean has no `Inhabited Any` instance",
-        ),
-        (
-            "nth_at_a_cyclic_sort",
-            "reads an element of Cycle, and Lean has no `Inhabited Cycle` instance",
-        ),
-        (
-            "nth_at_a_field_with_no_default",
-            "reads an element of Box, and Lean has no `Inhabited Box` instance",
-        ),
-        (
-            "nth_at_a_carrier_sort",
-            "reads an element of Group, and Lean has no `Inhabited Group` instance",
-        ),
         (
             "occurs",
             "?1 occurs in Set<?1>, and no binding makes a sort its own part",
@@ -807,6 +791,10 @@ fn each_refusal_names_its_reason() {
              written at Vec(A, n): the value's index does not match the clause's index",
         ),
         (
+            "relation_value_parameter",
+            "a value-parameterized column's value is one of the relation's own columns",
+        ),
+        (
             "quotient_transitivity",
             "TripMod's trans obligation cites Near_trans, which is not proved here, so the obligation \
              is assumed rather than checked",
@@ -1183,4 +1171,27 @@ fn a_name_is_not_a_fact() {
     let (code, text) = run(&["check", &harness::tree("refusals/named_fact.ledger")]);
     assert_eq!(code, 1, "{text}");
     assert!(text.contains("eq_refl states"), "{text}");
+}
+
+/// A missing explicit fallback is refused by the parser with one pinned message for each form.
+#[test]
+fn a_missing_fallback_is_refused_with_its_pinned_message() {
+    let scratch = Scratch::new("missing-fallback");
+    for (name, source, reason) in [
+        (
+            "nth.ledger",
+            "lemma Nth_without_fallback(xs : Seq Int, k : Int):\n  prove: nth(xs, k) = nth(xs, k)\n  proof:\n    1. nth(xs, k) = nth(xs, k) by eq_refl\n",
+            "`nth(xs, i, d)` takes a sequence, an index and an explicit fallback `d`",
+        ),
+        (
+            "the.ledger",
+            "lemma The_without_fallback(a : Int):\n  prove: the(v, v = a) = a\n  proof:\n    1. the(v, v = a) = a by eq_refl\n",
+            "`the(x, F, d)` takes a variable, a formula and an explicit fallback `d`",
+        ),
+    ] {
+        let file = scratch.write(name, source);
+        let (code, text) = run(&["check", &file.display().to_string()]);
+        assert_eq!(code, 2, "{name}: {text}");
+        assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
 }

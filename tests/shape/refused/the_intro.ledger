@@ -3,6 +3,6 @@
 
 lemma No_unique_value(a : Int):
   given 1: some lv in Z: lv = a
-  prove: the(lv, lv = a) = a
+  prove: the(lv, lv = a, 0) = a
   proof:
-    2. the(lv, lv = a) = a by the_intro(1)
+    2. the(lv, lv = a, 0) = a by the_intro(1)

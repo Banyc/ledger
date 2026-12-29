@@ -1060,7 +1060,7 @@ fn an_indexed_family_emits_its_fibre_elimination() {
         "def Reindex {α",
         "def Vec_fold {A : Type} {R : Type} (e : R) (f : A → R → R) : {n : \u{2124}} → Vec A n → R",
         "Datatype.Vec_fold (0 : \u{2124})",
-        "else Datatype.Vec.vnil",
+        "else (Datatype.Vec.vnil : Datatype.Vec",
         "theorem Vec_length",
         "theorem Desc_at_fibre",
     ] {
@@ -2901,52 +2901,58 @@ fn the_multi_occurrence_container_fixture_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
-/// A declared sort with a default element emits its `Inhabited` instance: the first constructor
-/// whose fields all have defaults, polymorphic in the declaration's parameters with an `[Inhabited
-/// α]` binder for a parameter a field's default reads.
+/// Explicit fallbacks emit as the caller's terms, with no `Inhabited` instance or default
+/// binder anywhere.
 #[test]
-fn a_declared_default_emits_its_inhabited_instances_and_reads() {
-    let scratch = Scratch::new("declared-default-emit");
+fn explicit_fallbacks_emit_without_inhabited_instances() {
+    let scratch = Scratch::new("explicit-fallback-emit");
     let main =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/declared_default.ledger");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/explicit_fallback.ledger");
     let out = scratch.join("lean");
-    emit(&[main], &out).expect("the declared-default fixture emits");
+    emit(&[main], &out).expect("the explicit-fallback fixture emits");
     let module =
-        std::fs::read_to_string(out.join("declared_default.lean")).expect("the module is written");
+        std::fs::read_to_string(out.join("explicit_fallback.lean")).expect("the module is written");
     for line in [
-        "instance : Inhabited (Nat) where\n  default := Nat.zero",
-        "instance {A : Type} : Inhabited (List2 A) where\n  default := List2.nil",
-        "instance {A : Type} [Inhabited A] : Inhabited (Box A) where\n  default := Box.box default",
-        "instance : Inhabited (Mark) where\n  default := Mark.mkp Nat.zero (0 : ℤ)",
-        "instance {A : Type} : Inhabited (Rose A) where\n  default := Rose.leaf",
+        "theorem Nth_int",
+        "theorem Nth_real",
+        "theorem Nth_set",
+        "theorem Nth_product",
+        "theorem Nth_any",
+        "theorem Nth_carrier",
+        "theorem Nth_cycle",
+        "theorem Nth_tagged",
+        "theorem Nth_vec",
+        "theorem The_product",
+        "theorem The_cycle",
+        "theorem The_tagged",
         "theorem Nth_nil_nat",
-        "theorem Nth_nil_mark",
-        "theorem Nth_cons",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
+    assert!(!module.contains("Inhabited"), "{module}");
+    assert!(!module.contains("instance"), "{module}");
     assert!(!module.contains("sorry"), "{module}");
 }
 
-/// The declared-default fixture builds under the pin: every `Inhabited` instance, the `Inhabited`
-/// instance for a parameterized sort, and the `nth` reads typecheck.
+/// The explicit-fallback fixture builds under the pin with no `Inhabited` instance.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
-fn the_declared_default_fixture_builds_in_lean() {
-    let scratch = Scratch::new("declared-default-lean");
-    let (_, module) = certified_direct(&scratch, "declared_default.ledger", "declared_default");
+fn the_explicit_fallback_fixture_builds_in_lean() {
+    let scratch = Scratch::new("explicit-fallback-lean");
+    let (_, module) = certified_direct(&scratch, "explicit_fallback.ledger", "explicit_fallback");
     for line in [
-        "instance : Inhabited (Nat) where",
-        "instance {A : Type} : Inhabited (List2 A) where",
-        "instance {A : Type} [Inhabited A] : Inhabited (Box A) where",
-        "instance : Inhabited (Mark) where",
-        "instance {A : Type} : Inhabited (Rose A) where",
+        "theorem Nth_int",
+        "theorem Nth_set",
+        "theorem Nth_any",
+        "theorem Nth_cycle",
+        "theorem The_cycle",
+        "theorem Nth_tagged",
+        "theorem Nth_vec",
         "theorem Nth_nil_nat",
-        "theorem Nth_seq_list2",
-        "theorem Nth_cons",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
+    assert!(!module.contains("Inhabited"), "{module}");
     assert!(!module.contains("sorry"), "{module}");
 }
 
@@ -3095,6 +3101,53 @@ fn the_carrier_index_fixture_builds_in_lean() {
         "theorem TwoB_left_injective",
         "theorem TwoB_apart",
         "theorem TwoB_keep_left",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// A relation with a value-parameterized column emits a dependent `Prop` inductive whose codomain
+/// binds the earlier column, with the constructor's value parameter inferred from that codomain.
+#[test]
+fn the_relation_valueparam_fixture_emits_its_dependent_inductive_and_clauses() {
+    let scratch = Scratch::new("relation-valueparam-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/relation_valueparam.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the value-parameterized relation fixture emits");
+    let module = std::fs::read_to_string(out.join("relation_valueparam.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive R {α0 : Type} : (x : α0) → Datatype.Tagged α0 (x) → Prop where",
+        "| base : ∀ (x : α0), Datatype.R x (Datatype.Tagged.tagged : Datatype.Tagged α0 (x))",
+        "theorem R_base ",
+        "theorem R_intro ",
+        "theorem R_refl ",
+        "Datatype.R.rec (motive := fun x u _ =>",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The value-parameterized relation builds under the pin: its dependent inductive, clauses and
+/// relation induction typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_relation_valueparam_fixture_builds_in_lean() {
+    let scratch = Scratch::new("relation-valueparam-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "relation_valueparam.ledger",
+        "relation_valueparam",
+    );
+    for line in [
+        "inductive R {α0 : Type} : (x : α0) → Datatype.Tagged α0 (x) → Prop where",
+        "theorem R_base ",
+        "theorem R_intro ",
+        "theorem R_refl ",
+        "Datatype.R.rec",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

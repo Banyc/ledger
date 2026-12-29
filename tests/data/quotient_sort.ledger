@@ -88,11 +88,11 @@ lemma Identity_respects:
 
 lemma Lifted_identity:
   given 1: all a in Bit: all b in Bit: Same(a, b) => a = b
-  prove: all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a
+  prove: all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x, a) = a
   proof:
-    2. all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a by all_intro
+    2. all a in Bit: the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x, a) = a by all_intro
       3. a in Bit by intro
-      4. the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x) = a by quotient_lift(1)
+      4. the(y, some x in Bit: Bit_q(a) = Bit_q(x) && y = x, a) = a by quotient_lift(1)
       end
 
 lemma Bit_rep_member(a : Bit):

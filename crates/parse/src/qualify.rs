@@ -338,11 +338,15 @@ fn term(
         | Term::PairSet(left, right)
         | Term::Pair(left, right)
         | Term::Cons(left, right)
-        | Term::Nth(left, right)
         | Term::Append(left, right)
         | Term::Repeat(left, right) => {
             term(left, replace)?;
             term(right, replace)
+        }
+        Term::Nth(left, right, fallback) => {
+            term(left, replace)?;
+            term(right, replace)?;
+            term(fallback, replace)
         }
         Term::Power(inner)
         | Term::Universe(inner)
@@ -371,7 +375,10 @@ fn term(
             term(sequence, replace)?;
             fbind(entry, replace)
         }
-        Term::The(described) => fbind(described, replace),
+        Term::The(described, fallback) => {
+            fbind(described, replace)?;
+            term(fallback, replace)
+        }
         Term::Cond(condition, first, second) => {
             formula(condition, replace)?;
             term(first, replace)?;

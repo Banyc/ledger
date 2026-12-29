@@ -12,7 +12,7 @@ def Node_id(x) = Node({}, x, {})
 
 def Kids(q) = {p in Z: p = 2*q || p = 2*q + 1}
 
-def Payload(t) = {x in Z: some u in t: nth(u, 3) = x}
+def Payload(t) = {x in Z: some u in t: nth(u, 3, 0) = x}
 
 lemma Holds_a_member(A, u):
   given 1: u in A

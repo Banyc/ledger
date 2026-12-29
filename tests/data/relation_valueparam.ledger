@@ -1,0 +1,18 @@
+# A relation column at a value-parameterized declared sort: the value parameter `x` is an earlier
+# column of the relation, so a clause fixes the column's value by its tuple, `relation_induction`
+# binds both columns, and the dependent codomain binds the earlier value.
+data Tagged(A, x : A) = tagged
+
+relation R(x : A, u : Tagged(A, x)) =
+  | base(x : A): R(x, Tagged_tagged)
+
+lemma R_intro(x : A):
+  prove: R(x, Tagged_tagged)
+  proof:
+    1. R(x, Tagged_tagged) by R_base(x = x)
+
+lemma R_refl:
+  given 1: all x in A: R(x, Tagged_tagged)
+  prove: all x in A: all u in Tagged(A, x): R(x, u) => R(x, u)
+  proof:
+    2. all x in A: all u in Tagged(A, x): R(x, u) => R(x, u) by relation_induction(1)

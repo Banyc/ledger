@@ -17,6 +17,7 @@ use crate::lexeme::{
 
 /// Parse a whole file, and refuse if anything after the last declaration remains.
 pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
+    refuse_missing_fallback(source)?;
     let mut input = source;
     let mut examples = 0usize;
     let mut declarations = Vec::new();
@@ -51,6 +52,104 @@ pub fn parse_file(source: &str) -> std::result::Result<Vec<Decl>, ParseError> {
 pub struct ParseError {
     pub offset: usize,
     pub message: String,
+}
+
+/// Reject a two-argument `nth` or `the` before the parser backtracks past the term: the fallback
+/// is part of the form, never defaulted.
+fn refuse_missing_fallback(source: &str) -> Result<(), ParseError> {
+    let bytes = source.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if !source.is_char_boundary(at) {
+            at += 1;
+            continue;
+        }
+        if bytes[at] == b'#' {
+            at += 1;
+            while at < bytes.len() && bytes[at] != b'\n' {
+                at += 1;
+            }
+            continue;
+        }
+        let word = if source[at..].starts_with("nth") {
+            Some((
+                "nth",
+                2usize,
+                "`nth(xs, i, d)` takes a sequence, an index and an explicit fallback `d`",
+            ))
+        } else if source[at..].starts_with("the") {
+            Some((
+                "the",
+                2usize,
+                "`the(x, F, d)` takes a variable, a formula and an explicit fallback `d`",
+            ))
+        } else {
+            None
+        };
+        let Some((word, commas, message)) = word else {
+            at += 1;
+            continue;
+        };
+        let before_ok = at == 0 || !is_word_byte(bytes[at - 1]);
+        let after = at + word.len();
+        let after_ok = after >= bytes.len() || !is_word_byte(bytes[after]);
+        if !before_ok || !after_ok {
+            at += 1;
+            continue;
+        }
+        let mut open = after;
+        while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+            open += 1;
+        }
+        if open >= bytes.len() || bytes[open] != b'(' {
+            at = after;
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut brackets = 0usize;
+        let mut braces = 0usize;
+        let mut seen_commas = 0usize;
+        let mut scan = open;
+        let mut closed = false;
+        while scan < bytes.len() {
+            match bytes[scan] {
+                b'#' => {
+                    scan += 1;
+                    while scan < bytes.len() && bytes[scan] != b'\n' {
+                        scan += 1;
+                    }
+                    continue;
+                }
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        closed = true;
+                        break;
+                    }
+                }
+                b'[' => brackets += 1,
+                b']' => brackets = brackets.saturating_sub(1),
+                b'{' => braces += 1,
+                b'}' => braces = braces.saturating_sub(1),
+                b',' if depth == 1 && brackets == 0 && braces == 0 => seen_commas += 1,
+                _ => {}
+            }
+            scan += 1;
+        }
+        if closed && seen_commas != commas {
+            return Err(ParseError {
+                offset: at,
+                message: message.to_owned(),
+            });
+        }
+        at = after;
+    }
+    Ok(())
+}
+
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
 fn declaration(input: &mut &str, origin: &str, examples: &mut usize) -> ModalResult<Decl> {

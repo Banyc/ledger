@@ -13,4 +13,4 @@ lemma Through_the_empties(A : Set (Set Int), C : Set (Set Int)):
   given 2: {} = C
   prove: A = C
   proof:
-    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)
+    3. A = C by Transitive(a = nth([A], 0, {}), b = {}, c = C, 1, 2)

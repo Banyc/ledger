@@ -408,11 +408,11 @@ lemma Nat_abs_irreducible(a : Int):
             end
           48. Divides(d, a) => d = 1 || d = 0 - 1 || d = a || d = 0 - a by all_elim(6, 33) [d]
           49. d = 1 || d = 0 - 1 || d = a || d = 0 - a by modus_ponens(40, 48)
-          50. a = 0 - Nat_abs(a) by Neg_of_neg(38, r = nth([Nat_abs(a)], 0), u = a)
+          50. a = 0 - Nat_abs(a) by Neg_of_neg(38, r = nth([Nat_abs(a)], 0, 0), u = a)
           51. d = 1 || d = 0 - 1 || d = 0 - Nat_abs(a) || d = 0 - (0 - Nat_abs(a)) by eq_subst(50, 49)
-          52. 0 - (0 - Nat_abs(a)) = Nat_abs(a) by Neg_neg(r = nth([Nat_abs(a)], 0))
+          52. 0 - (0 - Nat_abs(a)) = Nat_abs(a) by Neg_neg(r = nth([Nat_abs(a)], 0, 0))
           53. d = 1 || d = 0 - 1 || d = 0 - Nat_abs(a) || d = Nat_abs(a) by eq_subst(52, 51)
-          54. d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by Divisor_swap(53, d = d, n = nth([Nat_abs(a)], 0))
+          54. d = 1 || d = 0 - 1 || d = Nat_abs(a) || d = 0 - Nat_abs(a) by Divisor_swap(53, d = d, n = nth([Nat_abs(a)], 0, 0))
           end
           55. !(a < 0) by suppose(7)
           56. Nat_abs(a) = a by cond_neg(P = hole < 0, hole = hole, x = a, a = 0 - a, b = a, 55)

@@ -1,11 +1,11 @@
 //! The sort table: one row per sort, so its spelling, the Lean type it is emitted at, its rank on the
-//! number tower, whether `<` orders it, whether Lean has an `Inhabited` for it and the set constant it
-//! names are written once instead of once per reader.
+//! number tower, whether `<` orders it, and the set constant it names are written once instead
+//! of once per reader.
 
 use crate::{SortName, Term};
 
 /// One sort's facts: its spelling, the Lean type emitted, its tower rank (`None` when it is no number),
-/// whether `<` orders it, whether Lean has an `Inhabited` for it, and the set constant it names.
+/// whether `<` orders it, and the set constant it names.
 #[derive(Clone)]
 pub struct Row {
     pub sort: SortName,
@@ -13,7 +13,6 @@ pub struct Row {
     pub lean: &'static str,
     pub rank: Option<u8>,
     pub ordered: bool,
-    pub inhabited: bool,
     pub constant: Term,
 }
 
@@ -26,7 +25,6 @@ pub const ROWS: [Row; 5] = [
         lean: "ℤ",
         rank: Some(0),
         ordered: true,
-        inhabited: true,
         constant: Term::Ints,
     },
     Row {
@@ -35,7 +33,6 @@ pub const ROWS: [Row; 5] = [
         lean: "ℚ",
         rank: Some(1),
         ordered: true,
-        inhabited: true,
         constant: Term::Rats,
     },
     Row {
@@ -44,7 +41,6 @@ pub const ROWS: [Row; 5] = [
         lean: "ℝ",
         rank: Some(2),
         ordered: true,
-        inhabited: true,
         constant: Term::Reals,
     },
     Row {
@@ -53,7 +49,6 @@ pub const ROWS: [Row; 5] = [
         lean: "ℂ",
         rank: Some(3),
         ordered: false,
-        inhabited: true,
         constant: Term::Complexes,
     },
     Row {
@@ -62,8 +57,6 @@ pub const ROWS: [Row; 5] = [
         lean: "Any",
         rank: None,
         ordered: false,
-        // `Any` is an `axiom` in the pin, and an axiom carries no instance.
-        inhabited: false,
         constant: Term::Any,
     },
 ];

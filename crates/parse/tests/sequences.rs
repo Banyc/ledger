@@ -31,7 +31,7 @@ def Total = product([1, 2, 3])
 
 def Size = length([1, 2, 3])
 
-def Second = nth([1, 2, 3], 1)
+def Second = nth([1, 2, 3], 1, 0)
 
 def Joined = append([1], [2, 3])
 
@@ -59,7 +59,7 @@ symbol corners : Set (Set Int) -> Int
         "def Nested_lists = [[1], [2, 3]]",
         "def Total = product([1, 2, 3])",
         "def Size = length([1, 2, 3])",
-        "def Second = nth([1, 2, 3], 1)",
+        "def Second = nth([1, 2, 3], 1, 0)",
         "def Joined = append([1], [2, 3])",
         "def Flat = Seq Int",
         "def Carrier = Seq Group",

@@ -1562,32 +1562,38 @@ fn a_declaration_under_a_multi_occurrence_container_checks_with_its_laws() {
     }
 }
 
-/// A declared data sort with a default element answers `nth` off an empty sequence and past the
-/// end at `Seq Nat`, `Seq (List2(Int))`, `Seq (Box(Int))`, `Seq Mark` and `Seq (Rose(Int))`, the
-/// first constructible constructor in declaration order.
+/// Explicit fallbacks at every first-order element sort: numbers, sets, sequences, products,
+/// `Any`, a carrier, declared sorts (with parameters, value parameters and indices), a cyclic
+/// sort and a sort with a field that has no closed term.
 #[test]
-fn a_declared_default_checks_nth_at_declared_sorts_and_empty_reads() {
-    let file = tree("data/declared_default.ledger");
+fn explicit_fallbacks_check_at_every_first_order_sort() {
+    let file = tree("data/explicit_fallback.ledger");
     let (code, text) = run(&["check", &file]);
     assert_eq!(code, 0, "{text}");
     for line in [
-        "ok   data   Nat",
-        "ok   data   List2",
-        "ok   data   Box",
-        "ok   data   Mark",
-        "ok   data   Rose",
-        "ok   lemma Nth_seq_nat",
-        "ok   lemma Nth_seq_list2",
-        "ok   lemma Nth_seq_box",
-        "ok   lemma Nth_seq_mark",
-        "ok   lemma Nth_seq_rose",
-        "ok   lemma Nth_nil_nat",
-        "ok   lemma Nth_nil_list2",
-        "ok   lemma Nth_nil_box",
-        "ok   lemma Nth_nil_mark",
-        "ok   lemma Nth_nil_rose",
-        "ok   lemma Nth_cons",
-        "16 checked, 0 refused",
+        "ok   lemma Nth_int",
+        "ok   lemma Nth_rat",
+        "ok   lemma Nth_real",
+        "ok   lemma Nth_complex",
+        "ok   lemma Nth_set",
+        "ok   lemma Nth_seq",
+        "ok   lemma Nth_product",
+        "ok   lemma Nth_any",
+        "ok   lemma Nth_carrier",
+        "ok   lemma Nth_nat",
+        "ok   lemma Nth_cycle",
+        "ok   lemma Nth_boxg",
+        "ok   lemma Nth_tagged",
+        "ok   lemma Nth_vec",
+        "ok   lemma The_product",
+        "ok   lemma The_set",
+        "ok   lemma The_seq",
+        "ok   lemma The_any",
+        "ok   lemma The_carrier",
+        "ok   lemma The_cycle",
+        "ok   lemma The_tagged",
+        "ok   lemma The_vec",
+        "41 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
@@ -1676,6 +1682,24 @@ fn an_index_at_a_declared_carrier_checks_with_its_laws() {
         "ok   fun    TwoB_keep",
         "ok   lemma TwoB_keep_left",
         "13 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
+/// A relation column at a value-parameterized declared sort: the earlier column is the value
+/// parameter of the later column's sort, and the clause, introduction and elimination all check.
+#[test]
+fn a_relation_at_a_value_parameterized_column_checks_with_induction() {
+    let file = tree("data/relation_valueparam.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Tagged",
+        "ok   rel    R",
+        "ok   lemma R_intro",
+        "ok   lemma R_refl",
+        "4 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

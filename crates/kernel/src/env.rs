@@ -1754,9 +1754,10 @@ impl Env {
             ),
             Term::Product(inner) => Term::Product(self.unfold_term(inner)?.boxed()),
             Term::Length(inner) => Term::Length(self.unfold_term(inner)?.boxed()),
-            Term::Nth(list, index) => Term::Nth(
+            Term::Nth(list, index, fallback) => Term::Nth(
                 self.unfold_term(list)?.boxed(),
                 self.unfold_term(index)?.boxed(),
+                self.unfold_term(fallback)?.boxed(),
             ),
             Term::Append(left, right) => Term::Append(
                 self.unfold_term(left)?.boxed(),
@@ -1799,16 +1800,19 @@ impl Env {
                         .boxed(),
                 }),
             ),
-            Term::The(described) => Term::The(Box::new(FBind {
-                var: described.var.clone(),
-                body: self
-                    .normalize_with(
-                        &described.body,
-                        false,
-                        &crate::function::scoped(&self.premises, &described.var),
-                    )?
-                    .boxed(),
-            })),
+            Term::The(described, fallback) => Term::The(
+                Box::new(FBind {
+                    var: described.var.clone(),
+                    body: self
+                        .normalize_with(
+                            &described.body,
+                            false,
+                            &crate::function::scoped(&self.premises, &described.var),
+                        )?
+                        .boxed(),
+                }),
+                self.unfold_term(fallback)?.boxed(),
+            ),
             Term::Cond(condition, first, second) => Term::Cond(
                 Box::new(self.normalize_with(condition, false, &self.premises)?),
                 self.unfold_term(first)?.boxed(),
@@ -2137,7 +2141,11 @@ fn resolve_scrutinee_with(term: &Term, scope: &Scope, visiting: &mut BTreeSet<Na
         }
         Term::Pair(a, b) => Term::Pair(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
         Term::Cons(a, b) => Term::Cons(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
-        Term::Nth(a, b) => Term::Nth(nested(a, visiting).boxed(), nested(b, visiting).boxed()),
+        Term::Nth(a, b, fallback) => Term::Nth(
+            nested(a, visiting).boxed(),
+            nested(b, visiting).boxed(),
+            nested(fallback, visiting).boxed(),
+        ),
         Term::Append(a, b) => {
             Term::Append(nested(a, visiting).boxed(), nested(b, visiting).boxed())
         }
@@ -2181,10 +2189,13 @@ fn resolve_scrutinee_with(term: &Term, scope: &Scope, visiting: &mut BTreeSet<Na
                 body: entry.body.clone(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: described.body.clone(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: described.body.clone(),
+            }),
+            nested(fallback, visiting).boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             condition.clone(),
             nested(first, visiting).boxed(),
@@ -3191,7 +3202,6 @@ fn sort_of_unrecorded(
                 "symbol", name, &signature, args, scope, env, sorts, recorded, shadow,
             )?
         }
-        Term::Opaque(name) if name == crate::notations::DEFAULT_TERM => sorts.fresh(),
         Term::Opaque(name) if env.datatype(name).is_some() => {
             let data = env.datatype(name).expect("the declared sort is in scope");
             if data.indexed() || data.params.is_empty() || !ambiguous_container(env, name) {
@@ -3304,7 +3314,7 @@ fn sort_of_unrecorded(
             sequence_element_shadowed(inner, scope, env, sorts, recorded, shadow)?;
             Sort::Int
         }
-        Term::Nth(list, index) => {
+        Term::Nth(list, index, fallback) => {
             let element = sequence_element_shadowed(list, scope, env, sorts, recorded, shadow)?;
             let at = sort_of_shadowed(index, scope, env, sorts, recorded, shadow)?;
             let at = sorts.find(&at);
@@ -3312,15 +3322,17 @@ fn sort_of_unrecorded(
                 .unify(&at, &Sort::Int)
                 .map_err(|_| format!("nth takes an Int index, and `{index}` is {at}"))?;
             let element = sorts.find(&element);
-            // An unsolved element sort is the `[Inhabited α]` binder the emitter adds. A settled one
-            // has to hold an instance, or the default `Ledger.nth` reads past the end is no term.
-            if !matches!(element, Sort::Var(_)) && !env.inhabited(&element) {
+            let fallback_sort = sort_of_shadowed(fallback, scope, env, sorts, recorded, shadow)?;
+            let fallback_sort = sorts.find(&fallback_sort);
+            let common = sorts.embed(&fallback_sort, &element).map_err(|_| {
+                format!("nth takes a fallback of {element}, and `{fallback}` is {fallback_sort}")
+            })?;
+            if !crate::env::embeds_into(sorts, &common, &element) {
                 return Err(format!(
-                    "`nth` reads an element of {element}, and Lean has no `Inhabited {element}` \
-                     instance for the default a read past the end takes"
+                    "nth takes a fallback of {element}, and `{fallback}` is {fallback_sort}"
                 ));
             }
-            element
+            sorts.settle(&element)
         }
         Term::Append(left, right) => {
             let element = sequence_element_shadowed(left, scope, env, sorts, recorded, shadow)?;
@@ -3426,13 +3438,25 @@ fn sort_of_unrecorded(
             well_sorted_shadowed(&entry.body, &inner, env, sorts, recorded, &deeper)?;
             Sort::Seq(Box::new(element))
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
             let sort = sorts.fresh();
             let mut inner = scope.clone();
             inner.bind(described.var.clone(), sort.clone());
             let deeper = beneath(shadow, &described.var);
             well_sorted_shadowed(&described.body, &inner, env, sorts, recorded, &deeper)?;
-            sorts.find(&sort)
+            let fallback_sort = sort_of_shadowed(fallback, scope, env, sorts, recorded, shadow)?;
+            let fallback_sort = sorts.find(&fallback_sort);
+            let common = sorts.embed(&fallback_sort, &sort).map_err(|_| {
+                format!(
+                    "the description takes a fallback of {sort}, and `{fallback}` is {fallback_sort}"
+                )
+            })?;
+            if !crate::env::embeds_into(sorts, &common, &sort) {
+                return Err(format!(
+                    "the description takes a fallback of {sort}, and `{fallback}` is {fallback_sort}"
+                ));
+            }
+            sorts.settle(&sort)
         }
         Term::Cond(condition, first, second) => {
             well_sorted_shadowed(condition, scope, env, sorts, recorded, shadow)?;
@@ -3899,328 +3923,6 @@ fn sequence_element_shadowed(
     Ok(sorts.find(&element))
 }
 
-impl Env {
-    /// The default element of a settled sort when one exists: zero for a number, `{}` for a set,
-    /// `nil` for a sequence, the pair of two defaults for a product, and the first constructor
-    /// every field of which has a default for a non-indexed declared data sort.
-    pub fn default_element(&self, sort: &Sort) -> Option<Term> {
-        self.default_element_avoiding(sort, &mut Vec::new())
-    }
-
-    /// Whether the sort has a default element, so `nth` at a sequence of it has a term for the
-    /// default a read past the end takes and a `nth` off an empty sequence one to read.
-    pub fn inhabited(&self, sort: &Sort) -> bool {
-        self.default_element(sort).is_some()
-    }
-
-    fn default_element_avoiding(
-        &self,
-        sort: &Sort,
-        visiting: &mut Vec<(Name, Vec<Sort>)>,
-    ) -> Option<Term> {
-        match sort {
-            Sort::Set(_) => Some(Term::Empty),
-            Sort::Seq(_) => Some(Term::Nil),
-            Sort::Product(left, right) => Some(Term::Pair(
-                self.default_element_avoiding(left, visiting)?.boxed(),
-                self.default_element_avoiding(right, visiting)?.boxed(),
-            )),
-            _ if sort.is_number() => Some(Term::Int(0)),
-            Sort::Opaque(name) => {
-                let data = self.datatype(name)?;
-                if data.parameterised() || data.builtin() {
-                    return None;
-                }
-                let arguments: Vec<Sort> = data.params.iter().cloned().map(Sort::Opaque).collect();
-                self.default_of_declared(data, &arguments, visiting)
-            }
-            Sort::Applied(name, arguments) => {
-                let data = self.datatype(name)?;
-                if data.parameterised() || data.builtin() || arguments.len() != data.params.len() {
-                    return None;
-                }
-                self.default_of_declared(data, arguments, visiting)
-            }
-            _ => None,
-        }
-    }
-
-    /// The first constructor of a declared sort every field of which has a default at the sort's
-    /// arguments, applied to those defaults; `None` when every constructor needs a recursive
-    /// default or a field with none.
-    fn default_of_declared(
-        &self,
-        data: &Data,
-        arguments: &[Sort],
-        visiting: &mut Vec<(Name, Vec<Sort>)>,
-    ) -> Option<Term> {
-        let key = (data.name.clone(), arguments.to_vec());
-        if visiting.contains(&key) {
-            return None;
-        }
-        visiting.push(key);
-        let parameters: BTreeMap<Name, Sort> = data
-            .params
-            .iter()
-            .cloned()
-            .zip(arguments.iter().cloned())
-            .collect();
-        let mut found = None;
-        for (index, constructor) in data.constructors.iter().enumerate() {
-            let mut fields = Vec::with_capacity(constructor.fields.len());
-            let mut buildable = true;
-            for field in &constructor.fields {
-                let sort = sort_of_named_with(&field.sort_name(), &parameters, &self.datatypes);
-                match self.default_element_avoiding(&sort, visiting) {
-                    Some(default) => fields.push(default),
-                    None => {
-                        buildable = false;
-                        break;
-                    }
-                }
-            }
-            if buildable {
-                found = Some(data.applied(index, fields));
-                break;
-            }
-        }
-        visiting.pop();
-        found
-    }
-}
-
-/// A `nth` default pass over one term or formula: the element sort's default read through the
-/// environment's declared sorts, with the sort table and what the elaboration recorded.
-struct Defaulting<'a> {
-    env: &'a Env,
-    sorts: &'a mut Sorts,
-    recorded: &'a Recorded,
-}
-
-/// The formula with every `nth(nil, i)` replaced by the element sort's default, read back from the
-/// sort the elaboration recorded. An unsolved sort is kept as written and one with no default
-/// element is refused.
-pub fn default_formula(
-    env: &Env,
-    given: &Formula,
-    sorts: &mut Sorts,
-    recorded: &Recorded,
-) -> Result<Formula, String> {
-    Defaulting {
-        env,
-        sorts,
-        recorded,
-    }
-    .formula(given)
-}
-
-/// The term with every `nth(nil, i)` replaced by the element sort's default, as `default_formula`.
-pub fn default_term(
-    env: &Env,
-    given: &Term,
-    sorts: &mut Sorts,
-    recorded: &Recorded,
-) -> Result<Term, String> {
-    Defaulting {
-        env,
-        sorts,
-        recorded,
-    }
-    .term(given)
-}
-
-impl Defaulting<'_> {
-    fn formula(&mut self, given: &Formula) -> Result<Formula, String> {
-        Ok(match given {
-            Formula::Atom(atom) => Formula::Atom(self.atom(atom)?),
-            Formula::Not(inner) => Formula::Not(self.formula(inner)?.boxed()),
-            Formula::And(left, right) => {
-                Formula::And(self.formula(left)?.boxed(), self.formula(right)?.boxed())
-            }
-            Formula::Or(left, right) => {
-                Formula::Or(self.formula(left)?.boxed(), self.formula(right)?.boxed())
-            }
-            Formula::Imply(left, right) => {
-                Formula::Imply(self.formula(left)?.boxed(), self.formula(right)?.boxed())
-            }
-            Formula::All(bind) => Formula::All(self.bind(bind)?),
-            Formula::Some(bind) => Formula::Some(self.bind(bind)?),
-            Formula::Let(bind) => Formula::Let(Box::new(FormulaLet {
-                pattern: bind.pattern.clone(),
-                value: self.term(&bind.value)?.boxed(),
-                body: self.formula(&bind.body)?.boxed(),
-            })),
-        })
-    }
-
-    fn bind(&mut self, bind: &Bind) -> Result<Bind, String> {
-        Ok(Bind {
-            var: bind.var.clone(),
-            set: self.term(&bind.set)?,
-            body: self.formula(&bind.body)?.boxed(),
-        })
-    }
-
-    fn atom(&mut self, atom: &Atom) -> Result<Atom, String> {
-        Ok(match atom {
-            Atom::Eq(left, right) => Atom::Eq(self.term(left)?, self.term(right)?),
-            Atom::Lt(left, right) => Atom::Lt(self.term(left)?, self.term(right)?),
-            Atom::In(left, right) => Atom::In(self.term(left)?, self.term(right)?),
-            Atom::Call(name, args) => Atom::Call(name.clone(), self.terms(args)?),
-            Atom::Falsum => Atom::Falsum,
-        })
-    }
-
-    fn term(&mut self, given: &Term) -> Result<Term, String> {
-        Ok(match given {
-            Term::Nth(list, index) => {
-                let list = self.term(list)?;
-                let index = self.term(index)?;
-                match list {
-                    Term::Nil => self
-                        .out_of_range(given)?
-                        .unwrap_or(Term::Nth(Term::Nil.boxed(), index.boxed())),
-                    list => Term::Nth(list.boxed(), index.boxed()),
-                }
-            }
-            Term::Call(name, args) => Term::Call(name.clone(), self.terms(args)?),
-            Term::Apply(name, args) => Term::Apply(name.clone(), self.terms(args)?),
-            term => self.fold(term)?,
-        })
-    }
-
-    /// The default a `nth` reads off an empty list, from the sort the elaboration gave that `nth`.
-    fn out_of_range(&mut self, given: &Term) -> Result<Option<Term>, String> {
-        let Some(at) = self.recorded.term(given, self.sorts) else {
-            return Ok(None);
-        };
-        match self.env.default_element(&at) {
-            Some(default) => Ok(Some(default)),
-            None if matches!(
-                at,
-                Sort::Any | Sort::Opaque(_) | Sort::Applied(..) | Sort::Indexed(..)
-            ) =>
-            {
-                Err(format!(
-                    "nth of an empty sequence has no default at {at}: that sort has no default element"
-                ))
-            }
-            None => Ok(None),
-        }
-    }
-
-    fn terms(&mut self, args: &[Term]) -> Result<Vec<Term>, String> {
-        args.iter().map(|arg| self.term(arg)).collect()
-    }
-
-    /// Every term whose parts may hold a `nth`, rebuilt from those parts; a term with no parts is
-    /// itself.
-    fn fold(&mut self, given: &Term) -> Result<Term, String> {
-        Ok(match given {
-            Term::Add(left, right) => {
-                Term::Add(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Sub(left, right) => {
-                Term::Sub(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Mul(left, right) => {
-                Term::Mul(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Union(left, right) => {
-                Term::Union(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Inter(left, right) => {
-                Term::Inter(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Power(inner) => Term::Power(self.term(inner)?.boxed()),
-            Term::Universe(inner) => Term::Universe(self.term(inner)?.boxed()),
-            Term::SUnion(inner) => Term::SUnion(self.term(inner)?.boxed()),
-            Term::Pair(left, right) => {
-                Term::Pair(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::PairSet(left, right) => {
-                Term::PairSet(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Comprehend(bind) => Term::Comprehend(Box::new(self.bind(bind)?)),
-            Term::Cons(head, tail) => {
-                Term::Cons(self.term(head)?.boxed(), self.term(tail)?.boxed())
-            }
-            Term::Product(inner) => Term::Product(self.term(inner)?.boxed()),
-            Term::Length(inner) => Term::Length(self.term(inner)?.boxed()),
-            Term::Append(left, right) => {
-                Term::Append(self.term(left)?.boxed(), self.term(right)?.boxed())
-            }
-            Term::Repeat(head, count) => {
-                Term::Repeat(self.term(head)?.boxed(), self.term(count)?.boxed())
-            }
-            Term::Gfold(carrier, op, identity, sequence) => Term::Gfold(
-                self.term(carrier)?.boxed(),
-                self.term(op)?.boxed(),
-                self.term(identity)?.boxed(),
-                self.term(sequence)?.boxed(),
-            ),
-            Term::Powers(carrier, op, identity, head, count) => Term::Powers(
-                self.term(carrier)?.boxed(),
-                self.term(op)?.boxed(),
-                self.term(identity)?.boxed(),
-                self.term(head)?.boxed(),
-                self.term(count)?.boxed(),
-            ),
-            Term::OfFn(count, index) => Term::OfFn(
-                self.term(count)?.boxed(),
-                Box::new(TBind {
-                    var: index.var.clone(),
-                    body: self.term(&index.body)?.boxed(),
-                }),
-            ),
-            Term::Filter(sequence, entry) => Term::Filter(
-                self.term(sequence)?.boxed(),
-                Box::new(FBind {
-                    var: entry.var.clone(),
-                    body: self.formula(&entry.body)?.boxed(),
-                }),
-            ),
-            Term::The(described) => Term::The(Box::new(FBind {
-                var: described.var.clone(),
-                body: self.formula(&described.body)?.boxed(),
-            })),
-            Term::Cond(condition, first, second) => Term::Cond(
-                Box::new(self.formula(condition)?),
-                self.term(first)?.boxed(),
-                self.term(second)?.boxed(),
-            ),
-            Term::Fold(sequence, identity, bind) => Term::Fold(
-                self.term(sequence)?.boxed(),
-                self.term(identity)?.boxed(),
-                Box::new(FoldBind {
-                    entry: bind.entry.clone(),
-                    acc: bind.acc.clone(),
-                    body: self.term(&bind.body)?.boxed(),
-                }),
-            ),
-            Term::Match(scrutinee, arms) => Term::Match(
-                self.term(scrutinee)?.boxed(),
-                arms.iter()
-                    .map(|arm| {
-                        Ok(MatchArm {
-                            constructor: arm.constructor.clone(),
-                            patterns: arm.patterns.clone(),
-                            binders: arm.binders.clone(),
-                            term: self.term(&arm.term)?.boxed(),
-                        })
-                    })
-                    .collect::<Result<Vec<_>, String>>()?,
-            ),
-            Term::Let(bind) => Term::Let(Box::new(TermLet {
-                pattern: bind.pattern.clone(),
-                value: self.term(&bind.value)?.boxed(),
-                body: self.term(&bind.body)?.boxed(),
-            })),
-            terms => terms.clone(),
-        })
-    }
-}
-
 /// The formula unfolded, sort-checked, its `nth` defaults written, and reduced, with its `nil`s taken
 /// at the one element sort the declaration writes.
 pub fn elaborate(
@@ -4251,10 +3953,9 @@ fn pass(
     well_sorted(&shallow, scope, env, sorts, &mut recorded)?;
     recorded.unite_nils(sorts, nils);
     let written = if env.notated() {
-        let named = crate::notations::formula(&shallow, env, sorts, &recorded)?;
-        default_formula(env, &named, sorts, &recorded)?
+        crate::notations::formula(&shallow, env, sorts, &recorded)?
     } else {
-        default_formula(env, &shallow, sorts, &recorded)?
+        shallow
     };
     Ok((env.normalize(&written)?, recorded))
 }
@@ -4298,6 +3999,16 @@ pub fn induction_element(
     }
 }
 
+fn embeds_into(sorts: &mut Sorts, common: &Sort, target: &Sort) -> bool {
+    let common = sorts.settle(common);
+    let target = sorts.settle(target);
+    common == target
+        || matches!(
+            (&common, &target),
+            (Sort::Opaque(a), Sort::Applied(b, _)) | (Sort::Applied(a, _), Sort::Opaque(b)) if a == b
+        )
+}
+
 fn not_a_sequence(found: &Sort) -> String {
     format!(
         "data_induction concludes over the built-in sequence at `Seq T`, and this line concludes over \
@@ -4322,9 +4033,10 @@ fn canonical_witness(term: &Term) -> Term {
                 canonical_witness(left).boxed(),
                 canonical_witness(right).boxed(),
             ),
-            ("Nth", [list, index, _]) => Term::Nth(
+            ("Nth", [list, index, fallback]) => Term::Nth(
                 canonical_witness(list).boxed(),
                 canonical_witness(index).boxed(),
+                canonical_witness(fallback).boxed(),
             ),
             ("Append", [left, right]) => Term::Append(
                 canonical_witness(left).boxed(),
@@ -4373,7 +4085,11 @@ fn canonical_witness(term: &Term) -> Term {
         Term::Cons(a, b) => Term::Cons(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
         Term::Product(inner) => Term::Product(canonical_witness(inner).boxed()),
         Term::Length(inner) => Term::Length(canonical_witness(inner).boxed()),
-        Term::Nth(a, b) => Term::Nth(canonical_witness(a).boxed(), canonical_witness(b).boxed()),
+        Term::Nth(a, b, fallback) => Term::Nth(
+            canonical_witness(a).boxed(),
+            canonical_witness(b).boxed(),
+            canonical_witness(fallback).boxed(),
+        ),
         Term::Append(a, b) => {
             Term::Append(canonical_witness(a).boxed(), canonical_witness(b).boxed())
         }
@@ -4400,10 +4116,13 @@ fn canonical_witness(term: &Term) -> Term {
                 body: canonical_witness(&index.body).boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: canonical_witness_formula(&described.body).boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: canonical_witness_formula(&described.body).boxed(),
+            }),
+            canonical_witness(fallback).boxed(),
+        ),
         Term::Cond(condition, a, b) => Term::Cond(
             canonical_witness_formula(condition).boxed(),
             canonical_witness(a).boxed(),

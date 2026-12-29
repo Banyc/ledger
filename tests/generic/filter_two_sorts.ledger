@@ -26,40 +26,40 @@ lemma Filtered_set(S : Set (Set (Set Int))):
     1. Filtered(nil, S) = nil by Filtered_nil(S = S)
 
 lemma Filter_in_int(S : Set (Set Int), xs : Seq (Set Int), t : Set Int):
-  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in S
-  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  given 1: some j in Range(length(xs)): nth(xs, j, {}) = t && t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t
   proof:
-    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by Filter_in(S = S, xs = xs, t = t, 1)
+    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t by Filter_in(S = S, xs = xs, t = t, 1)
 
 lemma Filter_in_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
-  given 1: some j in Range(length(xs)): nth(xs, j) = t && t in S
-  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
+  given 1: some j in Range(length(xs)): nth(xs, j, {}) = t && t in S
+  prove: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t
   proof:
-    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t by Filter_in(S = S, xs = xs, t = t, 1)
+    2. some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t by Filter_in(S = S, xs = xs, t = t, 1)
 
 lemma Filter_out_int(S : Set (Set Int), xs : Seq (Set Int), t : Set Int):
-  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
-  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t
+  prove: some j in Range(length(xs)): nth(xs, j, {}) = t && t in S
   proof:
-    2. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
+    2. some j in Range(length(xs)): nth(xs, j, {}) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
 
 lemma Filter_out_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int)), t : Set (Set Int)):
-  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k) = t
-  prove: some j in Range(length(xs)): nth(xs, j) = t && t in S
+  given 1: some k in Range(length(Filtered(xs, S))): nth(Filtered(xs, S), k, {}) = t
+  prove: some j in Range(length(xs)): nth(xs, j, {}) = t && t in S
   proof:
-    2. some j in Range(length(xs)): nth(xs, j) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
+    2. some j in Range(length(xs)): nth(xs, j, {}) = t && t in S by Filter_out(S = S, xs = xs, t = t, 1)
 
 lemma Filter_distinct_int(S : Set (Set Int), xs : Seq (Set Int)):
-  given 1: Distinct(xs)
-  prove: Distinct(Filtered(xs, S))
+  given 1: Distinct(xs, {})
+  prove: Distinct(Filtered(xs, S), {})
   proof:
-    2. Distinct(Filtered(xs, S)) by Filter_distinct(S = S, xs = xs, 1)
+    2. Distinct(Filtered(xs, S), {}) by Filter_distinct(S = S, xs = xs, 1)
 
 lemma Filter_distinct_set(S : Set (Set (Set Int)), xs : Seq (Set (Set Int))):
-  given 1: Distinct(xs)
-  prove: Distinct(Filtered(xs, S))
+  given 1: Distinct(xs, {})
+  prove: Distinct(Filtered(xs, S), {})
   proof:
-    2. Distinct(Filtered(xs, S)) by Filter_distinct(S = S, xs = xs, 1)
+    2. Distinct(Filtered(xs, S), {}) by Filter_distinct(S = S, xs = xs, 1)
 
 lemma Filter_nil_at_int(S : Set (Set Int), xs : Seq (Set Int), ys : Seq (Set Int)):
   given 1: Filter(S, xs, ys)

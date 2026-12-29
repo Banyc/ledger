@@ -45,6 +45,6 @@ lemma SumCount_self(v : Vec(A, n)):
 # fallback is that fibre's constructor.
 lemma Desc_at_fibre:
   given 1: some x in Vec(A, 0): x = Vec_vnil && all y in Vec(A, 0): y = Vec_vnil => y = x
-  prove: the(v, v = Vec_vnil) = Vec_vnil
+  prove: the(v, v = Vec_vnil, Vec_vnil) = Vec_vnil
   proof:
-    2. the(v, v = Vec_vnil) = Vec_vnil by the_intro(1)
+    2. the(v, v = Vec_vnil, Vec_vnil) = Vec_vnil by the_intro(1)

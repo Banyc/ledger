@@ -33,8 +33,8 @@ term    := ... | "nil" | "cons" term "," term
 - `nil` is `Seq ?T`; `cons(t, xs)` is `Seq T` when `t : T` and `xs : Seq T`.
 - `product(xs)` is `Int` only for `xs : Seq Int`.
 - `length(xs)` is `Int`.
-- `nth(xs, i)` is `Int` for `xs : Seq Int` and `i : Int`, total at every index:
-  `nth(nil, i) = 0`, and a `cons` at a symbolic or negative index stays as written.
+- `nth(xs, i, d)` is the element sort of `xs` at every index, with the caller's explicit
+  fallback `d`: `nth(nil, i, d) = d`, and a `cons` at a symbolic or negative index stays as written.
 - `append(xs, ys)` is `Seq T` for `xs, ys : Seq T`.
 - `[t1, ..., tn]` is sugar for `cons(t1, cons(... nil))`.
 
@@ -74,8 +74,8 @@ sort family, not a rule, and the five primitives stay five.
 With sequences, existence is statable:
 
 ```
-def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j)
-def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j))
+def All_positive(xs) = all j in Range(length(xs)): 0 < nth(xs, j, 0)
+def All_irreducible(xs) = all j in Range(length(xs)): Irreducible(nth(xs, j, 0))
 def Factorable(n, xs) = product(xs) = n && All_irreducible(xs)
 
 theorem FTA_existence:
@@ -155,8 +155,8 @@ over the ledger `Perm`, and `Perm_cons`, `Perm_split` and `Perm_preserves` are
 stated nowhere: `Perm` is a definition, and no count law under a constructor
 exists.
 
-`nth` is total on `Seq Int`: `nth(nil, i) = 0`, `nth(cons(t, xs), 0) = t`, and
-`nth(cons(t, xs), n) = nth(xs, n - 1)` for a literal `n > 0`. The guarded successor
+`nth` is total on `Seq Int` through the explicit fallback: `nth(nil, i, d) = d`,
+`nth(cons(t, xs), 0, d) = t`, and `nth(cons(t, xs), n, d) = nth(xs, n - 1, d)` for a literal `n > 0`. The guarded successor
 law is the guarded `nth_cons_succ`, whose emitted proof is induction on the list, not an assumption.
 A `cons` sheds its head only at a literal nonnegative index; any other index keeps
 the operator on the list.

@@ -27,6 +27,6 @@ lemma Nth_states_zero(x : Set Int, xs : Seq (Set Int), d : Set Int):
 
 # Keyword `nth` elaborates to the `Nth` definition with the element sort's default.
 lemma Keyword_nth_states_definition_cites(x : Set Int, xs : Seq (Set Int)):
-  prove: nth(cons(x, xs), 0) = x
+  prove: nth(cons(x, xs), 0, {}) = x
   proof:
-    1. nth(cons(x, xs), 0) = x by Nth_states_zero(x = x, xs = xs, d = {})
+    1. nth(cons(x, xs), 0, {}) = x by Nth_states_zero(x = x, xs = xs, d = {})

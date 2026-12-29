@@ -57,7 +57,7 @@ lemma Pow_two_pos:
         9. 0 < n || 0 = n by and_elim_r(8)
         10. Pow(2, n + 1) = 2 * Pow(2, n) by Pow_succ_at(a = 2, k = n, 9)
         11. 0 < 2 by arith
-        12. 0 < 2 * Pow(2, n) by Double_pos(7, x = nth([Pow(2, n)], 0))
+        12. 0 < 2 * Pow(2, n) by Double_pos(7, x = nth([Pow(2, n)], 0, 0))
         13. 0 < Pow(2, n + 1) by eq_subst(10, 12)
         end
       end
@@ -492,13 +492,13 @@ lemma Bit_shift_out(q : Int, r : Int, k : Int):
       10. Pow(2, k + 1) * (2 * a + 1) < (2 * q + r) + 1 by and_elim_l(9)
       11. (2 * q + r) < Pow(2, k + 1) * (2 * a + 2) by and_elim_r(9)
       12. (2 * Pow(2, k)) * (2 * a + 1) < (2 * q + r) + 1 by eq_subst(4, 10)
-      13. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 1)
+      13. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0, 0), e = 2 * a + 1)
       14. 2 * (Pow(2, k) * (2 * a + 1)) < (2 * q + r) + 1 by eq_subst(13, 12)
-      15. Pow(2, k) * (2 * a + 1) < q + 1 by Twice_low(14, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0), q = q, r = r)
+      15. Pow(2, k) * (2 * a + 1) < q + 1 by Twice_low(14, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0, 0), q = q, r = r)
       16. (2 * q + r) < (2 * Pow(2, k)) * (2 * a + 2) by eq_subst(4, 11)
-      17. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 2)
+      17. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0, 0), e = 2 * a + 2)
       18. (2 * q + r) < 2 * (Pow(2, k) * (2 * a + 2)) by eq_subst(17, 16)
-      19. q < Pow(2, k) * (2 * a + 2) by Twice_high(18, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0), r = r)
+      19. q < Pow(2, k) * (2 * a + 2) by Twice_high(18, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0, 0), r = r)
       20. Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2) by and_intro(15, 19)
       21. Bit(q, k) by some_intro(8, 20) [a]
       end
@@ -517,14 +517,14 @@ lemma Bit_shift_in(q : Int, r : Int, k : Int):
       9. Pow(2, k) * (2 * a + 1) < q + 1 && q < Pow(2, k) * (2 * a + 2) by and_elim_r(7)
       10. Pow(2, k) * (2 * a + 1) < q + 1 by and_elim_l(9)
       11. q < Pow(2, k) * (2 * a + 2) by and_elim_r(9)
-      12. 2 * (Pow(2, k) * (2 * a + 1)) < 2 * q + r + 1 by Twice_low_in(10, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0), q = q, r = r)
-      13. 2 * q + r < 2 * (Pow(2, k) * (2 * a + 2)) by Twice_high_in(11, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0), r = r)
-      14. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 1)
+      12. 2 * (Pow(2, k) * (2 * a + 1)) < 2 * q + r + 1 by Twice_low_in(10, 1, u = nth([Pow(2, k) * (2 * a + 1)], 0, 0), q = q, r = r)
+      13. 2 * q + r < 2 * (Pow(2, k) * (2 * a + 2)) by Twice_high_in(11, 1, q = q, B = nth([Pow(2, k) * (2 * a + 2)], 0, 0), r = r)
+      14. (2 * Pow(2, k)) * (2 * a + 1) = 2 * (Pow(2, k) * (2 * a + 1)) by Mul_two_left(D = nth([Pow(2, k)], 0, 0), e = 2 * a + 1)
       15. (2 * Pow(2, k)) * (2 * a + 1) < 2 * q + r + 1 by eq_subst(14, 12)
       16. Pow(2, k + 1) in Z by z_in
-      17. 2 * Pow(2, k) = Pow(2, k + 1) by Eq_symm(A = Z, a = nth([Pow(2, k + 1)], 0), b = 2 * Pow(2, k), 16, 4)
+      17. 2 * Pow(2, k) = Pow(2, k + 1) by Eq_symm(A = Z, a = nth([Pow(2, k + 1)], 0, 0), b = 2 * Pow(2, k), 16, 4)
       18. Pow(2, k + 1) * (2 * a + 1) < 2 * q + r + 1 by eq_subst(17, 15)
-      19. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0), e = 2 * a + 2)
+      19. (2 * Pow(2, k)) * (2 * a + 2) = 2 * (Pow(2, k) * (2 * a + 2)) by Mul_two_left(D = nth([Pow(2, k)], 0, 0), e = 2 * a + 2)
       20. 2 * q + r < (2 * Pow(2, k)) * (2 * a + 2) by eq_subst(19, 13)
       21. 2 * q + r < Pow(2, k + 1) * (2 * a + 2) by eq_subst(17, 20)
       22. Pow(2, k + 1) * (2 * a + 1) < 2 * q + r + 1 && 2 * q + r < Pow(2, k + 1) * (2 * a + 2) by and_intro(18, 21)

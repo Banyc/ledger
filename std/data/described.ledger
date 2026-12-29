@@ -13,8 +13,8 @@ use crate::set::terms::Power_set;
 # caller's sort — `S : Set (Set Int)`, `xs : Seq (Set Int)` is `A := Int`, and cardinality's
 # `S : Set (Set (Set Int))`, `xs : Seq (Set (Set Int))` is `A := Set Int`. `relation_induction`
 # eliminates the relation at the sorts its conclusion binds, so one copy serves both. The element is
-# a set rather than the carrier itself because `nth`'s read past the end needs a default value, which
-# a carrier — an `axiom` in Lean — has no instance for. The two membership laws and the distinctness
+# a set so one filter relation serves the set-valued sequence sorts, with an explicit fallback such
+# as `nil` at the sequence sort where a read needs one. The two membership laws and the distinctness
 # law are theorems in `std/data/filter.ledger`, retiring the three `filter_*` rules.
 carrier A
 use crate::data::seq::Nth;
@@ -331,7 +331,7 @@ lemma Filter_total(S : Set (Set A)):
       end
     23. all a in Seq (Set A): some ys in Seq (Set A): Filter(S, a, ys) by data_induction(3, 4, P = some ys in Seq (Set A): Filter(S, a, ys))
 
-def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys))
+def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys), nil)
 
 lemma Filter_described(S : Set (Set A), xs : Seq (Set A)):
   prove: Filter(S, xs, Filtered(xs, S))
@@ -394,7 +394,7 @@ relation Gfold(Y : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq
   | step(x : Set Int, xs : Seq (Set Int), v : Set Int, w : Set Int): Gfold(Y, O, e, xs, v) && [v, x, w] in O => Gfold(Y, O, e, cons(x, xs), w)
 
 def Gfold_val(Y : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq (Set Int)) : Set Int =
-  the(v, Gfold(Y, O, e, xs, v))
+  the(v, Gfold(Y, O, e, xs, v), {})
 
 lemma gfold_cons(Y : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : Seq (Set Int), x : Set Int):
   given 1: all u in power_set(Z): all q in power_set(Z): all w1 in power_set(Z): all w2 in power_set(Z): [u, q, w1] in O => [u, q, w2] in O => w1 = w2
@@ -440,7 +440,7 @@ relation Of_fn(B/2, a : Int, k : Int, xs : Seq Int) =
   | empty(a : Int, k : Int): !(0 < k) => Of_fn(B, a, k, nil)
   | step(a : Int, k : Int, x : Int, xs : Seq Int): 0 < k && B(a, x) && Of_fn(B, a + 1, k - 1, xs) => Of_fn(B, a, k, cons(x, xs))
 
-def Of_fn_val(B/2, k : Int) : Seq Int = the(xs, Of_fn(B, 0, k, xs))
+def Of_fn_val(B/2, k : Int) : Seq Int = the(xs, Of_fn(B, 0, k, xs), nil)
 lemma of_fn_length(B/2, a : Int, k : Int, xs : Seq Int):
   given 1: Of_fn(B, a, k, xs)
   given 2: 0 < k || 0 = k
@@ -510,17 +510,17 @@ lemma of_fn_length(B/2, a : Int, k : Int, xs : Seq Int):
 lemma of_fn_nth(B/2, a : Int, k : Int, xs : Seq Int, idx : Int):
   given 1: Of_fn(B, a, k, xs)
   given 2: idx in Range(k)
-  prove: B(a + idx, nth(xs, idx))
+  prove: B(a + idx, nth(xs, idx, 0))
   proof:
-    3. all a0 in Z: all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+    3. all a0 in Z: all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0, 0)) by all_intro
       4. a0 in Z by intro
-      5. all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+      5. all k0 in Z: !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0, 0)) by all_intro
         6. k0 in Z by intro
-        7. !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by imply_intro
+        7. !(0 < k0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0, 0)) by imply_intro
           8. !(0 < k0) by suppose
-          9. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by all_intro
+          9. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(nil, i0, 0)) by all_intro
             10. i0 in Z by intro
-            11. i0 in Range(k0) => B(a0 + i0, nth(nil, i0)) by imply_intro
+            11. i0 in Range(k0) => B(a0 + i0, nth(nil, i0, 0)) by imply_intro
               12. i0 in Range(k0) by suppose
               13. i0 in Z && ((0 < i0 || 0 = i0) && i0 < k0) by comprehend_out(12)
               14. (0 < i0 || 0 = i0) && i0 < k0 by and_elim_r(13)
@@ -542,56 +542,56 @@ lemma of_fn_nth(B/2, a : Int, k : Int, xs : Seq Int, idx : Int):
                 27. 0 = i0 by suppose(15)
                 28. false by arith(27, 23)
                 end
-              29. B(a0 + i0, nth(nil, i0)) by ex_falso(24)
+              29. B(a0 + i0, nth(nil, i0, 0)) by ex_falso(24)
               end
             end
           end
         end
       end
-    30. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+    30. all a0 in Z: all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by all_intro
       31. a0 in Z by intro
-      32. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+      32. all k0 in Z: all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by all_intro
         33. k0 in Z by intro
-        34. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+        34. all x0 in Z: all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by all_intro
           35. x0 in Z by intro
-          36. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by all_intro
+          36. all xs0 in Seq Int: 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by all_intro
             37. xs0 in Seq Int by intro
-            38. 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
+            38. 0 < k0 => B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by imply_intro
               39. 0 < k0 by suppose
-              40. B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
+              40. B(a0, x0) => (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by imply_intro
                 41. B(a0, x0) by suppose
-                42. (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0))) by imply_intro
-                  43. all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0)) by suppose
-                  44. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0)) by all_intro
+                42. (all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0))) => (all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0))) by imply_intro
+                  43. all i0 in Z: i0 in Range(k0 - 1) => B((a0 + 1) + i0, nth(xs0, i0, 0)) by suppose
+                  44. all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0)) by all_intro
                     45. i0 in Z by intro
-                    46. i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0)) by imply_intro
+                    46. i0 in Range(k0) => B(a0 + i0, nth(cons(x0, xs0), i0, 0)) by imply_intro
                       47. i0 in Range(k0) by suppose
                       48. i0 in Z && ((0 < i0 || 0 = i0) && i0 < k0) by comprehend_out(47)
                       49. (0 < i0 || 0 = i0) && i0 < k0 by and_elim_r(48)
                       50. 0 < i0 || 0 = i0 by and_elim_l(49)
                       51. i0 < k0 by and_elim_r(49)
-                      52. B(a0 + i0, nth(cons(x0, xs0), i0)) by or_elim(50)
+                      52. B(a0 + i0, nth(cons(x0, xs0), i0, 0)) by or_elim(50)
                         53. 0 < i0 by suppose(50)
                         54. !(0 = i0) by not_intro
                           55. 0 = i0 by suppose
                           56. false by arith(53, 55)
                           end
-                        57. nth(cons(x0, xs0), i0) = nth(xs0, i0 - 1) by nth_cons_ne(t = x0, xs = xs0, k = i0, 54)
+                        57. nth(cons(x0, xs0), i0, 0) = nth(xs0, i0 - 1, 0) by nth_cons_ne(d = 0, t = x0, xs = xs0, k = i0, 54)
                         58. 0 < i0 - 1 || 0 = i0 - 1 by arith(53)
                         59. i0 - 1 < k0 - 1 by ring(51)
                         60. i0 - 1 in Range(k0 - 1) by Range_in(s = i0 - 1, b = k0 - 1, 58, 59)
                         61. i0 - 1 in Z by z_in
-                        62. i0 - 1 in Range(k0 - 1) => B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1)) by all_elim(43, 61) [i0 - 1]
-                        63. B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1)) by modus_ponens(60, 62)
+                        62. i0 - 1 in Range(k0 - 1) => B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1, 0)) by all_elim(43, 61) [i0 - 1]
+                        63. B((a0 + 1) + (i0 - 1), nth(xs0, i0 - 1, 0)) by modus_ponens(60, 62)
                         64. (a0 + 1) + (i0 - 1) = a0 + i0 by ring
-                        65. B((a0 + 1) + (i0 - 1), nth(cons(x0, xs0), i0)) by eq_subst(57, 63)
-                        66. B(a0 + i0, nth(cons(x0, xs0), i0)) by eq_subst(64, 65)
+                        65. B((a0 + 1) + (i0 - 1), nth(cons(x0, xs0), i0, 0)) by eq_subst(57, 63)
+                        66. B(a0 + i0, nth(cons(x0, xs0), i0, 0)) by eq_subst(64, 65)
                         end
                         67. 0 = i0 by suppose(50)
-                        68. nth(cons(x0, xs0), i0) = x0 by nth_cons_zero(t = x0, xs = xs0, k = i0, 67)
+                        68. nth(cons(x0, xs0), i0, 0) = x0 by nth_cons_zero(d = 0, t = x0, xs = xs0, k = i0, 67)
                         69. a0 + i0 = a0 by ring(67)
                         70. B(a0 + i0, x0) by eq_subst(69, 41)
-                        71. B(a0 + i0, nth(cons(x0, xs0), i0)) by eq_subst(68, 70)
+                        71. B(a0 + i0, nth(cons(x0, xs0), i0, 0)) by eq_subst(68, 70)
                         end
                       end
                     end
@@ -602,17 +602,17 @@ lemma of_fn_nth(B/2, a : Int, k : Int, xs : Seq Int, idx : Int):
           end
         end
       end
-    72. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(xs0, i0)) by relation_induction(3, 30)
+    72. all a0 in Z: all k0 in Z: all xs0 in Seq Int: Of_fn(B, a0, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a0 + i0, nth(xs0, i0, 0)) by relation_induction(3, 30)
     73. a in Z by z_in
-    74. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a + i0, nth(xs0, i0)) by all_elim(72, 73) [a]
+    74. all k0 in Z: all xs0 in Seq Int: Of_fn(B, a, k0, xs0) => all i0 in Z: i0 in Range(k0) => B(a + i0, nth(xs0, i0, 0)) by all_elim(72, 73) [a]
     75. k in Z by z_in
-    76. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs0, i0)) by all_elim(74, 75) [k]
+    76. all xs0 in Seq Int: Of_fn(B, a, k, xs0) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs0, i0, 0)) by all_elim(74, 75) [k]
     77. xs in Seq Int by z_in
-    78. Of_fn(B, a, k, xs) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0)) by all_elim(76, 77) [xs]
-    79. all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0)) by modus_ponens(1, 78)
+    78. Of_fn(B, a, k, xs) => all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0, 0)) by all_elim(76, 77) [xs]
+    79. all i0 in Z: i0 in Range(k) => B(a + i0, nth(xs, i0, 0)) by modus_ponens(1, 78)
     80. idx in Z by z_in
-    81. idx in Range(k) => B(a + idx, nth(xs, idx)) by all_elim(79, 80) [idx]
-    82. B(a + idx, nth(xs, idx)) by modus_ponens(2, 81)
+    81. idx in Range(k) => B(a + idx, nth(xs, idx, 0)) by all_elim(79, 80) [idx]
+    82. B(a + idx, nth(xs, idx, 0)) by modus_ponens(2, 81)
 
 lemma Of_fn_empty_intro(B/2, a : Int, k : Int):
   given 1: !(0 < k)
@@ -860,14 +860,14 @@ lemma of_fn_nth_eq(B/2, a : Int, k : Int, xs : Seq Int, idx : Int, x : Int):
   given 2: Of_fn(B, a, k, xs)
   given 3: idx in Range(k)
   given 4: B(a + idx, x)
-  prove: nth(xs, idx) = x
+  prove: nth(xs, idx, 0) = x
   proof:
-    5. B(a + idx, nth(xs, idx)) by of_fn_nth(a = a, k = k, xs = xs, idx = idx, 2, 3)
+    5. B(a + idx, nth(xs, idx, 0)) by of_fn_nth(a = a, k = k, xs = xs, idx = idx, 2, 3)
     6. a + idx in Z by z_in
     7. x in Z by z_in
-    8. nth(xs, idx) in Z by z_in
+    8. nth(xs, idx, 0) in Z by z_in
     9. all u in Z: all v in Z: B(a + idx, u) => B(a + idx, v) => u = v by all_elim(1, 6) [a + idx]
-    10. all v in Z: B(a + idx, nth(xs, idx)) => B(a + idx, v) => nth(xs, idx) = v by all_elim(9, 8) [nth(xs, idx)]
-    11. B(a + idx, nth(xs, idx)) => B(a + idx, x) => nth(xs, idx) = x by all_elim(10, 7) [x]
-    12. B(a + idx, x) => nth(xs, idx) = x by modus_ponens(5, 11)
-    13. nth(xs, idx) = x by modus_ponens(4, 12)
+    10. all v in Z: B(a + idx, nth(xs, idx, 0)) => B(a + idx, v) => nth(xs, idx, 0) = v by all_elim(9, 8) [nth(xs, idx, 0)]
+    11. B(a + idx, nth(xs, idx, 0)) => B(a + idx, x) => nth(xs, idx, 0) = x by all_elim(10, 7) [x]
+    12. B(a + idx, x) => nth(xs, idx, 0) = x by modus_ponens(5, 11)
+    13. nth(xs, idx, 0) = x by modus_ponens(4, 12)

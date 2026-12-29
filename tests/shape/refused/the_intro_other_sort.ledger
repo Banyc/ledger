@@ -3,6 +3,6 @@
 
 lemma A_rational_description:
   given 1: some lv in Rat: (lv = lv) && (all lv2 in Rat: (lv2 = lv2) => lv2 = lv)
-  prove: the(lv, lv = lv) = 0
+  prove: the(lv, lv = lv, 0) = 0
   proof:
-    2. the(lv, lv = lv) = 0 by the_intro(1)
+    2. the(lv, lv = lv, 0) = 0 by the_intro(1)

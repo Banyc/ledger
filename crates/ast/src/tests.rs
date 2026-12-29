@@ -47,6 +47,7 @@ fn sequence_over(variable: &str) -> Term {
         .boxed(),
         Term::Nth(
             Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
+            element.clone().boxed(),
             element.boxed(),
         )
         .boxed(),

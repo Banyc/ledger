@@ -1,7 +1,0 @@
-# A bare carrier has no default element, so `nth` at a sequence of it has no term past the end.
-carrier Group
-
-lemma Nth_at_carrier(xs : Seq Group):
-  prove: nth(xs, 0) = nth(xs, 0)
-  proof:
-    1. nth(xs, 0) = nth(xs, 0) by eq_refl

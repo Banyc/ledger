@@ -4,4 +4,4 @@
 # the bound variable. It is an axiom, so the false statement needs no proof and no Lean tree.
 
 axiom Nth_append_capture(xs : Seq Int, ys : Seq Int, k : Int):
-  k in {j in Z: (0 < j || 0 = j) && j < length(xs)} => all k in Z: nth(append(xs, ys), k) = nth(xs, k)
+  k in {j in Z: (0 < j || 0 = j) && j < length(xs)} => all k in Z: nth(append(xs, ys), k, 0) = nth(xs, k, 0)

@@ -1,0 +1,6 @@
+# A relation column at a value-parameterized declared sort names an earlier column for its value
+# parameter; here `x` is no column of `R`, so no clause can determine the column's value.
+data Tagged(A, x : A) = tagged
+
+relation R(u : Tagged(A, x)) =
+  | base: R(Tagged_tagged)

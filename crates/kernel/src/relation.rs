@@ -730,9 +730,9 @@ fn relation_variables(
     Ok(())
 }
 
-/// Every value index variable of an indexed relation column is an earlier column at that index
-/// sort, so a clause fixes the column's index by its tuple; a variable no earlier column binds is
-/// refused with the column and the index named.
+/// Every term a value-parameterized or indexed relation column names is an earlier column at its
+/// sort, so a clause fixes the column's value by its tuple; a variable no earlier column binds is
+/// refused with the column and the parameter or index named.
 fn check_indexed_columns(
     name: &str,
     columns: &[(Name, SortName)],
@@ -745,18 +745,44 @@ fn check_indexed_columns(
         let Some(data) = env.datatype(family) else {
             continue;
         };
-        if terms.len() != data.indices.len() {
+        let leading = data.value_params.len();
+        let expected = leading + data.indices.len();
+        if terms.len() != expected {
             return Err(format!(
-                "{name}'s column {column} is at {family} with {} index term(s), and {family} has \
-                 {} index component(s)",
+                "{name}'s column {column} is at {family} with {} term(s), and {family} has \
+                 {leading} value parameter(s) and {} index component(s)",
                 terms.len(),
                 data.indices.len()
             ));
         }
-        for (component, term) in terms.iter().enumerate() {
-            let mut variables = BTreeSet::new();
-            index_variables(term, &mut variables);
-            for variable in variables {
+        for (component, term) in terms[..leading].iter().enumerate() {
+            let value_sort = &data.value_params[component].sort;
+            for variable in variables_of(term) {
+                if env.declares(&variable) {
+                    continue;
+                }
+                let Some(earlier) = columns[..position]
+                    .iter()
+                    .find(|(held, _)| held == &variable)
+                else {
+                    return Err(format!(
+                        "{name}'s column {column} is written at {sort}, whose value parameter \
+                         `{term}` names {variable}, and {variable} is no earlier column of {name}: \
+                         a value-parameterized column's value is one of the relation's own columns"
+                    ));
+                };
+                if &earlier.1 != value_sort {
+                    return Err(format!(
+                        "{name}'s column {column} is written at {sort}, whose value parameter \
+                         `{term}` names {variable}, and {variable} is at {}, not the value \
+                         parameter's sort {value_sort}",
+                        earlier.1
+                    ));
+                }
+            }
+        }
+        for (component, term) in terms[leading..].iter().enumerate() {
+            for variable in variables_of(term) {
                 if env.declares(&variable) {
                     continue;
                 }
@@ -782,6 +808,12 @@ fn check_indexed_columns(
         }
     }
     Ok(())
+}
+
+fn variables_of(term: &Term) -> BTreeSet<Name> {
+    let mut variables = BTreeSet::new();
+    index_variables(term, &mut variables);
+    variables
 }
 
 fn index_variables(term: &Term, into: &mut BTreeSet<Name>) {

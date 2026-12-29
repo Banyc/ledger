@@ -3316,9 +3316,11 @@ fn term_mentions(term: &Term, name: &str) -> bool {
         | Term::PairSet(a, b)
         | Term::Pair(a, b)
         | Term::Cons(a, b)
-        | Term::Nth(a, b)
         | Term::Append(a, b)
         | Term::Repeat(a, b) => term_mentions(a, name) || term_mentions(b, name),
+        Term::Nth(a, b, c) => {
+            term_mentions(a, name) || term_mentions(b, name) || term_mentions(c, name)
+        }
         Term::Power(inner)
         | Term::Universe(inner)
         | Term::SUnion(inner)
@@ -3331,7 +3333,9 @@ fn term_mentions(term: &Term, name: &str) -> bool {
         Term::Filter(sequence, entry) => {
             term_mentions(sequence, name) || formula_mentions(&entry.body, name)
         }
-        Term::The(described) => formula_mentions(&described.body, name),
+        Term::The(described, fallback) => {
+            formula_mentions(&described.body, name) || term_mentions(fallback, name)
+        }
         Term::Cond(condition, first, second) => {
             formula_mentions(condition, name)
                 || term_mentions(first, name)
@@ -4667,11 +4671,15 @@ fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, (usize, usize)>) {
         | Term::PairSet(a, b)
         | Term::Pair(a, b)
         | Term::Cons(a, b)
-        | Term::Nth(a, b)
         | Term::Append(a, b)
         | Term::Repeat(a, b) => {
             normalize_term(a, shape);
             normalize_term(b, shape);
+        }
+        Term::Nth(a, b, c) => {
+            normalize_term(a, shape);
+            normalize_term(b, shape);
+            normalize_term(c, shape);
         }
         Term::Power(inner)
         | Term::Universe(inner)
@@ -4700,7 +4708,10 @@ fn normalize_term(term: &mut Term, shape: &BTreeMap<Name, (usize, usize)>) {
             normalize_term(sequence, shape);
             normalize_formula(&mut entry.body, shape);
         }
-        Term::The(described) => normalize_formula(&mut described.body, shape),
+        Term::The(described, fallback) => {
+            normalize_formula(&mut described.body, shape);
+            normalize_term(fallback, shape);
+        }
         Term::Cond(condition, first, second) => {
             normalize_formula(condition, shape);
             normalize_term(first, shape);

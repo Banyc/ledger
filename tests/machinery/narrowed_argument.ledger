@@ -36,9 +36,9 @@ lemma Idle_at_declared(z : Complex, n : Int):
 # position: the step's one relation is at the sort the step writes, and the argument fills no part of
 # it.
 
-axiom Nth_tail(a : Complex, xs : Seq Int, k : Int): nth(xs, k) = 0 - 1
+axiom Nth_tail(a : Complex, xs : Seq Int, k : Int): nth(xs, k, 0) = 0 - 1
 
 lemma Nth_at_declared(n : Int, xs : Seq Int, k : Int):
-  prove: nth(xs, k) = 0 - 1
+  prove: nth(xs, k, 0) = 0 - 1
   proof:
-    1. nth(xs, k) = 0 - 1 by Nth_tail(a = n, xs = xs, k = k)
+    1. nth(xs, k, 0) = 0 - 1 by Nth_tail(a = n, xs = xs, k = k)

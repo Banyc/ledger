@@ -1,9 +1,0 @@
-# A declared sort whose constructor carries a parameter has a default only when that parameter
-# has one: `Box(G)` at a carrier `G` has no default element.
-carrier G
-data Box(A) = box(A)
-
-lemma Nth_at_box(xs : Seq (Box(G))):
-  prove: nth(xs, 0) = nth(xs, 0)
-  proof:
-    1. nth(xs, 0) = nth(xs, 0) by eq_refl

@@ -3,6 +3,6 @@
 
 lemma Another_value(a : Int, b : Int):
   given 1: some lv in Z: (lv = a) && (all lv2 in Z: (lv2 = a) => lv2 = lv)
-  prove: the(lv2, lv2 = b) = b
+  prove: the(lv2, lv2 = b, 0) = b
   proof:
-    2. the(lv2, lv2 = b) = b by the_intro(1)
+    2. the(lv2, lv2 = b, 0) = b by the_intro(1)

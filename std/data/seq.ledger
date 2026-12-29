@@ -36,11 +36,10 @@
 #     `definition Nth argument 3 has sort Int, and its signature says A`
 #
 # So the reader is `Nth(l, k, d) : A`, total, answering the element the caller supplies at an index
-# the sequence does not have, and `Distinct` carries the same default. In a file whose `use` lines
-# bind `Length`, `Nth`, `Append` and `Repeat`, the keyword spellings `length`, `nth`, `append` and
-# `repeat` elaborate to those definitions' applications: `length(xs)` becomes `Length(xs)`;
-# `nth(xs, k)` becomes `Nth(xs, k, default)`, with the element sort's default (an open element sort
-# carries a placeholder resolved at emission to Lean's `default`, with `[Inhabited α]`);
+# the sequence does not have, and `Distinct` carries the same explicit fallback. In a file whose
+# `use` lines bind `Length`, `Nth`, `Append` and `Repeat`, the keyword spellings `length`, `nth`,
+# `append` and `repeat` elaborate to those definitions' applications: `length(xs)` becomes
+# `Length(xs)`; `nth(xs, k, d)` becomes `Nth(xs, k, d)` with the caller's fallback `d`;
 # `append(xs, ys)` and `repeat(x, k)` become `Append(xs, ys)` and `Repeat(x, k)`. The definitions'
 # equations then do the reduction, and `reduce.rs`'s built-in reduction remains only for a file
 # without those definitions in scope — `std/int/ring.ledger` is the one library file, kept off the
@@ -194,7 +193,7 @@ lemma Append_cons(x, l, m):
     1. Append(cons(x, l), m) = cons(x, Append(l, m)) by eq_refl
 
 # The empty sequence answers `d` at every index: the one equation the built-in's guarded `nth` cannot
-# state, and the reason a total reader carries the default.
+# state, and the reason a total reader carries the caller's explicit fallback.
 lemma Nth_nil(k : Int, d):
   prove: Nth(nil, k, d) = d
   proof:

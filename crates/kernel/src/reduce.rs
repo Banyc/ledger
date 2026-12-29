@@ -69,7 +69,7 @@ pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Te
         Term::Cons(head, tail) => Term::Cons(term(head).boxed(), term(tail).boxed()),
         Term::Product(inner) => product(term(inner)),
         Term::Length(inner) => length(term(inner)),
-        Term::Nth(list, index) => nth(term(list), term(index)),
+        Term::Nth(list, index, fallback) => nth(term(list), term(index), term(fallback)),
         Term::Append(left, right) => append(term(left), term(right)),
         Term::Repeat(head, count) => repeat(term(head), term(count)),
         Term::Gfold(carrier, op, identity, sequence) => {
@@ -96,10 +96,13 @@ pub fn term_with(given: &Term, matches: &dyn Fn(&Term, &[MatchArm]) -> Option<Te
                 body: formula_with(&entry.body, matches).boxed(),
             },
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: formula_with(&described.body, matches).boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: formula_with(&described.body, matches).boxed(),
+            }),
+            term(fallback).boxed(),
+        ),
         Term::Cond(condition, first, second) => {
             let condition = formula_with(condition, matches);
             let first = term(first);
@@ -301,19 +304,28 @@ fn length(inner: Term) -> Term {
     }
 }
 
-/// `nth(nil, i)` is the element sort's default, and this pass has no sort to pick it with, so the
-/// `nth` is kept for `env::default_formula`. A `cons` at a literal nonnegative index sheds its head,
-/// `powers` reads the fold at a literal index inside a literal count, and `of_fn` the body.
-fn nth(list: Term, index: Term) -> Term {
+/// `nth(nil, i, d)` is `d`. A `cons` at a literal nonnegative index sheds its head, `powers`
+/// reads the fold at a literal index inside a literal count, and `of_fn` the body.
+fn nth(list: Term, index: Term, fallback: Term) -> Term {
     match list {
+        Term::Nil => fallback,
         Term::Cons(head, tail) => match index {
             Term::Int(0) => *head,
-            Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1)),
-            Term::Int(n) => Term::Nth(Term::Cons(head, tail).boxed(), Term::Int(n).boxed()),
+            Term::Int(n) if 0 < n => nth(*tail, Term::Int(n - 1), fallback),
+            Term::Int(n) => Term::Nth(
+                Term::Cons(head, tail).boxed(),
+                Term::Int(n).boxed(),
+                fallback.boxed(),
+            ),
             index => Term::Cond(
                 Formula::Atom(Atom::Eq(Term::Int(0), index.clone())).boxed(),
                 head,
-                Term::Nth(tail, Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed()).boxed(),
+                Term::Nth(
+                    tail,
+                    Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed(),
+                    fallback.boxed(),
+                )
+                .boxed(),
             ),
         },
         Term::Powers(carrier, op, identity, head, count) => {
@@ -326,6 +338,7 @@ fn nth(list: Term, index: Term) -> Term {
                 None => Term::Nth(
                     Term::Powers(carrier, op, identity, head, count).boxed(),
                     index.boxed(),
+                    fallback.boxed(),
                 ),
             }
         }
@@ -336,10 +349,14 @@ fn nth(list: Term, index: Term) -> Term {
             };
             match inside {
                 Some(at) => crate::subst::at_index(&index_bind, &at),
-                None => Term::Nth(Term::OfFn(count, index_bind).boxed(), index.boxed()),
+                None => Term::Nth(
+                    Term::OfFn(count, index_bind).boxed(),
+                    index.boxed(),
+                    fallback.boxed(),
+                ),
             }
         }
-        other => Term::Nth(other.boxed(), index.boxed()),
+        other => Term::Nth(other.boxed(), index.boxed(), fallback.boxed()),
     }
 }
 
@@ -478,9 +495,10 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
         ),
         Term::Product(inner) => Term::Product(repeat_guarded(inner, premises).boxed()),
         Term::Length(inner) => Term::Length(repeat_guarded(inner, premises).boxed()),
-        Term::Nth(a, b) => Term::Nth(
+        Term::Nth(a, b, fallback) => Term::Nth(
             repeat_guarded(a, premises).boxed(),
             repeat_guarded(b, premises).boxed(),
+            repeat_guarded(fallback, premises).boxed(),
         ),
         Term::Append(a, b) => Term::Append(
             repeat_guarded(a, premises).boxed(),
@@ -537,10 +555,13 @@ pub fn repeat_guarded(given: &Term, premises: &[Formula]) -> Term {
                 body: repeat_guarded_formula(&entry.body, premises).boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: repeat_guarded_formula(&described.body, premises).boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: repeat_guarded_formula(&described.body, premises).boxed(),
+            }),
+            repeat_guarded(fallback, premises).boxed(),
+        ),
         Term::Fold(sequence, identity, bind) => Term::Fold(
             repeat_guarded(sequence, premises).boxed(),
             repeat_guarded(identity, premises).boxed(),
@@ -734,13 +755,15 @@ mod tests {
         assert_eq!(
             term(&Term::Nth(
                 powers(Term::Int(3)).boxed(),
-                Term::Int(1).boxed()
+                Term::Int(1).boxed(),
+                Term::Int(0).boxed()
             )),
             fold(Term::Int(1))
         );
         assert_eq!(
             term(&Term::Nth(
                 powers(Term::Int(3)).boxed(),
+                Term::Int(0).boxed(),
                 Term::Int(0).boxed()
             )),
             var("e")
@@ -751,9 +774,17 @@ mod tests {
     /// literal pair is the one the guard states, and past the count there is nothing to reduce to.
     #[test]
     fn an_index_past_the_count_is_no_reduction() {
-        let read = Term::Nth(powers(Term::Int(2)).boxed(), Term::Int(2).boxed());
+        let read = Term::Nth(
+            powers(Term::Int(2)).boxed(),
+            Term::Int(2).boxed(),
+            Term::Int(0).boxed(),
+        );
         assert_eq!(term(&read), read);
-        let symbolic = Term::Nth(powers(var("k")).boxed(), var("i").boxed());
+        let symbolic = Term::Nth(
+            powers(var("k")).boxed(),
+            var("i").boxed(),
+            Term::Int(0).boxed(),
+        );
         assert_eq!(term(&symbolic), symbolic);
         let counted = Term::Length(powers(var("k")).boxed());
         assert_eq!(term(&counted), counted);
@@ -822,16 +853,22 @@ mod tests {
         assert_eq!(
             term(&Term::Nth(
                 of_fn(Term::Int(3), body.clone()).boxed(),
-                Term::Int(1).boxed()
+                Term::Int(1).boxed(),
+                Term::Int(0).boxed()
             )),
             Term::Add(var("a").boxed(), Term::Int(1).boxed())
         );
         let past = Term::Nth(
             of_fn(Term::Int(2), body.clone()).boxed(),
             Term::Int(2).boxed(),
+            Term::Int(0).boxed(),
         );
         assert_eq!(term(&past), past);
-        let symbolic = Term::Nth(of_fn(var("k"), body).boxed(), var("i").boxed());
+        let symbolic = Term::Nth(
+            of_fn(var("k"), body).boxed(),
+            var("i").boxed(),
+            Term::Int(0).boxed(),
+        );
         assert_eq!(term(&symbolic), symbolic);
     }
 }

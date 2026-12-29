@@ -8,9 +8,7 @@ use ast::{
 };
 
 use crate::block::{self, Expectation, Frame, Opened};
-use crate::env::{
-    Env, Quiet, Recorded, Signature, bind_params, default_term, elaborate, sort_of, well_sorted,
-};
+use crate::env::{Env, Quiet, Recorded, Signature, bind_params, elaborate, sort_of, well_sorted};
 use crate::quotient::{CANON_HOLE, CanonInfo, QuotientInfo, canon_obligation, obligation};
 use crate::rules;
 use crate::schedule::{self, Order};
@@ -1392,7 +1390,7 @@ impl Checker {
         elaborate(formula, scope, env, sorts, nils)
     }
 
-    /// The term unfolded, sort-checked, its `nth` defaults written, and reduced, as `elaborate`.
+    /// The term unfolded, sort-checked, its keywords elaborated, and reduced, as `elaborate`.
     fn elaborate_term(&mut self, term: &Term, scope: &Scope) -> Result<Term, String> {
         Ok(self.elaborated_term(term, scope)?.0)
     }
@@ -1403,10 +1401,9 @@ impl Checker {
         let mut recorded = Recorded::default();
         let sort = sort_of(&shallow, scope, &self.env, &mut self.sorts, &mut recorded)?;
         let written = if self.env.notated() {
-            let named = crate::notations::term(&shallow, &self.env, &mut self.sorts, &recorded)?;
-            default_term(&self.env, &named, &mut self.sorts, &recorded)?
+            crate::notations::term(&shallow, &self.env, &mut self.sorts, &recorded)?
         } else {
-            default_term(&self.env, &shallow, &mut self.sorts, &recorded)?
+            shallow
         };
         Ok((self.env.normalize_term(&written)?, sort))
     }
@@ -1784,9 +1781,14 @@ impl Checker {
             | Term::Empty
             | Term::Seq(_)
             | Term::Nil => Ok(()),
-            Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+            Term::Cons(head, tail) | Term::Append(head, tail) => {
                 self.read_term(name, declared, head, scope)?;
                 self.read_term(name, declared, tail, scope)
+            }
+            Term::Nth(list, index, fallback) => {
+                self.read_term(name, declared, list, scope)?;
+                self.read_term(name, declared, index, scope)?;
+                self.read_term(name, declared, fallback, scope)
             }
             Term::Repeat(head, count) => {
                 self.read_term(name, declared, head, scope)?;
@@ -1819,11 +1821,12 @@ impl Checker {
                 inner.bind(entry.var.clone(), self.sorts.find(&element));
                 self.read_formula(name, declared, &entry.body, &inner)
             }
-            Term::The(described) => {
+            Term::The(described, fallback) => {
                 let mut inner = scope.clone();
                 let sort = self.sorts.fresh();
                 inner.bind(described.var.clone(), sort);
-                self.read_formula(name, declared, &described.body, &inner)
+                self.read_formula(name, declared, &described.body, &inner)?;
+                self.read_term(name, declared, fallback, scope)
             }
             Term::Cond(condition, first, second) => {
                 self.read_formula(name, declared, condition, scope)?;
@@ -2572,9 +2575,14 @@ fn walk_term(
             walk_term(left, env, declared, bound)?;
             walk_term(right, env, declared, bound)
         }
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             walk_term(head, env, declared, bound)?;
             walk_term(tail, env, declared, bound)
+        }
+        Term::Nth(list, index, fallback) => {
+            walk_term(list, env, declared, bound)?;
+            walk_term(index, env, declared, bound)?;
+            walk_term(fallback, env, declared, bound)
         }
         Term::Repeat(head, count) => {
             walk_term(head, env, declared, bound)?;
@@ -2615,7 +2623,8 @@ fn walk_term(
             bound.0.pop();
             held
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
+            walk_term(fallback, env, declared, bound)?;
             let binding = format!("the value of the({})", described.var);
             if let Some(reason) = block::claimed(env, &described.var) {
                 return Err(reason);
@@ -3296,7 +3305,10 @@ mod tests {
     /// `nth`'s index is an `Int`, and a leaf at any other number sort is refused.
     #[test]
     fn an_index_is_an_integer() {
-        let statement = equals(Term::Nth(var("xs").boxed(), var("i").boxed()), Term::Int(0));
+        let statement = equals(
+            Term::Nth(var("xs").boxed(), var("i").boxed(), Term::Int(0).boxed()),
+            Term::Int(0),
+        );
         let lemma = Decl::Lemma(Lemma {
             name: "An_index_is_an_integer".to_owned(),
             params: vec![
@@ -3374,13 +3386,14 @@ mod tests {
             Term::Add(var("k").boxed(), Term::Int(2).boxed()),
         ];
         for index in symbolic {
-            let term = Term::Nth(list().boxed(), index.clone().boxed());
+            let term = Term::Nth(list().boxed(), index.clone().boxed(), Term::Int(0).boxed());
             let expected = Term::Cond(
                 Formula::Atom(Atom::Eq(Term::Int(0), index.clone())).boxed(),
                 var("x").boxed(),
                 Term::Nth(
                     var("xs").boxed(),
                     Term::Sub(index.boxed(), Term::Int(1).boxed()).boxed(),
+                    Term::Int(0).boxed(),
                 )
                 .boxed(),
             );
@@ -3390,7 +3403,7 @@ mod tests {
                 "{term:?}"
             );
         }
-        let negative = Term::Nth(list().boxed(), Term::Int(-1).boxed());
+        let negative = Term::Nth(list().boxed(), Term::Int(-1).boxed(), Term::Int(0).boxed());
         assert_eq!(
             env.normalize_term(&negative).expect("a term"),
             negative,
@@ -3404,10 +3417,14 @@ mod tests {
     fn a_literal_index_sheds_the_head() {
         let env = Env::default();
         let list = Term::Cons(var("x").boxed(), var("xs").boxed());
-        let two = Term::Nth(list.boxed(), Term::Int(2).boxed());
+        let two = Term::Nth(list.boxed(), Term::Int(2).boxed(), Term::Int(0).boxed());
         assert_eq!(
             env.normalize_term(&two).expect("a term"),
-            Term::Nth(var("xs").boxed(), Term::Int(1).boxed())
+            Term::Nth(
+                var("xs").boxed(),
+                Term::Int(1).boxed(),
+                Term::Int(0).boxed()
+            )
         );
     }
 
@@ -3428,7 +3445,11 @@ mod tests {
                 Term::Product(xs.clone().boxed()),
             )
             .boxed(),
-            equals(Term::Nth(xs.boxed(), Term::Int(0).boxed()), Term::Int(3)).boxed(),
+            equals(
+                Term::Nth(xs.boxed(), Term::Int(0).boxed(), Term::Int(0).boxed()),
+                Term::Int(3),
+            )
+            .boxed(),
         )
     }
 
@@ -3586,7 +3607,10 @@ mod tests {
 
     /// `nth(xs, 0) = a`: stuck at the variable sequence.
     fn the_read(xs: Term) -> Formula {
-        equals(Term::Nth(xs.boxed(), Term::Int(0).boxed()), var("a"))
+        equals(
+            Term::Nth(xs.boxed(), Term::Int(0).boxed(), Term::Int(0).boxed()),
+            var("a"),
+        )
     }
 
     /// `Head_of_a_spine`: the fact the rewrite is read from is `nth(cons(a, ys), 0) = a`, which the
@@ -3657,8 +3681,16 @@ mod tests {
                 })),
             )
         };
-        let stuck = inside_a_set(Term::Nth(var("xs").boxed(), Term::Int(0).boxed()));
-        let reduced = inside_a_set(Term::Nth(a_spine().boxed(), Term::Int(0).boxed()));
+        let stuck = inside_a_set(Term::Nth(
+            var("xs").boxed(),
+            Term::Int(0).boxed(),
+            Term::Int(0).boxed(),
+        ));
+        let reduced = inside_a_set(Term::Nth(
+            a_spine().boxed(),
+            Term::Int(0).boxed(),
+            Term::Int(0).boxed(),
+        ));
         let result = rewrites(spine_equality(), reduced, stuck);
         assert!(result.is_ok(), "{result:?}");
     }
@@ -3677,11 +3709,19 @@ mod tests {
             )
         };
         let statement = equals(
-            filtered(Term::Nth(var("xs").boxed(), Term::Int(0).boxed())),
+            filtered(Term::Nth(
+                var("xs").boxed(),
+                Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
+            )),
             Term::Nil,
         );
         let subject = equals(
-            filtered(Term::Nth(a_spine().boxed(), Term::Int(0).boxed())),
+            filtered(Term::Nth(
+                a_spine().boxed(),
+                Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
+            )),
             Term::Nil,
         );
         let result = rewrites(spine_equality(), subject, statement);
@@ -3703,10 +3743,15 @@ mod tests {
                 )
                 .boxed(),
                 Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
             )
         };
         let statement = equals(
-            opened(Term::Nth(var("xs").boxed(), Term::Int(0).boxed())),
+            opened(Term::Nth(
+                var("xs").boxed(),
+                Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
+            )),
             var("a"),
         );
         let subject = equals(var("a"), var("a"));
@@ -4244,7 +4289,7 @@ mod sequence_rules {
     };
 
     use super::check_file;
-    use super::tests::{carrier, check, declared, equals, inside, sequence_of, var};
+    use super::tests::{equals, sequence_of, var};
     use crate::env::Env;
     use crate::subst::{Fresh, substitute};
 
@@ -4544,8 +4589,16 @@ mod sequence_rules {
     #[test]
     fn nth_is_generic_over_the_element_sort() {
         let statement = equals(
-            Term::Nth(var("xs").boxed(), Term::Int(0).boxed()),
-            Term::Nth(var("xs").boxed(), Term::Int(0).boxed()),
+            Term::Nth(
+                var("xs").boxed(),
+                Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
+            ),
+            Term::Nth(
+                var("xs").boxed(),
+                Term::Int(0).boxed(),
+                Term::Int(0).boxed(),
+            ),
         );
         let lemma = Decl::Lemma(Lemma {
             name: "Nth_over_the_rationals".to_owned(),
@@ -4576,54 +4629,26 @@ mod sequence_rules {
         assert!(report.result.is_ok(), "{:?}", report.result);
     }
 
-    /// A lemma over a variable of one sort whose one step equates `nth(nil, 0)` with that variable, so
-    /// the elaboration has to give the empty `nth` a default of that sort.
-    fn empty_nth_at(name: &str, sort: Term) -> Decl {
-        let statement = equals(Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed()), var("x"));
-        Decl::Lemma(Lemma {
-            name: name.to_owned(),
-            params: vec![Param::Value {
-                name: "x".to_owned(),
-                sort: None,
-            }],
-            given: vec![Given {
-                number: 1,
-                formula: inside(var("x"), sort),
-            }],
-            prove: statement.clone(),
-            body: LemmaBody::Proof(Proof {
-                locals: Vec::new(),
-                steps: vec![Step {
-                    number: 2,
-                    statement,
-                    justification: Justification::Rule {
-                        rule: Rule::EqRefl,
-                        refs: Vec::new(),
-                        terms: Vec::new(),
-                        arguments: Vec::new(),
-                    },
-                }],
-            }),
-        })
-    }
-
-    /// `nth(nil, i)` is the element sort's default: `0` for a number, `{}` for a set, `nil` for a
-    /// sequence, and the pair of the two for a product. The reduction has no sort to choose with, so
-    /// the elaboration writes it.
+    /// `nth(nil, i, d)` is the caller's explicit fallback `d`: a number, a set, a sequence or a
+    /// product. The reduction reads the same term at every sort.
     #[test]
-    fn nth_of_nil_is_the_element_sorts_default() {
+    fn nth_of_nil_is_the_explicit_fallback() {
         let cases = [
-            ("An_integer_default", Term::Int(0)),
-            ("A_set_default", Term::Empty),
-            ("A_sequence_default", Term::Nil),
+            ("An_integer_fallback", Term::Int(0)),
+            ("A_set_fallback", Term::Empty),
+            ("A_sequence_fallback", Term::Nil),
             (
-                "A_product_default",
+                "A_product_fallback",
                 Term::Pair(Term::Int(0).boxed(), Term::Int(0).boxed()),
             ),
         ];
         for (name, default) in cases {
             let statement = equals(
-                Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed()),
+                Term::Nth(
+                    Term::Nil.boxed(),
+                    Term::Int(0).boxed(),
+                    default.clone().boxed(),
+                ),
                 default.clone(),
             );
             let lemma = Decl::Lemma(Lemma {
@@ -4650,22 +4675,29 @@ mod sequence_rules {
         }
     }
 
-    /// The defaulting walk reads every part a pair and a pair set are built from, so a `nth` of an
-    /// empty sequence inside one reads the default its element sort gives, not its own writing.
+    /// A `nth` of an empty sequence inside a pair or a pair set reduces to the explicit fallback it
+    /// carries.
     #[test]
-    fn nth_of_nil_inside_a_pair_is_the_element_sorts_default() {
-        let nth = || Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed());
+    fn nth_of_nil_inside_a_pair_is_the_explicit_fallback() {
+        let nth =
+            |fallback: Term| Term::Nth(Term::Nil.boxed(), Term::Int(0).boxed(), fallback.boxed());
         let pair = |left: Term, right: Term| Term::Pair(left.boxed(), right.boxed());
         let sets = |left: Term, right: Term| Term::PairSet(left.boxed(), right.boxed());
         let cases = [
             (
-                "A_default_inside_a_pair",
-                equals(pair(nth(), Term::Int(1)), pair(Term::Int(0), Term::Int(1))),
+                "A_fallback_inside_a_pair",
+                equals(
+                    pair(nth(Term::Int(0)), Term::Int(1)),
+                    pair(Term::Int(0), Term::Int(1)),
+                ),
                 pair(Term::Int(0), Term::Int(1)),
             ),
             (
-                "A_default_inside_a_pair_set",
-                equals(sets(nth(), Term::Ints), sets(Term::Empty, Term::Ints)),
+                "A_fallback_inside_a_pair_set",
+                equals(
+                    sets(nth(Term::Empty), Term::Ints),
+                    sets(Term::Empty, Term::Ints),
+                ),
                 sets(Term::Empty, Term::Ints),
             ),
         ];
@@ -4676,10 +4708,9 @@ mod sequence_rules {
         }
     }
 
-    /// An index past the end of a literal list reads the element sort's default too: the reduction
-    /// walks the `cons` spine onto the `nil`, and the elaboration writes the default there.
+    /// An index past the end of a literal list reaches the `nil` and answers the explicit fallback.
     #[test]
-    fn nth_past_the_end_is_the_element_sorts_default() {
+    fn nth_past_the_end_is_the_explicit_fallback() {
         let integers = Term::Cons(
             Term::Int(3).boxed(),
             Term::Cons(Term::Int(5).boxed(), Term::Nil.boxed()).boxed(),
@@ -4691,7 +4722,11 @@ mod sequence_rules {
         ];
         for (name, list, index, default) in cases {
             let statement = equals(
-                Term::Nth(list.boxed(), Term::Int(index).boxed()),
+                Term::Nth(
+                    list.boxed(),
+                    Term::Int(index).boxed(),
+                    default.clone().boxed(),
+                ),
                 default.clone(),
             );
             let lemma = reflexive_lemma(name, statement, default);
@@ -4723,43 +4758,24 @@ mod sequence_rules {
         })
     }
 
-    /// A sort with no default element is refused by name, never given an untyped zero: `Any` and a
-    /// declared carrier have no `0` or `{}` to hand back.
+    /// The structural reduction of `nth(nil, i, d)` is `d` whatever the index is: the empty sequence
+    /// holds no element and the fallback is the caller's term.
     #[test]
-    fn nth_of_nil_refuses_a_sort_with_no_default() {
-        let any = empty_nth_at("An_any_default", Term::Any);
-        let reason = match check(&[any]).remove(0) {
-            Err(refusal) => refusal.reason,
-            Ok(()) => panic!("any defaulted"),
-        };
-        assert_eq!(
-            reason,
-            "nth of an empty sequence has no default at Any: that sort has no default element"
-        );
-        let carrier = empty_nth_at("A_carrier_default", carrier());
-        let reason = match check(&[declared(), carrier]).remove(1) {
-            Err(refusal) => refusal.reason,
-            Ok(()) => panic!("a carrier defaulted"),
-        };
-        assert_eq!(
-            reason,
-            "nth of an empty sequence has no default at Group: that sort has no default element"
-        );
-    }
-
-    /// The structural reduction keeps an empty `nth` it has no sort to type, and leaves the index
-    /// alone: the tail of an empty sequence holds no element whatever the index is.
-    #[test]
-    fn nth_of_nil_is_kept_where_no_sort_is_recorded() {
+    fn nth_of_nil_reduces_to_its_fallback_whatever_the_index_is() {
         let env = Env::default();
+        let fallback = Term::Int(0);
         let cases = [
             var("i"),
             Term::Int(-1),
             Term::Add(var("k").boxed(), Term::Int(1).boxed()),
         ];
         for index in cases {
-            let term = Term::Nth(Term::Nil.boxed(), index.boxed());
-            assert_eq!(env.normalize_term(&term).expect("a term"), term, "{term:?}");
+            let term = Term::Nth(Term::Nil.boxed(), index.boxed(), fallback.clone().boxed());
+            assert_eq!(
+                env.normalize_term(&term).expect("a term"),
+                fallback,
+                "{term:?}"
+            );
         }
     }
 }

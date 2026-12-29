@@ -80,7 +80,7 @@ The Lean statement it replaced was proved from `B.Finite.toFinset.val.toList`, a
 excluded middle picks; the ledger proof writes one.
 
 `Card_remove` is the one place a `cond` entry carries a proof: `Removed(ys, n, k)`
-drops the entry at `k` by writing `nth(ys, j + 1)` from `k` on, which shifts the index
+drops the entry at `k` by writing `nth(ys, j + 1, {})` from `k` on, which shifts the index
 instead of filtering the enumeration.
 
 ### 2.2 `Card_partition`
@@ -91,10 +91,10 @@ instead of filtering the enumeration.
 all Blocks in power_set(power_set(power_set(Z))): all xs in Seq (Set (Set Int)):
   all P in power_set(power_set(Z)): all q in Z: all m in Z:
   Card_of(Blocks, xs, q) =>
-  (all k in Range(q): Card(Seq (Set Int), nth(xs, k), m)) =>
-  (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k): !(u in nth(xs, j)))) =>
-  (all k in Range(q): all x in nth(xs, k): x in P) =>
-  (all x in P: some k in Range(q): x in nth(xs, k)) =>
+  (all k in Range(q): Card(Seq (Set Int), nth(xs, k, {}), m)) =>
+  (all k in Range(q): all j in Range(q): k = j || (all u in nth(xs, k, {}): !(u in nth(xs, j, {})))) =>
+  (all k in Range(q): all x in nth(xs, k, {}): x in P) =>
+  (all x in P: some k in Range(q): x in nth(xs, k, {})) =>
   Card(Seq (Set Int), P, m * q)
 ```
 
@@ -131,7 +131,7 @@ it is carried here because dropping it changes the law's signature and its calle
 | induction holes | `data_induction`, generic in the element sort | `Length_nonneg` is its proof over `carrier A` at every element sort; `Gcd_exponents` and `Lcm_exponents` read `Divides_Pow` |
 | `Distinct` | `def Distinct(xs)` with `Distinct_bound` | `Pigeonhole` is the bound at `length(ys) = n + 1`, and `Card_of_unique` is it both ways since `Card_of`'s fourth conjunct makes each enumeration distinct |
 | a subsequence, and a power set from an enumeration | `filter(xs, y, F)` with `filter_in`, `filter_out`, `filter_distinct`; `Sub(xs, j)` over `Bit`, with `Sub_covers` and `Sub_distinct` | `Card_subsets` is a ledger proof: the filtered power set enumeration is `B`'s (§2.1), and `Removed` is a filter written as `cond` without one |
-| `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
+| `Map` and `Nat_abs` | `of_fn` over `Nat_abs` | `Map(xs) = of_fn(length(xs), j, Nat_abs(nth(xs, j, 0)))` and `Perm_sign(xs, ys) = Perm(Map(xs), Map(ys)) && product(xs) = product(ys)` are `def`s |
 | the count law | `Count_map_val` with `Count_map_transfer` | `FTA_uniqueness` and `Exponent_formula` are ledger proofs: a count at a positive irreducible is the exponent, its converse is `Count_map_exists` and `Val_unique`, and `Count_map_not_prime` makes a value off the irreducibles count `0` |
 | a count over an append | `append_length`, `Append_index` | `Card_append_at` is a ledger proof at every element sort, with the two counts' non-negativity as premises a length can supply only at a sort a formula names; `Card_append` is its `Set Int` reading, and the count has one proof, which every element sort reads |
 | a witness under a bound index | `data_induction` at the block sort, with `Card_append_at` and `Blocks_split` | `Card_partition` is a ledger proof: `Blocks_count` eliminates one block's `Card` witness at a concrete index and prepends it to the tail's count, so no former selects a witness from under `all k in Range(q)` (§2.2) |

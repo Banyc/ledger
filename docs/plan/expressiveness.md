@@ -28,22 +28,21 @@ Define cardinality over a sequence, not as a primitive. A ledger definition has
 one sort, so `Card` takes the sequence's sort from the caller:
 
 ```
-def Card_of(A, xs, n) =
+def Card_of(A, xs, n : Int, d) =
   length(xs) = n &&
-  all k in Range(n): nth(xs, k) in A &&
-  all x in A: some k in Range(n): nth(xs, k) = x &&
+  all k in Range(n): nth(xs, k, d) in A &&
+  all x in A: some k in Range(n): nth(xs, k, d) = x &&
   all k in Range(n): all j in Range(n):
-    nth(xs, k) = nth(xs, j) => k = j
+    nth(xs, k, d) = nth(xs, j, d) => k = j
 
-def Card(S, A, n) = some xs in S: Card_of(A, xs, n)
+def Card(S, A, n : Int, d) = some xs in S: Card_of(A, xs, n, d)
 ```
 
 - `A : Set T`, `xs : Seq T`, and `S` names the sequence sort:
   `Card(Seq Int, A, n)` for a set of integers, `Card(Seq (Set Int), A, n)` for a
-  set of sets. `nth(xs,k)` is a term of sort `T` only when `T` is `Int`. For
-  `A : Set (Set Int)` — the congruence classes — `Seq (Set Int)` and `nth` need
-  the element-sort version, so `nth` is generic, with a per-sort default (`0` for
-  numbers, `{}` for sets), instead of a `Seq Int` restriction.
+  set of sets. `nth(xs, k, d)` takes the caller's explicit fallback `d : T`, so it is
+  generic in the element sort, at `Int` and at `Set Int`, instead of a `Seq Int`
+  restriction.
 - `Classes_are_indexed_by_range(n)` proves the two directions for the class set;
   `Classes_card_of` reads them off `Class_seq(n)`, and `Card_classes(n)` is
   `Card(Seq (Set Int), Classes(n), n)`.
@@ -149,7 +148,7 @@ Then:
 
 ```
 def Valuation(p, n, e) = Divides(Pow(p,e), n) && !Divides(Pow(p,1+e), n)
-def Count(xs, p, c) = Card(Seq Int, {k in Range(length(xs)): nth(xs,k) = p}, c)
+def Count(xs, p, c) = Card(Seq Int, {k in Range(length(xs)): nth(xs, k, 0) = p}, c, 0)
 def Is_lcm(a, b, m) =
   Divides(a,m) && Divides(b,m) &&
   (all c in Z: Divides(a,c) && Divides(b,c) => Divides(m,c))
@@ -178,7 +177,7 @@ proof over the same constants.
 
 ## Stages
 
-- **E1 — cardinality.** Restore generic `nth` with per-sort defaults; add
+- **E1 — cardinality.** Restore generic `nth` with an explicit fallback; add
   `Card_of` and `Card`; prove `Card_of`'s four laws and
   `Card(Seq (Set Int), Classes(n), n)` for `0<n`. Acceptance:
   `|Z/nZ|=n` checked, existing `Seq Int` proofs unchanged.
@@ -194,7 +193,7 @@ proof over the same constants.
   state the finite-support exponent formula with the `gcd`/`lcm` min/max
   corollaries. Acceptance: no ledger `axiom`, `certify` passes.
 - **E5 — docs and gates.** `docs/shape.md` records the new terms and the generic
-  `nth` default; `docs/analysis/algebra.md` moves the four limits to checked.
+  `nth` explicit fallback; `docs/analysis/algebra.md` moves the four limits to checked.
   Gates: fmt, clippy, full nextest, `ax comments`, `ax gate`, `verify`, and
   `certify std/main.ledger` under the pin.
 

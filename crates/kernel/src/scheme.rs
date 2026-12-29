@@ -185,9 +185,10 @@ pub fn read_term(
             a.boxed_at(parameters, bound, declared),
             b.boxed_at(parameters, bound, declared),
         ),
-        Term::Nth(a, b) => Term::Nth(
+        Term::Nth(a, b, fallback) => Term::Nth(
             a.boxed_at(parameters, bound, declared),
             b.boxed_at(parameters, bound, declared),
+            fallback.boxed_at(parameters, bound, declared),
         ),
         Term::Append(a, b) => Term::Append(
             a.boxed_at(parameters, bound, declared),
@@ -229,10 +230,13 @@ pub fn read_term(
                 body: read_formula(&entry.body, parameters, bound, declared).boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: read_formula(&described.body, parameters, bound, declared).boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: read_formula(&described.body, parameters, bound, declared).boxed(),
+            }),
+            fallback.boxed_at(parameters, bound, declared),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             read_formula(condition, parameters, bound, declared).boxed(),
             first.boxed_at(parameters, bound, declared),

@@ -50,33 +50,151 @@ impl Described {
         })
     }
 
-    /// `P(the(lv, P))`: the formula at the value the premise names, with the description written for
-    /// the variable the formula binds.
-    fn conclusion(&self) -> Formula {
-        let described = Term::The(Box::new(FBind {
-            var: self.var.clone(),
-            body: self.body.clone().boxed(),
-        }));
+    /// `P(the(lv, P, d))`: the formula at the value the premise names, with the description written
+    /// for the variable the formula binds and the step's explicit fallback.
+    fn conclusion(&self, fallback: &Term) -> Formula {
+        let described = Term::The(
+            Box::new(FBind {
+                var: self.var.clone(),
+                body: self.body.clone().boxed(),
+            }),
+            fallback.clone().boxed(),
+        );
         substitute(&self.body, &self.var, &described, &mut Fresh::default())
     }
 }
 
-/// `some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)` yields `P(the(lv, P))`: the one value
-/// the premise names satisfies the formula the description was read off.
+/// `some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)` yields `P(the(lv, P, d))`: the one
+/// value the premise names satisfies the formula the description was read off, at any explicit
+/// fallback the step writes.
 pub fn the_intro(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
     let premise = facts.reference(0)?.clone();
     let described = Described::of(facts, &premise)?;
+    let held = facts.elaborate(statement)?;
+    let Some(fallback) = fallback_in_formula(&held, &described) else {
+        return Err(format!(
+            "the formula at the one value the description names is `{}`, and the step says `{held}`",
+            described.conclusion(&Term::Nil)
+        ));
+    };
     same(
         facts,
-        &described.conclusion(),
-        statement,
+        &described.conclusion(&fallback),
+        &held,
         "the formula at the one value the description names",
     )
 }
 
+fn fallback_in_formula(formula: &Formula, described: &Described) -> Option<Term> {
+    match formula {
+        Formula::Atom(atom) => match atom {
+            ast::Atom::Eq(a, b) | ast::Atom::Lt(a, b) | ast::Atom::In(a, b) => {
+                fallback_in_term(a, described).or_else(|| fallback_in_term(b, described))
+            }
+            ast::Atom::Call(_, args) => {
+                args.iter().find_map(|arg| fallback_in_term(arg, described))
+            }
+            ast::Atom::Falsum => None,
+        },
+        Formula::Not(inner) => fallback_in_formula(inner, described),
+        Formula::And(a, b) | Formula::Or(a, b) | Formula::Imply(a, b) => {
+            fallback_in_formula(a, described).or_else(|| fallback_in_formula(b, described))
+        }
+        Formula::All(bind) | Formula::Some(bind) => fallback_in_term(&bind.set, described)
+            .or_else(|| fallback_in_formula(&bind.body, described)),
+        Formula::Let(bind) => fallback_in_term(&bind.value, described)
+            .or_else(|| fallback_in_formula(&bind.body, described)),
+    }
+}
+
+fn fallback_in_term(term: &Term, described: &Described) -> Option<Term> {
+    match term {
+        Term::The(node, fallback) => {
+            let body = if node.var == described.var {
+                (*node.body).clone()
+            } else {
+                substitute(
+                    &node.body,
+                    &node.var,
+                    &Term::Var(described.var.clone()),
+                    &mut Fresh::default(),
+                )
+            };
+            if canonical_formula(&body) == canonical_formula(&described.body) {
+                Some((**fallback).clone())
+            } else {
+                fallback_in_formula(&node.body, described)
+                    .or_else(|| fallback_in_term(fallback, described))
+            }
+        }
+        Term::Var(_)
+        | Term::Int(_)
+        | Term::Rat(_)
+        | Term::Imag(_)
+        | Term::Ints
+        | Term::Rats
+        | Term::Reals
+        | Term::Complexes
+        | Term::Any
+        | Term::Opaque(_)
+        | Term::Empty
+        | Term::Seq(_)
+        | Term::Nil
+        | Term::Absurd => None,
+        Term::Call(_, args) | Term::Apply(_, args) => {
+            args.iter().find_map(|arg| fallback_in_term(arg, described))
+        }
+        Term::Add(a, b)
+        | Term::Mul(a, b)
+        | Term::Union(a, b)
+        | Term::Inter(a, b)
+        | Term::Sub(a, b)
+        | Term::PairSet(a, b)
+        | Term::Pair(a, b)
+        | Term::Cons(a, b)
+        | Term::Append(a, b)
+        | Term::Repeat(a, b) => {
+            fallback_in_term(a, described).or_else(|| fallback_in_term(b, described))
+        }
+        Term::Nth(a, b, fallback) => fallback_in_term(a, described)
+            .or_else(|| fallback_in_term(b, described))
+            .or_else(|| fallback_in_term(fallback, described)),
+        Term::Power(inner)
+        | Term::Universe(inner)
+        | Term::SUnion(inner)
+        | Term::Product(inner)
+        | Term::Length(inner) => fallback_in_term(inner, described),
+        Term::Comprehend(bind) => fallback_in_term(&bind.set, described)
+            .or_else(|| fallback_in_formula(&bind.body, described)),
+        Term::Gfold(a, b, c, d) => [a, b, c, d]
+            .into_iter()
+            .find_map(|part| fallback_in_term(part, described)),
+        Term::Powers(a, b, c, d, e) => [a, b, c, d, e]
+            .into_iter()
+            .find_map(|part| fallback_in_term(part, described)),
+        Term::OfFn(count, index) => {
+            fallback_in_term(count, described).or_else(|| fallback_in_term(&index.body, described))
+        }
+        Term::Filter(sequence, entry) => fallback_in_term(sequence, described)
+            .or_else(|| fallback_in_formula(&entry.body, described)),
+        Term::Cond(condition, first, second) => fallback_in_formula(condition, described)
+            .or_else(|| fallback_in_term(first, described))
+            .or_else(|| fallback_in_term(second, described)),
+        Term::Fold(sequence, identity, bind) => fallback_in_term(sequence, described)
+            .or_else(|| fallback_in_term(identity, described))
+            .or_else(|| fallback_in_term(&bind.body, described)),
+        Term::Match(scrutinee, arms) => fallback_in_term(scrutinee, described).or_else(|| {
+            arms.iter()
+                .find_map(|arm| fallback_in_term(&arm.term, described))
+        }),
+        Term::Let(bind) => fallback_in_term(&bind.value, described)
+            .or_else(|| fallback_in_term(&bind.body, described)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use ast::{Atom, Bind, FBind, Formula, Rule, Term};
+    use ast::{Atom, Bind, FBind, Formula, Ratio, Rule, Term};
 
     use crate::env::Env;
     use crate::rules::{Facts, check};
@@ -112,22 +230,30 @@ mod tests {
         ))
     }
 
-    /// `the(lv, P)`.
-    fn description(body: Formula) -> Term {
-        Term::The(Box::new(FBind {
-            var: named("lv"),
-            body: body.boxed(),
-        }))
+    /// `the(lv, P, d)`.
+    fn description_with(body: Formula, fallback: Term) -> Term {
+        Term::The(
+            Box::new(FBind {
+                var: named("lv"),
+                body: body.boxed(),
+            }),
+            fallback.boxed(),
+        )
     }
 
-    /// `P(the(lv, P))`: the conclusion the law states.
-    fn at_the(body: Formula) -> Formula {
+    /// `P(the(lv, P, d))`: the conclusion the law states.
+    fn at_the_with(body: Formula, fallback: Term) -> Formula {
         substitute(
             &body,
             "lv",
-            &description(body.clone()),
+            &description_with(body.clone(), fallback),
             &mut Fresh::default(),
         )
+    }
+
+    /// `P(the(lv, P, nil))`.
+    fn at_the(body: Formula) -> Formula {
+        at_the_with(body, Term::Int(0))
     }
 
     /// `some lv in Z: P(lv) && (all lv2 in Z: P(lv2) => lv2 = lv)` at the body `P`.
@@ -246,7 +372,7 @@ mod tests {
             )
             .boxed(),
         });
-        let held = proves(&[premise], &at_the(body));
+        let held = proves(&[premise], &at_the_with(body, Term::Rat(Ratio::ZERO)));
         assert!(
             held.is_ok(),
             "a rational description holds at its sort: {held:?}"

@@ -3,6 +3,6 @@
 
 lemma Nothing_exists(a : Int, m : Int):
   given 1: all lv2 in Z: (lv2 = a) => lv2 = m
-  prove: the(lv, lv = a) = a
+  prove: the(lv, lv = a, 0) = a
   proof:
-    2. the(lv, lv = a) = a by the_intro(1)
+    2. the(lv, lv = a, 0) = a by the_intro(1)

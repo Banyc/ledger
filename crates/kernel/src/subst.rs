@@ -69,9 +69,14 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
             }
         }
         Term::Nil => {}
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             collect_term(head, free, reach);
             collect_term(tail, free, reach);
+        }
+        Term::Nth(head, tail, fallback) => {
+            collect_term(head, free, reach);
+            collect_term(tail, free, reach);
+            collect_term(fallback, free, reach);
         }
         Term::Repeat(head, count) => {
             collect_term(head, free, reach);
@@ -105,7 +110,8 @@ fn collect_term(term: &Term, free: &mut BTreeSet<Name>, reach: Reach) {
                 free.extend(inner);
             }
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
+            collect_term(fallback, free, reach);
             if let Reach::Everywhere = reach {
                 let mut inner = BTreeSet::new();
                 collect(&described.body, &mut inner);
@@ -395,9 +401,10 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             rename_binders(head, bound, next).boxed(),
             rename_binders(tail, bound, next).boxed(),
         ),
-        Term::Nth(list, index) => Term::Nth(
+        Term::Nth(list, index, fallback) => Term::Nth(
             rename_binders(list, bound, next).boxed(),
             rename_binders(index, bound, next).boxed(),
+            rename_binders(fallback, bound, next).boxed(),
         ),
         Term::Append(left, right) => Term::Append(
             rename_binders(left, bound, next).boxed(),
@@ -450,7 +457,7 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
             }
             Term::Filter(sequence, Box::new(FBind { var: fresh, body }))
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
             let fresh = canonical_name(next);
             let held = bound.insert(described.var.clone(), fresh.clone());
             let body = rename_atom_in_formula(&described.body, bound, next).boxed();
@@ -462,7 +469,10 @@ fn rename_binders(term: &Term, bound: &mut BTreeMap<Name, Name>, next: &mut usiz
                     bound.remove(&described.var);
                 }
             }
-            Term::The(Box::new(FBind { var: fresh, body }))
+            Term::The(
+                Box::new(FBind { var: fresh, body }),
+                rename_binders(fallback, bound, next).boxed(),
+            )
         }
         Term::Cond(condition, first, second) => Term::Cond(
             rename_atom_in_formula(condition, bound, next).boxed(),
@@ -977,9 +987,10 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
         ),
         Term::Product(inner) => Term::Product(subst_term(inner, hole, to, fresh).boxed()),
         Term::Length(inner) => Term::Length(subst_term(inner, hole, to, fresh).boxed()),
-        Term::Nth(list, index) => Term::Nth(
+        Term::Nth(list, index, fallback) => Term::Nth(
             subst_term(list, hole, to, fresh).boxed(),
             subst_term(index, hole, to, fresh).boxed(),
+            subst_term(fallback, hole, to, fresh).boxed(),
         ),
         Term::Append(left, right) => Term::Append(
             subst_term(left, hole, to, fresh).boxed(),
@@ -1016,7 +1027,10 @@ fn subst_term(term: &Term, hole: &str, to: &Term, fresh: &mut Fresh) -> Term {
                 Box::new(subst_entry(entry, hole, to, fresh)),
             )
         }
-        Term::The(described) => Term::The(Box::new(subst_entry(described, hole, to, fresh))),
+        Term::The(described, fallback) => Term::The(
+            Box::new(subst_entry(described, hole, to, fresh)),
+            subst_term(fallback, hole, to, fresh).boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             subst_formula(condition, hole, to, fresh).boxed(),
             subst_term(first, hole, to, fresh).boxed(),
@@ -1564,15 +1578,19 @@ fn walk_predicate_term(
         | Term::Opaque(_)
         | Term::Empty
         | Term::Absurd => term.clone(),
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             let head = walk_predicate_term(head, name, written, hole, body, fresh)?;
             let tail = walk_predicate_term(tail, name, written, hole, body, fresh)?;
             match term {
                 Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
-                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Nth(list, index, fallback) => Term::Nth(
+            walk_predicate_term(list, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(index, name, written, hole, body, fresh)?.boxed(),
+            walk_predicate_term(fallback, name, written, hole, body, fresh)?.boxed(),
+        ),
         Term::Repeat(head, count) => Term::Repeat(
             walk_predicate_term(head, name, written, hole, body, fresh)?.boxed(),
             walk_predicate_term(count, name, written, hole, body, fresh)?.boxed(),
@@ -1604,10 +1622,13 @@ fn walk_predicate_term(
                 body: walk_predicate(&entry.body, name, written, hole, body, fresh)?.boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: walk_predicate(&described.body, name, written, hole, body, fresh)?.boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: walk_predicate(&described.body, name, written, hole, body, fresh)?.boxed(),
+            }),
+            walk_predicate_term(fallback, name, written, hole, body, fresh)?.boxed(),
+        ),
         Term::Product(inner) => {
             Term::Product(walk_predicate_term(inner, name, written, hole, body, fresh)?.boxed())
         }
@@ -1924,15 +1945,19 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
             replace_in_term(term, from, to, fresh)
         }))),
         Term::Nil => term.clone(),
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             let head = replace_in_term(head, from, to, fresh);
             let tail = replace_in_term(tail, from, to, fresh);
             match term {
                 Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
-                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Nth(list, index, fallback) => Term::Nth(
+            replace_in_term(list, from, to, fresh).boxed(),
+            replace_in_term(index, from, to, fresh).boxed(),
+            replace_in_term(fallback, from, to, fresh).boxed(),
+        ),
         Term::Repeat(head, count) => Term::Repeat(
             replace_in_term(head, from, to, fresh).boxed(),
             replace_in_term(count, from, to, fresh).boxed(),
@@ -1962,7 +1987,10 @@ fn replace_in_term(term: &Term, from: &Term, to: &Term, fresh: &mut Fresh) -> Te
                 Box::new(replace_in_entry(entry, from, to, fresh)),
             )
         }
-        Term::The(described) => Term::The(Box::new(replace_in_entry(described, from, to, fresh))),
+        Term::The(described, fallback) => Term::The(
+            Box::new(replace_in_entry(described, from, to, fresh)),
+            replace_in_term(fallback, from, to, fresh).boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             walk_replace(condition, from, to, fresh).boxed(),
             replace_in_term(first, from, to, fresh).boxed(),
@@ -2107,9 +2135,14 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             }
         }
         Term::Nil => {}
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             mention_term(head, names);
             mention_term(tail, names);
+        }
+        Term::Nth(list, index, fallback) => {
+            mention_term(list, names);
+            mention_term(index, names);
+            mention_term(fallback, names);
         }
         Term::Repeat(head, count) => {
             mention_term(head, names);
@@ -2136,7 +2169,10 @@ fn mention_term(term: &Term, names: &mut BTreeSet<Name>) {
             mention_term(sequence, names);
             mention(&entry.body, names);
         }
-        Term::The(described) => mention(&described.body, names),
+        Term::The(described, fallback) => {
+            mention(&described.body, names);
+            mention_term(fallback, names);
+        }
         Term::Cond(condition, first, second) => {
             mention(condition, names);
             mention_term(first, names);
@@ -2187,8 +2223,11 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         Term::SUnion(inner) => mentions_term(inner, name),
         Term::PairSet(left, right) => mentions_term(left, name) || mentions_term(right, name),
         Term::Pair(left, right) => mentions_term(left, name) || mentions_term(right, name),
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             mentions_term(head, name) || mentions_term(tail, name)
+        }
+        Term::Nth(list, index, fallback) => {
+            mentions_term(list, name) || mentions_term(index, name) || mentions_term(fallback, name)
         }
         Term::Repeat(head, count) => mentions_term(head, name) || mentions_term(count, name),
         Term::Gfold(carrier, op, identity, sequence) => {
@@ -2208,7 +2247,9 @@ fn mentions_term(term: &Term, name: &str) -> bool {
         Term::Filter(sequence, entry) => {
             mentions_term(sequence, name) || mentions(&entry.body, name)
         }
-        Term::The(described) => mentions(&described.body, name),
+        Term::The(described, fallback) => {
+            mentions(&described.body, name) || mentions_term(fallback, name)
+        }
         Term::Cond(condition, first, second) => {
             mentions(condition, name) || mentions_term(first, name) || mentions_term(second, name)
         }
@@ -2325,7 +2366,7 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 }),
             )
         }
-        Term::The(described) => {
+        Term::The(described, fallback) => {
             let mut var = described.var.clone();
             let mut inner = described.body.clone();
             if free_vars(body).contains(&var) {
@@ -2333,10 +2374,14 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
                 inner = inner.rename(&var, &renamed).boxed();
                 var = renamed;
             }
-            Term::The(Box::new(FBind {
-                var,
-                body: walk_atom(&inner, name, body, fresh).boxed(),
-            }))
+            let fallback = walk_atom_term(fallback, name, body, fresh).boxed();
+            Term::The(
+                Box::new(FBind {
+                    var,
+                    body: walk_atom(&inner, name, body, fresh).boxed(),
+                }),
+                fallback,
+            )
         }
         Term::Comprehend(bind) => {
             let mut var = bind.var.clone();
@@ -2396,15 +2441,19 @@ fn walk_atom_term(term: &Term, name: &str, body: &Formula, fresh: &mut Fresh) ->
             walk_atom_term(a, name, body, fresh).boxed(),
             walk_atom_term(b, name, body, fresh).boxed(),
         ),
-        Term::Cons(head, tail) | Term::Nth(head, tail) | Term::Append(head, tail) => {
+        Term::Cons(head, tail) | Term::Append(head, tail) => {
             let head = walk_atom_term(head, name, body, fresh);
             let tail = walk_atom_term(tail, name, body, fresh);
             match term {
                 Term::Cons(..) => Term::Cons(head.boxed(), tail.boxed()),
-                Term::Nth(..) => Term::Nth(head.boxed(), tail.boxed()),
                 _ => Term::Append(head.boxed(), tail.boxed()),
             }
         }
+        Term::Nth(list, index, fallback) => Term::Nth(
+            walk_atom_term(list, name, body, fresh).boxed(),
+            walk_atom_term(index, name, body, fresh).boxed(),
+            walk_atom_term(fallback, name, body, fresh).boxed(),
+        ),
         Term::Repeat(head, count) => Term::Repeat(
             walk_atom_term(head, name, body, fresh).boxed(),
             walk_atom_term(count, name, body, fresh).boxed(),
@@ -2680,9 +2729,10 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
         Term::Length(inner) => {
             Term::Length(substitute_relation_term(inner, formal, actual).boxed())
         }
-        Term::Nth(a, b) => Term::Nth(
+        Term::Nth(a, b, fallback) => Term::Nth(
             substitute_relation_term(a, formal, actual).boxed(),
             substitute_relation_term(b, formal, actual).boxed(),
+            substitute_relation_term(fallback, formal, actual).boxed(),
         ),
         Term::Append(a, b) => Term::Append(
             substitute_relation_term(a, formal, actual).boxed(),
@@ -2719,10 +2769,13 @@ pub fn substitute_relation_term(term: &Term, formal: &str, actual: &str) -> Term
                 body: substitute_relation_formula(&entry.body, formal, actual).boxed(),
             }),
         ),
-        Term::The(described) => Term::The(Box::new(FBind {
-            var: described.var.clone(),
-            body: substitute_relation_formula(&described.body, formal, actual).boxed(),
-        })),
+        Term::The(described, fallback) => Term::The(
+            Box::new(FBind {
+                var: described.var.clone(),
+                body: substitute_relation_formula(&described.body, formal, actual).boxed(),
+            }),
+            substitute_relation_term(fallback, formal, actual).boxed(),
+        ),
         Term::Cond(condition, first, second) => Term::Cond(
             substitute_relation_formula(condition, formal, actual).boxed(),
             substitute_relation_term(first, formal, actual).boxed(),
@@ -2775,6 +2828,7 @@ mod tests {
                 Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
                 Term::Nth(
                     Term::Cons(element.clone().boxed(), Term::Nil.boxed()).boxed(),
+                    element.clone().boxed(),
                     element.boxed(),
                 )
                 .boxed(),
@@ -2787,6 +2841,7 @@ mod tests {
                 Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed()).boxed(),
                 Term::Nth(
                     Term::Cons(Term::Int(1).boxed(), Term::Nil.boxed()).boxed(),
+                    Term::Int(1).boxed(),
                     Term::Int(1).boxed(),
                 )
                 .boxed(),

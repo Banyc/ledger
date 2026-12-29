@@ -1,0 +1,166 @@
+# Explicit fallbacks for `nth` and `the` at every first-order sort: numbers, sets, sequences,
+# products, `Any`, a carrier, declared sorts (including parameters, value parameters and indices),
+# a cyclic sort and a sort whose field has no closed term.
+data Nat = zero | succ(Nat)
+data List2(A) = nil | cons(A, List2(A))
+data Box(A) = box(A)
+data Mark = mkp(Nat, Int)
+data Rose(A) = leaf | node(A, Rose(A))
+data Cycle = next(Cycle)
+
+carrier A
+carrier G
+
+data Tagged(A, x : Int) = tag
+data Vec(A, n : Int) = vnil at n = 0 | vcons(A, Vec(A, k)) at n = k + 1
+data BoxG(G) = boxg(G)
+
+lemma Nth_int(d : Int, xs : Seq Int, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_rat(d : Rat, xs : Seq Rat, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_real(d : Real, xs : Seq Real, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_complex(d : Complex, xs : Seq Complex, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_set(d : Set Int, xs : Seq (Set Int), k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_set_empty(xs : Seq (Set Int), k : Int):
+  prove: nth(xs, k, {}) = nth(xs, k, {})
+  proof:
+    1. nth(xs, k, {}) = nth(xs, k, {}) by eq_refl
+
+lemma Nth_seq(d : Seq Int, xs : Seq (Seq Int), k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_seq_nil(xs : Seq (Seq Int), k : Int):
+  prove: nth(xs, k, nil) = nth(xs, k, nil)
+  proof:
+    1. nth(xs, k, nil) = nth(xs, k, nil) by eq_refl
+
+lemma Nth_product(d : Int * Rat, xs : Seq (Int * Rat), k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_product_pair(xs : Seq (Int * Rat), k : Int):
+  prove: nth(xs, k, pair(0, 0/1)) = nth(xs, k, pair(0, 0/1))
+  proof:
+    1. nth(xs, k, pair(0, 0/1)) = nth(xs, k, pair(0, 0/1)) by eq_refl
+
+lemma Nth_any(d : Any, xs : Seq Any, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_carrier(d : A, xs : Seq A, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_nat(xs : Seq Nat, k : Int):
+  prove: nth(xs, k, Nat_zero) = nth(xs, k, Nat_zero)
+  proof:
+    1. nth(xs, k, Nat_zero) = nth(xs, k, Nat_zero) by eq_refl
+
+lemma Nth_list2(xs : Seq (List2(Int)), k : Int):
+  prove: nth(xs, k, List2_nil) = nth(xs, k, List2_nil)
+  proof:
+    1. nth(xs, k, List2_nil) = nth(xs, k, List2_nil) by eq_refl
+
+lemma Nth_box(xs : Seq (Box(Int)), k : Int):
+  prove: nth(xs, k, Box_box(0)) = nth(xs, k, Box_box(0))
+  proof:
+    1. nth(xs, k, Box_box(0)) = nth(xs, k, Box_box(0)) by eq_refl
+
+lemma Nth_mark(xs : Seq Mark, k : Int):
+  prove: nth(xs, k, Mark_mkp(Nat_zero, 0)) = nth(xs, k, Mark_mkp(Nat_zero, 0))
+  proof:
+    1. nth(xs, k, Mark_mkp(Nat_zero, 0)) = nth(xs, k, Mark_mkp(Nat_zero, 0)) by eq_refl
+
+lemma Nth_rose(xs : Seq (Rose(Int)), k : Int):
+  prove: nth(xs, k, Rose_leaf) = nth(xs, k, Rose_leaf)
+  proof:
+    1. nth(xs, k, Rose_leaf) = nth(xs, k, Rose_leaf) by eq_refl
+
+lemma Nth_cycle(d : Cycle, xs : Seq Cycle, k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_boxg(d : G, xs : Seq (BoxG(G)), k : Int):
+  prove: nth(xs, k, BoxG_boxg(d)) = nth(xs, k, BoxG_boxg(d))
+  proof:
+    1. nth(xs, k, BoxG_boxg(d)) = nth(xs, k, BoxG_boxg(d)) by eq_refl
+
+lemma Nth_tagged(x : Int, d : Tagged(A, x), xs : Seq (Tagged(A, x)), k : Int):
+  prove: nth(xs, k, d) = nth(xs, k, d)
+  proof:
+    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl
+
+lemma Nth_vec(vn : Int, v : Vec(A, vn), xs : Seq (Vec(A, vn)), k : Int):
+  prove: nth(xs, k, v) = nth(xs, k, v)
+  proof:
+    1. nth(xs, k, v) = nth(xs, k, v) by eq_refl
+
+lemma Nth_nil_nat(k : Int):
+  prove: nth(nil, k, Nat_zero) = Nat_zero
+  proof:
+    1. nth(nil, k, Nat_zero) = Nat_zero by eq_refl
+
+lemma The_product(p : Int * Rat):
+  prove: the(v, v = p, pair(0, 0/1)) = the(v, v = p, pair(0, 0/1))
+  proof:
+    1. the(v, v = p, pair(0, 0/1)) = the(v, v = p, pair(0, 0/1)) by eq_refl
+
+lemma The_set(s : Set Int):
+  prove: the(v, v = s, {}) = the(v, v = s, {})
+  proof:
+    1. the(v, v = s, {}) = the(v, v = s, {}) by eq_refl
+
+lemma The_seq(q : Seq Int):
+  prove: the(v, v = q, nil) = the(v, v = q, nil)
+  proof:
+    1. the(v, v = q, nil) = the(v, v = q, nil) by eq_refl
+
+lemma The_any(u : Any):
+  prove: the(v, v = u, u) = the(v, v = u, u)
+  proof:
+    1. the(v, v = u, u) = the(v, v = u, u) by eq_refl
+
+lemma The_carrier(a : A):
+  prove: the(v, v = a, a) = the(v, v = a, a)
+  proof:
+    1. the(v, v = a, a) = the(v, v = a, a) by eq_refl
+
+lemma The_cycle(d : Cycle):
+  prove: the(v, v = d, d) = the(v, v = d, d)
+  proof:
+    1. the(v, v = d, d) = the(v, v = d, d) by eq_refl
+
+lemma The_tagged(x : Int, t : Tagged(A, x)):
+  prove: the(v, v = t, t) = the(v, v = t, t)
+  proof:
+    1. the(v, v = t, t) = the(v, v = t, t) by eq_refl
+
+lemma The_vec(vn : Int, t : Vec(A, vn)):
+  prove: the(v, v = t, t) = the(v, v = t, t)
+  proof:
+    1. the(v, v = t, t) = the(v, v = t, t) by eq_refl

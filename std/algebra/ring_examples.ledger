@@ -38,7 +38,7 @@ use crate::int::fermat::Class_mul_agrees;
 def Class_add(n : Int) =
   {t in Seq (Set Int):
     some u in Z: some v in Z:
-      nth(t, 0) = Class(u, n) && nth(t, 1) = Class(v, n) && nth(t, 2) = Class(u + v, n)}
+      nth(t, 0, {}) = Class(u, n) && nth(t, 1, {}) = Class(v, n) && nth(t, 2, {}) = Class(u + v, n)}
 
 lemma Class_add_cong(n : Int, aa : Int, aa2 : Int, bb : Int, bb2 : Int):
   given 1: Class(aa, n) = Class(aa2, n)
@@ -55,13 +55,13 @@ lemma Class_add_triple(n : Int, aa : Int, bb : Int):
   proof:
     1. aa in Z by z_in
     2. bb in Z by z_in
-    3. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) by eq_refl
-    4. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n) by eq_refl
-    5. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + bb, n) by eq_refl
-    6. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n) by and_intro(3, 4)
-    7. (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(bb, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + bb, n) by and_intro(6, 5)
-    8. some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(aa + v, n) by some_intro(2, 7) [bb]
-    9. some u in Z: some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0) = Class(u, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2) = Class(u + v, n) by some_intro(1, 8) [aa]
+    3. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0, {}) = Class(aa, n) by eq_refl
+    4. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1, {}) = Class(bb, n) by eq_refl
+    5. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2, {}) = Class(aa + bb, n) by eq_refl
+    6. nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0, {}) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1, {}) = Class(bb, n) by and_intro(3, 4)
+    7. (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0, {}) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1, {}) = Class(bb, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2, {}) = Class(aa + bb, n) by and_intro(6, 5)
+    8. some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0, {}) = Class(aa, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1, {}) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2, {}) = Class(aa + v, n) by some_intro(2, 7) [bb]
+    9. some u in Z: some v in Z: (nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 0, {}) = Class(u, n) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 1, {}) = Class(v, n)) && nth([Class(aa, n), Class(bb, n), Class(aa + bb, n)], 2, {}) = Class(u + v, n) by some_intro(1, 8) [aa]
     10. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Seq (Set Int) by z_in
     11. [Class(aa, n), Class(bb, n), Class(aa + bb, n)] in Class_add(n) by comprehend_in(10, 9)
 
@@ -69,16 +69,16 @@ lemma Class_add_preimage(n : Int, xx : Set Int, yy : Set Int, ww : Set Int):
   given 1: [xx, yy, ww] in Class_add(n)
   prove: some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n)
   proof:
-    2. [xx, yy, ww] in Seq (Set Int) && (some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by comprehend_out(1)
-    3. some u in Z: some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(2)
+    2. [xx, yy, ww] in Seq (Set Int) && (some u in Z: some v in Z: (nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n)) by comprehend_out(1)
+    3. some u in Z: some v in Z: (nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n) by and_elim_r(2)
     4. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_elim(3)
-      5. u in Z && (some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by witness(3)
+      5. u in Z && (some v in Z: (nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n)) by witness(3)
       6. u in Z by and_elim_l(5)
-      7. some v in Z: (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(5)
+      7. some v in Z: (nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n) by and_elim_r(5)
       8. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_elim(7)
-        9. v in Z && ((nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n)) by witness(7)
+        9. v in Z && ((nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n)) by witness(7)
         10. v in Z by and_elim_l(9)
-        11. (nth([xx, yy, ww], 0) = Class(u, n) && nth([xx, yy, ww], 1) = Class(v, n)) && nth([xx, yy, ww], 2) = Class(u + v, n) by and_elim_r(9)
+        11. (nth([xx, yy, ww], 0, {}) = Class(u, n) && nth([xx, yy, ww], 1, {}) = Class(v, n)) && nth([xx, yy, ww], 2, {}) = Class(u + v, n) by and_elim_r(9)
         12. xx = Class(u, n) && yy = Class(v, n) && ww = Class(u + v, n) by hypothesis(11)
         13. some ss in Z: xx = Class(u, n) && yy = Class(ss, n) && ww = Class(u + ss, n) by some_intro(10, 12) [v]
         14. some rr in Z: some ss in Z: xx = Class(rr, n) && yy = Class(ss, n) && ww = Class(rr + ss, n) by some_intro(6, 13) [u]
@@ -261,11 +261,11 @@ lemma Class_add_inverse(n : Int):
         8. Class(0 - aa, n) in Classes(n) by Class_in_classes(aa = 0 - aa, n0 = n)
         9. aa + (0 - aa) = 0 by ring
         10. Class(aa + (0 - aa), n) = Class(0, n) by Class_cong_of_eq(aa = aa + (0 - aa), bb = 0, n0 = n, 9)
-        11. Is_op(Class_add(n), Class(aa, n), Class(0 - aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = aa, bb = 0 - aa, ww = nth([Class(0, n)], 0), 10)
+        11. Is_op(Class_add(n), Class(aa, n), Class(0 - aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = aa, bb = 0 - aa, ww = nth([Class(0, n)], 0, {}), 10)
         12. Is_op(Class_add(n), x, Class(0 - aa, n), Class(0, n)) by eq_subst(7, 11)
         13. (0 - aa) + aa = 0 by ring
         14. Class((0 - aa) + aa, n) = Class(0, n) by Class_cong_of_eq(aa = (0 - aa) + aa, bb = 0, n0 = n, 13)
-        15. Is_op(Class_add(n), Class(0 - aa, n), Class(aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = 0 - aa, bb = aa, ww = nth([Class(0, n)], 0), 14)
+        15. Is_op(Class_add(n), Class(0 - aa, n), Class(aa, n), Class(0, n)) by Is_op_class_add(n = n, aa = 0 - aa, bb = aa, ww = nth([Class(0, n)], 0, {}), 14)
         16. Is_op(Class_add(n), Class(0 - aa, n), x, Class(0, n)) by eq_subst(7, 15)
         17. Is_op(Class_add(n), x, Class(0 - aa, n), Class(0, n)) && Is_op(Class_add(n), Class(0 - aa, n), x, Class(0, n)) by and_intro(12, 16)
         18. some y in Classes(n): Is_op(Class_add(n), x, y, Class(0, n)) && Is_op(Class_add(n), y, x, Class(0, n)) by some_intro(8, 17) [Class(0 - aa, n)]

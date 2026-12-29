@@ -454,11 +454,15 @@ fn walk_term_sorts(term: &mut Term, visit: &mut dyn FnMut(&mut SortName)) {
         | Term::PairSet(left, right)
         | Term::Pair(left, right)
         | Term::Cons(left, right)
-        | Term::Nth(left, right)
         | Term::Append(left, right)
         | Term::Repeat(left, right) => {
             walk_term_sorts(left, visit);
             walk_term_sorts(right, visit);
+        }
+        Term::Nth(left, right, fallback) => {
+            walk_term_sorts(left, visit);
+            walk_term_sorts(right, visit);
+            walk_term_sorts(fallback, visit);
         }
         Term::Power(inner)
         | Term::Universe(inner)
@@ -486,7 +490,10 @@ fn walk_term_sorts(term: &mut Term, visit: &mut dyn FnMut(&mut SortName)) {
             walk_term_sorts(sequence, visit);
             walk_formula_sorts(&mut entry.body, visit);
         }
-        Term::The(described) => walk_formula_sorts(&mut described.body, visit),
+        Term::The(described, fallback) => {
+            walk_formula_sorts(&mut described.body, visit);
+            walk_term_sorts(fallback, visit);
+        }
         Term::Cond(condition, first, second) => {
             walk_formula_sorts(condition, visit);
             walk_term_sorts(first, visit);

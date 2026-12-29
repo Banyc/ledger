@@ -86,7 +86,7 @@ lemma gfold_equal(A : Set (Set Int), O : Set (Seq (Set Int)), e : Set Int, xs : 
 def PowG(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int) : Set Int decreasing k =
   match k with
   | nonpos => e
-  | succ(m) => the(pval, pval in A && [PowG(A, O, e, g, m), g, pval] in O)
+  | succ(m) => the(pval, pval in A && [PowG(A, O, e, g, m), g, pval] in O, {})
 
 def PowSeq(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int) : Seq (Set Int) decreasing k =
   match k with
@@ -179,9 +179,9 @@ lemma PowG_nonpos:
 # at `k + 1`.
 lemma PowG_succ_def(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int):
   given 1: 0 < k || 0 = k
-  prove: PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O)
+  prove: PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {})
   proof:
-    2. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) by eq_refl
+    2. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {}) by eq_refl
 
 lemma PowG_succ_eq:
   prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
@@ -230,8 +230,8 @@ lemma PowG_succ_eq:
                           end
                         33. (z in A && Is_op(O, PowG(A, O, e, g, k), g, z)) && (all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z) by and_intro(22, 23)
                         34. some z0 in power_set(Z): (z0 in A && Is_op(O, PowG(A, O, e, g, k), g, z0)) && (all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z0) by some_intro(21, 33) [z]
-                        35. the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) in A && Is_op(O, PowG(A, O, e, g, k), g, the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O)) by the_intro(34)
-                        36. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) by PowG_succ_def(A = A, O = O, e = e, g = g, k = k, 12)
+                        35. the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {}) in A && Is_op(O, PowG(A, O, e, g, k), g, the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {})) by the_intro(34)
+                        36. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {}) by PowG_succ_def(A = A, O = O, e = e, g = g, k = k, 12)
                         37. PowG(A, O, e, g, k + 1) in A && Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) by eq_subst(36, 35)
                         38. PowG(A, O, e, g, k + 1) in power_set(Z) by z_in
                         39. (PowG(A, O, e, g, k + 1) in A && Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1))) => PowG(A, O, e, g, k + 1) = z by all_elim(23, 38) [PowG(A, O, e, g, k + 1)]
@@ -433,8 +433,8 @@ lemma PowG_succ_mem_op:
                       32. z in A && Is_op(O, PowG(A, O, e, g, k), g, z) by and_intro(19, 20)
                       33. (z in A && Is_op(O, PowG(A, O, e, g, k), g, z)) && (all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z) by and_intro(32, 22)
                       34. some z0 in power_set(Z): (z0 in A && Is_op(O, PowG(A, O, e, g, k), g, z0)) && (all z1 in power_set(Z): (z1 in A && Is_op(O, PowG(A, O, e, g, k), g, z1)) => z1 = z0) by some_intro(21, 33) [z]
-                      35. the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) in A && Is_op(O, PowG(A, O, e, g, k), g, the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O)) by the_intro(34)
-                      36. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O) by PowG_succ_def(A = A, O = O, e = e, g = g, k = k, 12)
+                      35. the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {}) in A && Is_op(O, PowG(A, O, e, g, k), g, the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {})) by the_intro(34)
+                      36. PowG(A, O, e, g, k + 1) = the(pval, pval in A && [PowG(A, O, e, g, k), g, pval] in O, {}) by PowG_succ_def(A = A, O = O, e = e, g = g, k = k, 12)
                       37. PowG(A, O, e, g, k + 1) in A && Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) by eq_subst(36, 35)
                       38. PowG(A, O, e, g, k + 1) in A by and_elim_l(37)
                       39. Is_op(O, PowG(A, O, e, g, k), g, PowG(A, O, e, g, k + 1)) by and_elim_r(37)
@@ -515,7 +515,7 @@ def PowSeq_len_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int
   (0 < n || 0 = n) => length(PowSeq(A, O, e, g, n)) = n
 
 def PowSeq_nth_holds(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int) =
-  all r in Range(n): nth(PowSeq(A, O, e, g, n), r) = PowG(A, O, e, g, r)
+  all r in Range(n): nth(PowSeq(A, O, e, g, n), r, {}) = PowG(A, O, e, g, r)
 
 lemma Seq_append_len_set(xs : Seq (Set Int), ys : Seq (Set Int)):
   prove: length(append(xs, ys)) = length(xs) + length(ys)
@@ -524,9 +524,9 @@ lemma Seq_append_len_set(xs : Seq (Set Int), ys : Seq (Set Int)):
 
 lemma Seq_append_nth_right_set(xs : Seq (Set Int), ys : Seq (Set Int), k : Int):
   given 1: k in Range(length(ys))
-  prove: nth(append(xs, ys), length(xs) + k) = nth(ys, k)
+  prove: nth(append(xs, ys), length(xs) + k, {}) = nth(ys, k, {})
   proof:
-    2. nth(append(xs, ys), length(xs) + k) = nth(ys, k) by nth_append_right(xs = xs, ys = ys, k = k, 1)
+    2. nth(append(xs, ys), length(xs) + k, {}) = nth(ys, k, {}) by nth_append_right(xs = xs, ys = ys, k = k, 1)
 
 lemma PowSeq_add_zero(x : Int):
   prove: x + 0 = x
@@ -610,15 +610,15 @@ lemma PowSeq_length:
 lemma PowSeq_nth:
   prove: all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)):
     all e in power_set(Z): all g in power_set(Z): all k in Z:
-    all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r)
+    all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r)
   proof:
-    1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+    1. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
       2. A in power_set(power_set(Z)) by intro
-      3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+      3. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
         4. O in power_set(Seq (Set Int)) by intro
-        5. all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+        5. all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
           6. e in power_set(Z) by intro
-          7. all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+          7. all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
             8. g in power_set(Z) by intro
             9. PowSeq_nth_holds(A, O, e, g, 0) by PowSeq_nth_zero(A = A, O = O, e = e, g = g)
             10. all n in Nonneg: PowSeq_nth_holds(A, O, e, g, n) => PowSeq_nth_holds(A, O, e, g, n + 1) by all_intro
@@ -629,9 +629,9 @@ lemma PowSeq_nth:
             end
             end
             15. all n in Nonneg: PowSeq_nth_holds(A, O, e, g, n) by Induction(9, 10, P = PowSeq_nth_holds(A, O, e, g, n))
-            16. all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+            16. all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
               17. k in Z by intro
-              18. all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_intro
+              18. all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_intro
                 19. r in Range(k) by intro
                 20. r in Z && ((0 < r || 0 = r) && r < k) by comprehend_out(19)
                 21. (0 < r || 0 = r) && r < k by and_elim_r(20)
@@ -647,7 +647,7 @@ lemma PowSeq_nth:
                 29. 0 < k || 0 = k by or_intro_l(24)
                 30. k in Nonneg by comprehend_in(17, 29)
                 31. PowSeq_nth_holds(A, O, e, g, k) by all_elim(15, 30) [k]
-                32. nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(31, 19) [r]
+                32. nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(31, 19) [r]
                 end
               end
             end
@@ -671,7 +671,7 @@ lemma PowSeq_nth_zero(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
     1. PowSeq_nth_holds(A, O, e, g, 0) by all_intro
       2. r in Range(0) by intro
       3. false by PowSeq_range_zero(r = r, 2)
-      4. nth(PowSeq(A, O, e, g, 0), r) = PowG(A, O, e, g, r) by ex_falso(3)
+      4. nth(PowSeq(A, O, e, g, 0), r, {}) = PowG(A, O, e, g, r) by ex_falso(3)
       end
 
 lemma PowSeq_nth_step(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
@@ -690,16 +690,16 @@ lemma PowSeq_nth_step(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
       11. 0 < r || 0 = r by and_elim_l(10)
       12. r < n + 1 by and_elim_r(10)
       13. r < n || !(r < n) by Lt_or_not(a = r, b = n)
-      14. nth(PowSeq(A, O, e, g, n + 1), r) = PowG(A, O, e, g, r) by or_elim(13)
+      14. nth(PowSeq(A, O, e, g, n + 1), r, {}) = PowG(A, O, e, g, r) by or_elim(13)
         15. r < n by suppose(13)
         16. (0 < r || 0 = r) && r < n by and_intro(11, 15)
         17. r in Range(n) by comprehend_in(9, 16)
         18. r in Range(length(PowSeq(A, O, e, g, n))) by eq_subst(7, 17)
-        19. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = nth(PowSeq(A, O, e, g, n), r) by nth_append_left(xs = PowSeq(A, O, e, g, n), ys = cons(PowG(A, O, e, g, n), nil), k = r, 18)
-        20. all r0 in Range(n): nth(PowSeq(A, O, e, g, n), r0) = PowG(A, O, e, g, r0) by hypothesis(2)
-        21. nth(PowSeq(A, O, e, g, n), r) = PowG(A, O, e, g, r) by all_elim(20, 17) [r]
-        22. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = PowG(A, O, e, g, r) by eq_subst(19, 21)
-        23. nth(PowSeq(A, O, e, g, n + 1), r) = PowG(A, O, e, g, r) by eq_subst(6, 22)
+        19. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r, {}) = nth(PowSeq(A, O, e, g, n), r, {}) by nth_append_left(xs = PowSeq(A, O, e, g, n), ys = cons(PowG(A, O, e, g, n), nil), k = r, 18)
+        20. all r0 in Range(n): nth(PowSeq(A, O, e, g, n), r0, {}) = PowG(A, O, e, g, r0) by hypothesis(2)
+        21. nth(PowSeq(A, O, e, g, n), r, {}) = PowG(A, O, e, g, r) by all_elim(20, 17) [r]
+        22. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r, {}) = PowG(A, O, e, g, r) by eq_subst(19, 21)
+        23. nth(PowSeq(A, O, e, g, n + 1), r, {}) = PowG(A, O, e, g, r) by eq_subst(6, 22)
         end
         24. !(r < n) by suppose(13)
         25. r < n || r = n by Lt_succ_inv(a = r, b = n, 12)
@@ -719,14 +719,14 @@ lemma PowSeq_nth_step(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
         37. 0 < 0 || 0 = 0 by or_intro_r(36)
         38. 0 in Range(1) by Range_in(s = 0, b = 1, 37, 35)
         39. 0 in Range(length(cons(PowG(A, O, e, g, n), nil))) by eq_subst(34, 38)
-        40. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), length(PowSeq(A, O, e, g, n)) + 0) = nth(cons(PowG(A, O, e, g, n), nil), 0) by Seq_append_nth_right_set(xs = PowSeq(A, O, e, g, n), ys = cons(PowG(A, O, e, g, n), nil), k = 0, 39)
-        41. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = nth(cons(PowG(A, O, e, g, n), nil), 0) by eq_subst(33, 40)
-        42. nth(cons(PowG(A, O, e, g, n), nil), 0) = PowG(A, O, e, g, n) by eq_refl
-        43. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = PowG(A, O, e, g, n) by eq_subst(42, 41)
+        40. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), length(PowSeq(A, O, e, g, n)) + 0, {}) = nth(cons(PowG(A, O, e, g, n), nil), 0, {}) by Seq_append_nth_right_set(xs = PowSeq(A, O, e, g, n), ys = cons(PowG(A, O, e, g, n), nil), k = 0, 39)
+        41. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r, {}) = nth(cons(PowG(A, O, e, g, n), nil), 0, {}) by eq_subst(33, 40)
+        42. nth(cons(PowG(A, O, e, g, n), nil), 0, {}) = PowG(A, O, e, g, n) by eq_refl
+        43. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r, {}) = PowG(A, O, e, g, n) by eq_subst(42, 41)
         44. n = r by Eq_symm(A = Z, a = r, b = n, 9, 26)
         45. PowG(A, O, e, g, n) = PowG(A, O, e, g, r) by PowG_exp_at(A = A, O = O, e = e, g = g, k = n, j = r, 44)
-        46. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r) = PowG(A, O, e, g, r) by eq_subst(45, 43)
-        47. nth(PowSeq(A, O, e, g, n + 1), r) = PowG(A, O, e, g, r) by eq_subst(6, 46)
+        46. nth(append(PowSeq(A, O, e, g, n), cons(PowG(A, O, e, g, n), nil)), r, {}) = PowG(A, O, e, g, r) by eq_subst(45, 43)
+        47. nth(PowSeq(A, O, e, g, n + 1), r, {}) = PowG(A, O, e, g, r) by eq_subst(6, 46)
         end
       end
 # The order of an element: `m` positive, `m` copies of `g` the identity, and no smaller positive
@@ -1166,39 +1166,39 @@ lemma PowSeq_length_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Se
 
 lemma PowSeq_nth_at(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, k : Int, r : Int):
   given 1: r in Range(k)
-  prove: nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r)
+  prove: nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r)
   proof:
-    2. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by PowSeq_nth()
+    2. all A in power_set(power_set(Z)): all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by PowSeq_nth()
     3. A in power_set(power_set(Z)) by Carrier_in_power()
-    4. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(2, 3) [A]
+    4. all O in power_set(Seq (Set Int)): all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(2, 3) [A]
     5. O in power_set(Seq (Set Int)) by Op_in_power()
-    6. all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(4, 5) [O]
+    6. all e in power_set(Z): all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(4, 5) [O]
     7. e in power_set(Z) by Set_in_power(x = e)
-    8. all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(6, 7) [e]
+    8. all g in power_set(Z): all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(6, 7) [e]
     9. g in power_set(Z) by Set_in_power(x = g)
-    10. all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(8, 9) [g]
+    10. all k in Z: all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(8, 9) [g]
     11. k in Z by z_in
-    12. all r in Range(k): nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(10, 11) [k]
-    13. nth(PowSeq(A, O, e, g, k), r) = PowG(A, O, e, g, r) by all_elim(12, 1) [r]
+    12. all r in Range(k): nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(10, 11) [k]
+    13. nth(PowSeq(A, O, e, g, k), r, {}) = PowG(A, O, e, g, r) by all_elim(12, 1) [r]
 
 lemma Pigeonhole_pow(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, q : Int, xs : Seq Set Int):
-  given 1: Card_of(A, xs, q)
+  given 1: Card_of(A, xs, q, {})
   given 2: length(PowSeq(A, O, e, g, q + 1)) = q + 1
-  given 3: all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A
-  prove: some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0)
+  given 3: all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k, {}) in A
+  prove: some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {})
   proof:
-    4. all A in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by Pigeonhole()
+    4. all A in power_set(power_set(Z)): all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k, {}) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0, {}) = nth(ys, y0, {}) by Pigeonhole()
     5. A in power_set(power_set(Z)) by Carrier_in_power()
-    6. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_elim(4, 5) [A]
+    6. all xs in Seq (Set Int): all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k, {}) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0, {}) = nth(ys, y0, {}) by all_elim(4, 5) [A]
     7. xs in Seq (Set Int) by z_in
-    8. all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0) = nth(ys, y0) by all_elim(6, 7) [xs]
+    8. all ys in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => length(ys) = n + 1 => (all k in Range(n + 1): nth(ys, k, {}) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(ys, x0, {}) = nth(ys, y0, {}) by all_elim(6, 7) [xs]
     9. PowSeq(A, O, e, g, q + 1) in Seq (Set Int) by z_in
-    10. all n in Z: Card_of(A, xs, n) => length(PowSeq(A, O, e, g, q + 1)) = n + 1 => (all k in Range(n + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0) by all_elim(8, 9) [PowSeq(A, O, e, g, q + 1)]
+    10. all n in Z: Card_of(A, xs, n, {}) => length(PowSeq(A, O, e, g, q + 1)) = n + 1 => (all k in Range(n + 1): nth(PowSeq(A, O, e, g, q + 1), k, {}) in A) => some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {}) by all_elim(8, 9) [PowSeq(A, O, e, g, q + 1)]
     11. q in Z by z_in
-    12. Card_of(A, xs, q) => length(PowSeq(A, O, e, g, q + 1)) = q + 1 => (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0) by all_elim(10, 11) [q]
-    13. length(PowSeq(A, O, e, g, q + 1)) = q + 1 => (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0) by modus_ponens(1, 12)
-    14. (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0) by modus_ponens(2, 13)
-    15. some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0) = nth(PowSeq(A, O, e, g, q + 1), y0) by modus_ponens(3, 14)
+    12. Card_of(A, xs, q, {}) => length(PowSeq(A, O, e, g, q + 1)) = q + 1 => (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k, {}) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {}) by all_elim(10, 11) [q]
+    13. length(PowSeq(A, O, e, g, q + 1)) = q + 1 => (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k, {}) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {}) by modus_ponens(1, 12)
+    14. (all k in Range(q + 1): nth(PowSeq(A, O, e, g, q + 1), k, {}) in A) => some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {}) by modus_ponens(2, 13)
+    15. some x0 in Range(q + 1): some y0 in Range(q + 1): x0 < y0 && nth(PowSeq(A, O, e, g, q + 1), x0, {}) = nth(PowSeq(A, O, e, g, q + 1), y0, {}) by modus_ponens(3, 14)
 
 # The inverse of one power is in the carrier and multiplies it to the identity on both sides. The
 # witness is named `q` so a caller's associativity instance, whose binders include `y`, does not
@@ -1224,20 +1224,20 @@ lemma PowG_inverse(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set In
 # the gap between the two equal powers is a positive exponent with `g` to it the identity. The
 # addition law turns the gap into `g^u * g^(v-u) = g^v`, and left cancellation removes `g^u`.
 lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
-  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int), {})
   given 2: g in A
   prove: some d in Z: 0 < d && PowG(A, O, e, g, d) = e
   proof:
-    3. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    3. Group_on(A, O, e) && Card(Seq (Set Int), A, n, {}) by hypothesis(1)
     4. Group_on(A, O, e) by and_elim_l(3)
-    5. Card(Seq (Set Int), A, n) by and_elim_r(3)
-    6. some xs in Seq (Set Int): Card_of(A, xs, n) by hypothesis(5)
+    5. Card(Seq (Set Int), A, n, {}) by and_elim_r(3)
+    6. some xs in Seq (Set Int): Card_of(A, xs, n, {}) by hypothesis(5)
     7. some d in Z: 0 < d && PowG(A, O, e, g, d) = e by some_elim(6)
-      8. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(6)
+      8. xs in Seq (Set Int) && Card_of(A, xs, n, {}) by witness(6)
       9. xs in Seq (Set Int) by and_elim_l(8)
-      10. Card_of(A, xs, n) by and_elim_r(8)
+      10. Card_of(A, xs, n, {}) by and_elim_r(8)
       11. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
-      12. length(xs) = n by Card_length(A = A, xs = xs, n = n, 10)
+      12. length(xs) = n by Card_length(d = {}, A = A, xs = xs, n = n, 10)
       13. 0 < n || 0 = n by or_elim(11)
         14. 0 < length(xs) by suppose(11)
         15. 0 < n by eq_subst(12, 14)
@@ -1261,30 +1261,30 @@ lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
       29. n in Z by z_in
       30. n + 1 in Z by z_in
       31. length(PowSeq(A, O, e, g, n + 1)) = n + 1 by PowSeq_length_at(A = A, O = O, e = e, g = g, k = n + 1, 22)
-      32. all k in Range(n + 1): nth(PowSeq(A, O, e, g, n + 1), k) in A by all_intro
+      32. all k in Range(n + 1): nth(PowSeq(A, O, e, g, n + 1), k, {}) in A by all_intro
         33. k in Range(n + 1) by intro
-        34. nth(PowSeq(A, O, e, g, n + 1), k) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = k, 33)
+        34. nth(PowSeq(A, O, e, g, n + 1), k, {}) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = k, 33)
         35. k in Z && ((0 < k || 0 = k) && k < n + 1) by comprehend_out(33)
         36. (0 < k || 0 = k) && k < n + 1 by and_elim_r(35)
         37. 0 < k || 0 = k by and_elim_l(36)
         38. k in Z by and_elim_l(35)
         39. k in Nonneg by comprehend_in(38, 37)
         40. PowG(A, O, e, g, k) in A by PowG_in_A(A = A, O = O, e = e, g = g, k = k, 4, 2, 39)
-        41. nth(PowSeq(A, O, e, g, n + 1), k) in A by eq_subst(34, 40)
+        41. nth(PowSeq(A, O, e, g, n + 1), k, {}) in A by eq_subst(34, 40)
         end
       42. A in power_set(power_set(Z)) by Carrier_in_power()
       43. PowSeq(A, O, e, g, n + 1) in Seq (Set Int) by z_in
-      44. some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0) by Pigeonhole_pow(A = A, O = O, e = e, g = g, q = n, xs = xs, 10, 31, 32)
+      44. some x0 in Range(n + 1): some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {}) by Pigeonhole_pow(A = A, O = O, e = e, g = g, q = n, xs = xs, 10, 31, 32)
       45. some d in Z: 0 < d && PowG(A, O, e, g, d) = e by some_elim(44)
-        46. x0 in Range(n + 1) && (some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0)) by witness(44)
+        46. x0 in Range(n + 1) && (some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {})) by witness(44)
         47. x0 in Range(n + 1) by and_elim_l(46)
-        48. some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0) by and_elim_r(46)
+        48. some y0 in Range(n + 1): x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {}) by and_elim_r(46)
         49. some d in Z: 0 < d && PowG(A, O, e, g, d) = e by some_elim(48)
-          50. y0 in Range(n + 1) && (x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0)) by witness(48)
+          50. y0 in Range(n + 1) && (x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {})) by witness(48)
           51. y0 in Range(n + 1) by and_elim_l(50)
-          52. x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0) by and_elim_r(50)
+          52. x0 < y0 && nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {}) by and_elim_r(50)
           53. x0 < y0 by and_elim_l(52)
-          54. nth(PowSeq(A, O, e, g, n + 1), x0) = nth(PowSeq(A, O, e, g, n + 1), y0) by and_elim_r(52)
+          54. nth(PowSeq(A, O, e, g, n + 1), x0, {}) = nth(PowSeq(A, O, e, g, n + 1), y0, {}) by and_elim_r(52)
           55. x0 in Z && ((0 < x0 || 0 = x0) && x0 < n + 1) by comprehend_out(47)
           56. (0 < x0 || 0 = x0) && x0 < n + 1 by and_elim_r(55)
           57. x0 < n + 1 by and_elim_r(56)
@@ -1301,9 +1301,9 @@ lemma PowG_pigeonhole(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set
           68. 0 < y0 - x0 || 0 = y0 - x0 by or_intro_l(67)
           69. y0 - x0 in Z by z_in
           70. y0 - x0 in Nonneg by comprehend_in(69, 68)
-          71. nth(PowSeq(A, O, e, g, n + 1), x0) = PowG(A, O, e, g, x0) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = x0, 47)
-          72. nth(PowSeq(A, O, e, g, n + 1), y0) = PowG(A, O, e, g, y0) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = y0, 51)
-          73. nth(PowSeq(A, O, e, g, n + 1), y0) = PowG(A, O, e, g, x0) by eq_subst(54, 71)
+          71. nth(PowSeq(A, O, e, g, n + 1), x0, {}) = PowG(A, O, e, g, x0) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = x0, 47)
+          72. nth(PowSeq(A, O, e, g, n + 1), y0, {}) = PowG(A, O, e, g, y0) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = n + 1, r = y0, 51)
+          73. nth(PowSeq(A, O, e, g, n + 1), y0, {}) = PowG(A, O, e, g, x0) by eq_subst(54, 71)
           74. PowG(A, O, e, g, y0) = PowG(A, O, e, g, x0) by eq_subst(72, 73)
           75. x0 in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = x0, 60)
           76. some z in A: Is_op(O, PowG(A, O, e, g, x0), PowG(A, O, e, g, y0 - x0), z) && PowG(A, O, e, g, x0 + (y0 - x0)) = z by PowG_add(A = A, O = O, e = e, g = g, k = x0, j = y0 - x0, 4, 2, 60, 70)
@@ -1558,7 +1558,7 @@ lemma Order_le_step:
         end
 
 lemma Order_exists(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, n : Int):
-  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int), {})
   given 2: g in A
   prove: some m in Z: Order_of_element(A, O, e, g, m)
   proof:
@@ -2219,77 +2219,77 @@ lemma Powers_card_of(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set 
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
-  prove: Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d)
+  prove: Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d, {})
   proof:
     4. (0 < d && PowG(A, O, e, g, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e)) by hypothesis(3)
     5. 0 < d && PowG(A, O, e, g, d) = e by and_elim_l(4)
     6. 0 < d by and_elim_l(5)
     7. 0 < d || 0 = d by or_intro_l(6)
     8. length(PowSeq(A, O, e, g, d)) = d by PowSeq_length_at(A = A, O = O, e = e, g = g, k = d, 7)
-    9. all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d) by all_intro
+    9. all k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) in Powers(A, O, e, g, d) by all_intro
       10. k in Range(d) by intro
-      11. nth(PowSeq(A, O, e, g, d), k) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 10)
+      11. nth(PowSeq(A, O, e, g, d), k, {}) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 10)
       12. PowG(A, O, e, g, k) in Powers(A, O, e, g, d) by Powers_pow(A = A, O = O, e = e, g = g, d = d, m = k, 1, 2, 10)
-      13. nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d) by eq_subst(11, 12)
+      13. nth(PowSeq(A, O, e, g, d), k, {}) in Powers(A, O, e, g, d) by eq_subst(11, 12)
       end
-    14. all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by all_intro
+    14. all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = x by all_intro
       15. x in Powers(A, O, e, g, d) by intro
       16. some j in Range(d): PowG(A, O, e, g, j) = x by Powers_exponent(x = x, 15)
-      17. some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by some_elim(16)
+      17. some k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = x by some_elim(16)
         18. j in Range(d) && PowG(A, O, e, g, j) = x by witness(16)
         19. j in Range(d) by and_elim_l(18)
         20. PowG(A, O, e, g, j) = x by and_elim_r(18)
-        21. nth(PowSeq(A, O, e, g, d), j) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 19)
-        22. nth(PowSeq(A, O, e, g, d), j) = x by eq_subst(20, 21)
-        23. some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x by some_intro(19, 22) [j]
+        21. nth(PowSeq(A, O, e, g, d), j, {}) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 19)
+        22. nth(PowSeq(A, O, e, g, d), j, {}) = x by eq_subst(20, 21)
+        23. some k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = x by some_intro(19, 22) [j]
         end
       end
-    24. all k in Range(d): all j in Range(d): nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by all_intro
+    24. all k in Range(d): all j in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = nth(PowSeq(A, O, e, g, d), j, {}) => k = j by all_intro
       25. k in Range(d) by intro
-      26. all j in Range(d): nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by all_intro
+      26. all j in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = nth(PowSeq(A, O, e, g, d), j, {}) => k = j by all_intro
         27. j in Range(d) by intro
-        28. nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) => k = j by imply_intro
-          29. nth(PowSeq(A, O, e, g, d), k) = nth(PowSeq(A, O, e, g, d), j) by suppose
-          30. nth(PowSeq(A, O, e, g, d), k) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 25)
-          31. nth(PowSeq(A, O, e, g, d), j) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 27)
-          32. PowG(A, O, e, g, k) = nth(PowSeq(A, O, e, g, d), j) by eq_subst(30, 29)
+        28. nth(PowSeq(A, O, e, g, d), k, {}) = nth(PowSeq(A, O, e, g, d), j, {}) => k = j by imply_intro
+          29. nth(PowSeq(A, O, e, g, d), k, {}) = nth(PowSeq(A, O, e, g, d), j, {}) by suppose
+          30. nth(PowSeq(A, O, e, g, d), k, {}) = PowG(A, O, e, g, k) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = k, 25)
+          31. nth(PowSeq(A, O, e, g, d), j, {}) = PowG(A, O, e, g, j) by PowSeq_nth_at(A = A, O = O, e = e, g = g, k = d, r = j, 27)
+          32. PowG(A, O, e, g, k) = nth(PowSeq(A, O, e, g, d), j, {}) by eq_subst(30, 29)
           33. PowG(A, O, e, g, k) = PowG(A, O, e, g, j) by eq_subst(31, 32)
           34. k = j by Powers_distinct(A = A, O = O, e = e, g = g, d = d, r = k, s = j, 1, 2, 3, 25, 27, 33)
           end
         end
       end
-    35. length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d)) by and_intro(8, 9)
-    36. (length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k) in Powers(A, O, e, g, d))) && (all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k) = x) by and_intro(35, 14)
-    37. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d) by and_intro(36, 24)
+    35. length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) in Powers(A, O, e, g, d)) by and_intro(8, 9)
+    36. (length(PowSeq(A, O, e, g, d)) = d && (all k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) in Powers(A, O, e, g, d))) && (all x in Powers(A, O, e, g, d): some k in Range(d): nth(PowSeq(A, O, e, g, d), k, {}) = x) by and_intro(35, 14)
+    37. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d, {}) by and_intro(36, 24)
 
 lemma Powers_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int, d : Int):
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
-  prove: Card(Seq (Set Int), Powers(A, O, e, g, d), d)
+  prove: Card(Seq (Set Int), Powers(A, O, e, g, d), d, {})
   proof:
-    4. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d) by Powers_card_of(1, 2, 3)
+    4. Card_of(Powers(A, O, e, g, d), PowSeq(A, O, e, g, d), d, {}) by Powers_card_of(1, 2, 3)
     5. PowSeq(A, O, e, g, d) in Seq (Set Int) by z_in
-    6. some xs in Seq (Set Int): Card_of(Powers(A, O, e, g, d), xs, d) by some_intro(5, 4) [PowSeq(A, O, e, g, d)]
+    6. some xs in Seq (Set Int): Card_of(Powers(A, O, e, g, d), xs, d, {}) by some_intro(5, 4) [PowSeq(A, O, e, g, d)]
 
 # The left cosets of the powers are counted: the carrier is enumerated, and a set of its subsets is
 # counted in the subsets' own sequence sort. The law names the enumeration and the subset condition,
 # so `Card_subsets` reads it without a group notion.
 lemma Left_cosets_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, b : Set Int, d : Int, ys : Seq Set Int, m : Int):
-  given 1: Card_of(A, ys, m)
+  given 1: Card_of(A, ys, m, {})
   given 2: Group_on(A, O, e)
   given 3: b in A
   given 4: Order_of_element(A, O, e, b, d)
-  prove: some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q)
+  prove: some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {})
   proof:
     5. all x in A: x in power_set(Z) by all_intro
       6. x in A by intro
-      7. some k in Range(m): nth(ys, k) = x by Card_covers(A = A, xs = ys, n = m, x = x, 1, 6)
+      7. some k in Range(m): nth(ys, k, {}) = x by Card_covers(d = {}, A = A, xs = ys, n = m, x = x, 1, 6)
       8. x in power_set(Z) by some_elim(7)
-        9. k in Range(m) && nth(ys, k) = x by witness(7)
+        9. k in Range(m) && nth(ys, k, {}) = x by witness(7)
         10. k in Range(m) by and_elim_l(9)
-        11. nth(ys, k) = x by and_elim_r(9)
-        12. nth(ys, k) in power_set(Z) by z_in
+        11. nth(ys, k, {}) = x by and_elim_r(9)
+        12. nth(ys, k, {}) in power_set(Z) by z_in
         13. x in power_set(Z) by eq_subst(11, 12)
         end
       end
@@ -2314,7 +2314,7 @@ lemma Left_cosets_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, b : Se
     29. Left_cosets(A, O, Powers(A, O, e, b, d)) in power_set(power_set(power_set(Z))) by z_in
     30. Left_cosets(A, O, Powers(A, O, e, b, d)) = Left_cosets(A, O, Powers(A, O, e, b, d)) by eq_refl
     31. some B in power_set(power_set(power_set(Z))): B = Left_cosets(A, O, Powers(A, O, e, b, d)) by some_intro(29, 30) [Left_cosets(A, O, Powers(A, O, e, b, d))]
-    32. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_elim(31)
+    32. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {}) by some_elim(31)
       33. B in power_set(power_set(power_set(Z))) && B = Left_cosets(A, O, Powers(A, O, e, b, d)) by witness(31)
       34. B in power_set(power_set(power_set(Z))) by and_elim_l(33)
       35. B = Left_cosets(A, O, Powers(A, O, e, b, d)) by and_elim_r(33)
@@ -2324,39 +2324,39 @@ lemma Left_cosets_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, b : Se
         39. all x in C: x in A by all_elim(16, 38) [C]
         end
       40. ys in Seq (Set Int) by z_in
-      41. all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by Card_subsets()
-      42. all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(41, 14) [A]
-      43. all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(42, 34) [B]
-      44. all n in Z: Card_of(A, ys, n) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(43, 40) [ys]
-      45. Card_of(A, ys, m) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by all_elim(44, 15) [m]
-      46. (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q) by modus_ponens(1, 45)
-      47. some q in Z: Card(Seq (Set (Set Int)), B, q) by modus_ponens(36, 46)
-      48. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_elim(47)
-        49. q in Z && Card(Seq (Set (Set Int)), B, q) by witness(47)
+      41. all A in power_set(power_set(Z)): all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by Card_subsets()
+      42. all B in power_set(power_set(power_set(Z))): all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by all_elim(41, 14) [A]
+      43. all xs in Seq (Set Int): all n in Z: Card_of(A, xs, n, {}) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by all_elim(42, 34) [B]
+      44. all n in Z: Card_of(A, ys, n, {}) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by all_elim(43, 40) [ys]
+      45. Card_of(A, ys, m, {}) => (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by all_elim(44, 15) [m]
+      46. (all C in B: all x in C: x in A) => some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by modus_ponens(1, 45)
+      47. some q in Z: Card(Seq (Set (Set Int)), B, q, {}) by modus_ponens(36, 46)
+      48. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {}) by some_elim(47)
+        49. q in Z && Card(Seq (Set (Set Int)), B, q, {}) by witness(47)
         50. q in Z by and_elim_l(49)
-        51. Card(Seq (Set (Set Int)), B, q) by and_elim_r(49)
-        52. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by eq_subst(35, 51)
-        53. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q) by some_intro(50, 52) [q]
+        51. Card(Seq (Set (Set Int)), B, q, {}) by and_elim_r(49)
+        52. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {}) by eq_subst(35, 51)
+        53. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {}) by some_intro(50, 52) [q]
         end
       end
 
 # Lagrange at the powers: the subgroup's order is the element's order, so the order divides the
 # group's order. The subgroup is named by a `some` of its own value, so `Lagrange` cites a variable.
 lemma Powers_lagrange(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, b : Set Int, d : Int, q : Int):
-  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int), {})
   given 2: Order_of_element(A, O, e, b, d)
   given 3: b in A
-  given 4: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q)
+  given 4: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, b, d)), q, {})
   prove: Divides(d, n)
   proof:
-    5. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    5. Group_on(A, O, e) && Card(Seq (Set Int), A, n, {}) by hypothesis(1)
     6. Group_on(A, O, e) by and_elim_l(5)
     7. (0 < d && PowG(A, O, e, b, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, b, k) = e)) by hypothesis(2)
     8. 0 < d && PowG(A, O, e, b, d) = e by and_elim_l(7)
     9. 0 < d by and_elim_l(8)
     10. PowG(A, O, e, b, d) = e by and_elim_r(8)
     11. Subgroup_on(A, O, e, Powers(A, O, e, b, d)) by Powers_subgroup(A = A, O = O, e = e, g = b, d = d, 6, 3, 9, 10)
-    12. Card(Seq (Set Int), Powers(A, O, e, b, d), d) by Powers_card(A = A, O = O, e = e, g = b, d = d, 6, 3, 2)
+    12. Card(Seq (Set Int), Powers(A, O, e, b, d), d, {}) by Powers_card(A = A, O = O, e = e, g = b, d = d, 6, 3, 2)
     13. all x in Powers(A, O, e, b, d): x in A by all_intro
       14. x in Powers(A, O, e, b, d) by intro
       15. x in A by Powers_in_A(g = b, x = x, 14)
@@ -2368,15 +2368,15 @@ lemma Powers_lagrange(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int
       20. H in power_set(A) && H = Powers(A, O, e, b, d) by witness(18)
       21. H = Powers(A, O, e, b, d) by and_elim_r(20)
       22. Subgroup_on(A, O, e, H) by eq_subst(21, 11)
-      23. Card(Seq (Set Int), H, d) by eq_subst(21, 12)
-      24. Card(Seq (Set (Set Int)), Left_cosets(A, O, H), q) by eq_subst(21, 4)
+      23. Card(Seq (Set Int), H, d, {}) by eq_subst(21, 12)
+      24. Card(Seq (Set (Set Int)), Left_cosets(A, O, H), q, {}) by eq_subst(21, 4)
       25. Divides(d, n) by Lagrange(A = A, O = O, e = e, n = n, H = H, m = d, q = q, 1, 22, 23, 24)
       end
 
 # The group's order kills every element: the element's order divides the group's order, and a
 # multiple of an identity exponent is one.
 lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, g : Set Int):
-  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int), {})
   given 2: g in A
   prove: PowG(A, O, e, g, n) = e
   proof:
@@ -2385,19 +2385,19 @@ lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int
       5. m in Z && Order_of_element(A, O, e, g, m) by witness(3)
       6. m in Z by and_elim_l(5)
       7. Order_of_element(A, O, e, g, m) by and_elim_r(5)
-      8. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+      8. Group_on(A, O, e) && Card(Seq (Set Int), A, n, {}) by hypothesis(1)
       9. Group_on(A, O, e) by and_elim_l(8)
-      10. Card(Seq (Set Int), A, n) by and_elim_r(8)
-      11. some xs in Seq (Set Int): Card_of(A, xs, n) by hypothesis(10)
+      10. Card(Seq (Set Int), A, n, {}) by and_elim_r(8)
+      11. some xs in Seq (Set Int): Card_of(A, xs, n, {}) by hypothesis(10)
       12. PowG(A, O, e, g, n) = e by some_elim(11)
-        13. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(11)
+        13. xs in Seq (Set Int) && Card_of(A, xs, n, {}) by witness(11)
         14. xs in Seq (Set Int) by and_elim_l(13)
-        15. Card_of(A, xs, n) by and_elim_r(13)
-        16. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by Left_cosets_card(A = A, O = O, e = e, b = g, d = m, ys = xs, m = n, 15, 9, 2, 7)
+        15. Card_of(A, xs, n, {}) by and_elim_r(13)
+        16. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q, {}) by Left_cosets_card(A = A, O = O, e = e, b = g, d = m, ys = xs, m = n, 15, 9, 2, 7)
         17. PowG(A, O, e, g, n) = e by some_elim(16)
-          18. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by witness(16)
+          18. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q, {}) by witness(16)
           19. q in Z by and_elim_l(18)
-          20. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q) by and_elim_r(18)
+          20. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, m)), q, {}) by and_elim_r(18)
           21. Divides(m, n) by Powers_lagrange(A = A, O = O, e = e, n = n, b = g, d = m, q = q, 1, 7, 2, 20)
           22. some k in Z: n = m * k by hypothesis(21)
           23. PowG(A, O, e, g, n) = e by some_elim(22)
@@ -2410,7 +2410,7 @@ lemma Group_pow_order(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int
             30. 0 < m || 0 = m by or_intro_l(28)
             31. m in Nonneg by comprehend_in(6, 30)
             32. m in {m0 in Z: (0 < m0 || 0 = m0)} by Nonneg_explicit(k = m, 31)
-            33. length(xs) = n by Card_length(A = A, xs = xs, n = n, 15)
+            33. length(xs) = n by Card_length(d = {}, A = A, xs = xs, n = n, 15)
             34. 0 < length(xs) || 0 = length(xs) by Length_nonneg(l = xs)
             35. 0 < n || 0 = n by or_elim(34)
               36. 0 < length(xs) by suppose(34)
@@ -2663,36 +2663,36 @@ lemma Cyclic_card(A : Set Set Int, O : Set Seq Set Int, e : Set Int, g : Set Int
   given 1: Group_on(A, O, e)
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
-  prove: Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d)
+  prove: Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d, {})
   proof:
     4. (0 < d && PowG(A, O, e, g, d) = e) && (all k in Z: 0 < k => k < d => !(PowG(A, O, e, g, k) = e)) by hypothesis(3)
     5. 0 < d && PowG(A, O, e, g, d) = e by and_elim_l(4)
     6. 0 < d by and_elim_l(5)
     7. PowG(A, O, e, g, d) = e by and_elim_r(5)
-    8. Card(Seq (Set Int), Powers(A, O, e, g, d), d) by Powers_card(1, 2, 3)
+    8. Card(Seq (Set Int), Powers(A, O, e, g, d), d, {}) by Powers_card(1, 2, 3)
     9. Cyclic_generated(A, O, e, g) = Powers(A, O, e, g, d) by Cyclic_eq_Powers(1, 2, 6, 7)
-    10. Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d) by eq_subst(9, 8)
+    10. Card(Seq (Set Int), Cyclic_generated(A, O, e, g), d, {}) by eq_subst(9, 8)
 
 # The order of the subgroup `g` generates divides the group's order.
 lemma Cyclic_order_divides(A : Set Set Int, O : Set Seq Set Int, e : Set Int, n : Int, g : Set Int, d : Int):
-  given 1: Finite_group_on(A, O, e, n, Seq (Set Int))
+  given 1: Finite_group_on(A, O, e, n, Seq (Set Int), {})
   given 2: g in A
   given 3: Order_of_element(A, O, e, g, d)
   prove: Divides(d, n)
   proof:
-    4. Group_on(A, O, e) && Card(Seq (Set Int), A, n) by hypothesis(1)
+    4. Group_on(A, O, e) && Card(Seq (Set Int), A, n, {}) by hypothesis(1)
     5. Group_on(A, O, e) by and_elim_l(4)
-    6. Card(Seq (Set Int), A, n) by and_elim_r(4)
-    7. some xs in Seq (Set Int): Card_of(A, xs, n) by hypothesis(6)
+    6. Card(Seq (Set Int), A, n, {}) by and_elim_r(4)
+    7. some xs in Seq (Set Int): Card_of(A, xs, n, {}) by hypothesis(6)
     8. Divides(d, n) by some_elim(7)
-      9. xs in Seq (Set Int) && Card_of(A, xs, n) by witness(7)
+      9. xs in Seq (Set Int) && Card_of(A, xs, n, {}) by witness(7)
       10. xs in Seq (Set Int) by and_elim_l(9)
-      11. Card_of(A, xs, n) by and_elim_r(9)
-      12. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by Left_cosets_card(A = A, O = O, e = e, b = g, d = d, ys = xs, m = n, 11, 5, 2, 3)
+      11. Card_of(A, xs, n, {}) by and_elim_r(9)
+      12. some q in Z: Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q, {}) by Left_cosets_card(A = A, O = O, e = e, b = g, d = d, ys = xs, m = n, 11, 5, 2, 3)
       13. Divides(d, n) by some_elim(12)
-        14. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by witness(12)
+        14. q in Z && Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q, {}) by witness(12)
         15. q in Z by and_elim_l(14)
-        16. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q) by and_elim_r(14)
+        16. Card(Seq (Set (Set Int)), Left_cosets(A, O, Powers(A, O, e, g, d)), q, {}) by and_elim_r(14)
         17. Divides(d, n) by Powers_lagrange(A = A, O = O, e = e, n = n, b = g, d = d, q = q, 1, 3, 2, 16)
         end
       end

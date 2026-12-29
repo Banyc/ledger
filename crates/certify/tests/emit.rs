@@ -115,21 +115,18 @@ fn a_value_parameter_at_an_unresolved_sort_is_a_type_parameter() {
 }
 
 #[test]
-fn a_sequence_nth_reads_is_the_type_parameter_with_its_inhabited_instance() {
-    let scratch = Scratch::new("inhabited");
+fn an_explicit_nth_fallback_is_the_type_parameter_it_names() {
+    let scratch = Scratch::new("explicit-fallback");
     let file = scratch.write(
         "nth.ledger",
-        "lemma Same(xs):\n  prove: nth(xs, 0) = nth(xs, 0)\n  proof:\n    1. nth(xs, 0) = nth(xs, 0) by eq_refl\n",
+        "lemma Same(d, xs):\n  prove: nth(xs, 0, d) = nth(xs, 0, d)\n  proof:\n    1. nth(xs, 0, d) = nth(xs, 0, d) by eq_refl\n",
     );
     let out = scratch.join("lean");
     emit(&[file], &out).expect("the file emits");
     let text = read(&out.join("nth.lean"));
-    // `Ledger.nth` is total through `default`, so the element sort it reads needs `Inhabited`; the
-    // type parameter is the one the sequence's own binder names.
-    assert!(
-        text.contains("theorem Same {α4 : Type} [Inhabited α4] (xs : List α4)"),
-        "{text}"
-    );
+    assert!(!text.contains("Inhabited"), "{text}");
+    assert!(text.contains("theorem Same"), "{text}");
+    assert!(text.contains("Ledger.seq_nth xs (0 : ℤ) d"), "{text}");
 }
 
 #[test]
@@ -235,7 +232,7 @@ fn an_empty_set_in_a_citation_argument_is_the_position_s_and_not_a_type_of_its_o
             "  given 2: {} = C\n",
             "  prove: A = C\n",
             "  proof:\n",
-            "    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)\n",
+            "    3. A = C by Transitive(a = nth([A], 0, {}), b = {}, c = C, 1, 2)\n",
         ),
     );
     let out = scratch.join("lean");
@@ -302,21 +299,18 @@ fn a_block_destructs_a_copy_so_the_fact_a_step_below_cites_stays_in_scope() {
 }
 
 #[test]
-fn a_nth_at_an_uninhabited_element_sort_is_refused() {
-    let scratch = Scratch::new("nth-uninhabited");
+fn an_explicit_fallback_at_any_emits_without_inhabited() {
+    let scratch = Scratch::new("nth-any");
     let file = scratch.write(
         "nth.ledger",
-        "lemma Nth_at_any(xs : Seq Any):\n  prove: nth(xs, 0) = nth(xs, 0)\n  proof:\n    1. nth(xs, 0) = nth(xs, 0) by eq_refl\n",
+        "lemma Nth_at_any(d : Any, xs : Seq Any):\n  prove: nth(xs, 0, d) = nth(xs, 0, d)\n  proof:\n    1. nth(xs, 0, d) = nth(xs, 0, d) by eq_refl\n",
     );
     let out = scratch.join("lean");
-    let failure = emit(&[file], &out).expect_err("`nth` at an uninhabited sort is refused");
-    assert!(
-        failure
-            .message()
-            .contains("reads an element of Any, and Lean has no `Inhabited Any` instance"),
-        "{}",
-        failure.message()
-    );
+    emit(&[file], &out).expect("explicit fallback at Any emits");
+    let text = read(&out.join("nth.lean"));
+    assert!(!text.contains("Inhabited"), "{text}");
+    assert!(text.contains("theorem Nth_at_any"), "{text}");
+    assert!(text.contains("(d : Any)"), "{text}");
 }
 
 #[test]
@@ -1084,7 +1078,7 @@ fn a_sort_the_callee_left_free_is_one_instantiation_per_citation() {
             "  given 2: {} = C\n",
             "  prove: A = C\n",
             "  proof:\n",
-            "    3. A = C by Transitive(a = nth([A], 0), b = {}, c = C, 1, 2)\n",
+            "    3. A = C by Transitive(a = nth([A], 0, {}), b = {}, c = C, 1, 2)\n",
         ),
     );
     let out = scratch.join("lean");
@@ -1098,31 +1092,24 @@ fn a_sort_the_callee_left_free_is_one_instantiation_per_citation() {
 }
 
 #[test]
-fn a_nth_at_an_open_element_sort_declares_the_type_it_asks_inhabited_of() {
+fn an_explicit_fallback_at_an_open_sort_binds_both_types() {
     let scratch = Scratch::new("nth-open-sort");
     let file = scratch.write(
         "open.ledger",
         concat!(
-            "lemma Reads(xs, k : Int):\n",
-            "  prove: nth(xs, k) = nth(xs, k)\n",
+            "lemma Reads(d, xs, k : Int):\n",
+            "  prove: nth(xs, k, d) = nth(xs, k, d)\n",
             "  proof:\n",
-            "    1. nth(xs, k) = nth(xs, k) by eq_refl\n",
+            "    1. nth(xs, k, d) = nth(xs, k, d) by eq_refl\n",
         ),
     );
     let out = scratch.join("lean");
     emit(&[file], &out).expect("the file emits");
     let text = read(&out.join("open.lean"));
+    assert!(!text.contains("Inhabited"), "{text}");
     let declaration = text
         .lines()
         .find(|line| line.starts_with("theorem Reads"))
         .expect("the theorem");
-    // `nth` asks `Inhabited` of the element sort, and a sort the statement leaves open is a type
-    // parameter: an `Inhabited` of a type the declaration does not bind is an unbound name.
-    for asked in declaration.split("[Inhabited ").skip(1) {
-        let name = asked.split(']').next().expect("an instance's type");
-        assert!(
-            declaration.contains(&format!("{{{name} : Type}}")),
-            "{name} is asked to be inhabited and never bound: {declaration}"
-        );
-    }
+    assert!(declaration.contains("(xs : List"), "{declaration}");
 }
