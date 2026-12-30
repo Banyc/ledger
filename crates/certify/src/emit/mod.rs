@@ -1229,6 +1229,12 @@ fn module_text(
             .iter()
             .find(|group| group.contains(&position))
     };
+    let relation_group_of = |position: usize| -> Option<&Vec<usize>> {
+        ordered
+            .relation_groups
+            .iter()
+            .find(|group| group.contains(&position))
+    };
     for position in &ordered.sequence {
         if handled.contains(position) {
             continue;
@@ -1325,6 +1331,34 @@ fn module_text(
                     continue;
                 }
             }
+        }
+        if let Decl::Relation(_) = &ordered.declarations[*position]
+            && let Some(group) = relation_group_of(*position)
+        {
+            let relations: Vec<ast::Relation> = group
+                .iter()
+                .filter_map(|member| match &ordered.declarations[*member] {
+                    Decl::Relation(relation) => Some(relation.clone()),
+                    _ => None,
+                })
+                .collect();
+            match relation::mutual_relation_text(
+                &mut env,
+                &mut sorts,
+                &relations,
+                &named,
+                &mut signatures,
+            ) {
+                Ok(text) => {
+                    body.push_str(&head);
+                    body.push_str(&text);
+                }
+                Err(reason) => refusals.push(refusal(&ordered.names[*position], &reason)),
+            }
+            for member in group {
+                handled.insert(*member);
+            }
+            continue;
         }
         let emitted = match &ordered.declarations[*position] {
             Decl::Def(def) => {

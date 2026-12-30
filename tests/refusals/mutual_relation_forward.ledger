@@ -1,0 +1,7 @@
+data Nat = zero | succ(Nat)
+
+relation Even(n : Nat) =
+  | even_succ(k : Nat): Odd(k) => Even(Nat_succ(k))
+
+relation Odd(n : Nat) =
+  | odd_zero: Odd(Nat_zero)

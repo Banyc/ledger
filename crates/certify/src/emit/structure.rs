@@ -2282,6 +2282,9 @@ impl Walk<'_> {
         depth: usize,
     ) -> Result<String, String> {
         let statement = self.statement(number)?.clone();
+        if matches!(statement, Formula::And(..)) {
+            return self.relation_induction_block(number, refs, depth, &statement);
+        }
         let mut held = &statement;
         let mut columns: Vec<(Name, Sort)> = Vec::new();
         let mut scope = self
@@ -2423,6 +2426,257 @@ impl Walk<'_> {
         }
         line.push_str(" h");
         Ok(lines_at(depth, &[line]))
+    }
+
+    /// A mutual block's elimination: one recursor application per relation, paired as the conjunction
+    /// the statement states.
+    fn relation_induction_block(
+        &mut self,
+        number: u32,
+        refs: &[Ref],
+        depth: usize,
+        statement: &Formula,
+    ) -> Result<String, String> {
+        struct Part {
+            relation: Name,
+            columns: Vec<(Name, Sort)>,
+            motive: String,
+        }
+        fn leaves<'a>(formula: &'a Formula, out: &mut Vec<&'a Formula>) {
+            match formula {
+                Formula::And(left, right) => {
+                    leaves(left, out);
+                    leaves(right, out);
+                }
+                other => out.push(other),
+            }
+        }
+        fn assemble(formula: &Formula, proofs: &mut impl Iterator<Item = String>) -> String {
+            match formula {
+                Formula::And(left, right) => format!(
+                    "(And.intro {} {})",
+                    assemble(left, proofs),
+                    assemble(right, proofs)
+                ),
+                _ => proofs.next().expect("every conjunct has a proof"),
+            }
+        }
+        let mut written = Vec::new();
+        leaves(statement, &mut written);
+        let mut parts: Vec<Part> = Vec::with_capacity(written.len());
+        let mut block: Vec<Name> = Vec::new();
+        for leaf in &written {
+            let mut scope = self
+                .scopes
+                .get(&number)
+                .cloned()
+                .ok_or_else(|| format!("step {number} is not in scope"))?;
+            let mut columns = Vec::new();
+            let mut held = *leaf;
+            while let Formula::All(bind) = held {
+                let sort = kernel::env::sort_of(
+                    &bind.set,
+                    &scope,
+                    self.env,
+                    self.sorts,
+                    &mut Recorded::default(),
+                )?;
+                let sort = self.sorts.settle(&sort);
+                let element = self.sorts.as_set(&sort)?;
+                columns.push((bind.var.clone(), element.clone()));
+                scope.bind(bind.var.clone(), element);
+                held = &bind.body;
+            }
+            let Formula::Imply(premise, motive) = held else {
+                return Err(format!(
+                    "relation_induction concludes `<relation>(…) => P`, and this line concludes \
+                     `{statement}`"
+                ));
+            };
+            let Formula::Atom(Atom::Call(name, _)) = premise.as_ref() else {
+                return Err(format!(
+                    "relation_induction eliminates a relation, and `{premise}` is no application \
+                     of one"
+                ));
+            };
+            let found = self
+                .env
+                .relations()
+                .block(name)
+                .ok_or_else(|| format!("{name} is no declared relation"))?
+                .to_vec();
+            if block.is_empty() {
+                block = found;
+            } else if block != found {
+                return Err(format!(
+                    "relation_induction joins {name} with another block, and one call eliminates \
+                     one mutual block"
+                ));
+            }
+            let motive = {
+                let mut recorded = Recorded::default();
+                translate::elaborate(self.env, self.sorts, &mut recorded, motive, &scope)?;
+                let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
+                ctx.qualify(self.named);
+                ctx.formula(motive)?
+            };
+            parts.push(Part {
+                relation: name.clone(),
+                columns,
+                motive,
+            });
+        }
+        if parts.len() != block.len() {
+            return Err(format!(
+                "relation_induction on a mutual block concludes one implication per relation, and \
+                 this line concludes {} for {} relation(s)",
+                parts.len(),
+                block.len()
+            ));
+        }
+        let mut by_name: BTreeMap<Name, &Part> = BTreeMap::new();
+        for part in &parts {
+            if by_name.insert(part.relation.clone(), part).is_some() {
+                return Err(format!(
+                    "relation_induction writes the elimination for {} twice",
+                    part.relation
+                ));
+            }
+        }
+        for relation in &block {
+            if !by_name.contains_key(relation) {
+                return Err(format!(
+                    "relation_induction on a mutual block states an elimination for every relation, \
+                     and {relation} has none"
+                ));
+            }
+        }
+        let total: usize = block
+            .iter()
+            .map(|name| self.env.relation_clauses(name).unwrap_or(0))
+            .sum();
+        if refs.len() != total {
+            let names = block.join(", ");
+            return Err(format!(
+                "{names} declare {total} clause(s), so relation_induction cites one given each, \
+                 and this line cites {}",
+                refs.len()
+            ));
+        }
+        let motives: Vec<String> = block
+            .iter()
+            .enumerate()
+            .map(|(at, relation)| {
+                let part = by_name
+                    .get(relation)
+                    .expect("every block relation has a conjunct");
+                let names: Vec<String> = part.columns.iter().map(|(var, _)| var.clone()).collect();
+                format!(
+                    "(motive_{} := fun {} _ => {})",
+                    at + 1,
+                    names.join(" "),
+                    part.motive
+                )
+            })
+            .collect();
+        let mut cases = Vec::new();
+        let mut offset = 0;
+        for relation in &block {
+            let clauses = self.env.relation_clauses(relation).unwrap_or(0);
+            for index in 0..clauses {
+                let variables = self
+                    .env
+                    .relations()
+                    .variables(relation, index)
+                    .ok_or_else(|| format!("{relation} declares no clause {index}"))?
+                    .to_vec();
+                let premises = self
+                    .env
+                    .relations()
+                    .premises(relation, index)
+                    .ok_or_else(|| format!("{relation} declares no clause {index}"))?;
+                let recursive = self
+                    .env
+                    .relations()
+                    .recursive(relation, index)
+                    .ok_or_else(|| format!("{relation} declares no clause {index}"))?
+                    .to_vec();
+                let mut binds = Vec::new();
+                for (var, _) in &variables {
+                    binds.push(var.clone());
+                }
+                for position in 0..premises {
+                    binds.push(format!("h{position}"));
+                }
+                let mut hypotheses = 0;
+                for recursive in &recursive {
+                    if *recursive {
+                        binds.push(format!("ih{hypotheses}"));
+                        hypotheses += 1;
+                    }
+                }
+                let mut arguments: Vec<String> = Vec::new();
+                for (var, sort) in &variables {
+                    arguments.push(var.clone());
+                    if !translate::typed_binder(&translate::sort_name(sort)?) {
+                        arguments.push("(by simp)".to_owned());
+                    }
+                }
+                let mut hypotheses = 0;
+                for (position, recursive) in recursive.iter().enumerate() {
+                    if *recursive {
+                        arguments.push(format!("ih{hypotheses}"));
+                        hypotheses += 1;
+                    } else {
+                        arguments.push(format!("h{position}"));
+                    }
+                }
+                let given = self.name(&refs[offset + index..], 0)?;
+                let applied = if arguments.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", arguments.join(" "))
+                };
+                cases.push(if binds.is_empty() && arguments.is_empty() {
+                    given
+                } else {
+                    format!("fun {} => {given}{applied}", binds.join(" "))
+                });
+            }
+            offset += clauses;
+        }
+        let cases_text: Vec<String> = cases.iter().map(|case| format!("({case})")).collect();
+        let mut proofs = Vec::with_capacity(parts.len());
+        for part in &parts {
+            let binders: Vec<String> = part
+                .columns
+                .iter()
+                .flat_map(|(var, sort)| {
+                    if translate::typed_binder(sort) {
+                        vec![var.clone()]
+                    } else {
+                        vec![var.clone(), "_".to_owned()]
+                    }
+                })
+                .collect();
+            let recursor = format!(
+                "{}.{}.rec",
+                super::datatype_block(self.named, &part.relation),
+                part.relation
+            );
+            let mut line = format!("fun {} h => {recursor}", binders.join(" "));
+            for motive in &motives {
+                line.push_str(&format!(" {motive}"));
+            }
+            for case in &cases_text {
+                line.push_str(&format!(" {case}"));
+            }
+            line.push_str(" h");
+            proofs.push(format!("({line})"));
+        }
+        let mut iterator = proofs.into_iter();
+        let proof = assemble(statement, &mut iterator);
+        Ok(lines_at(depth, &[format!("exact {proof}")]))
     }
 
     /// `well_founded_induction`: the minimal-element lemma paired with the bridge to Lean's

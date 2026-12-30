@@ -92,6 +92,7 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
         mut refused,
         sequence,
         function_groups,
+        relation_groups,
         ..
     } = ordered;
     for (position, gateway) in gated.iter().enumerate() {
@@ -127,6 +128,11 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
 
     let group_of = |position: usize| -> Option<&Vec<usize>> {
         function_groups
+            .iter()
+            .find(|group| group.contains(&position))
+    };
+    let relation_group_of = |position: usize| -> Option<&Vec<usize>> {
+        relation_groups
             .iter()
             .find(|group| group.contains(&position))
     };
@@ -167,6 +173,55 @@ pub fn replayed(declarations: &[Decl], _origin: &Path, imported: &[&Decl]) -> Re
                 path: Vec::new(),
             };
             let outcome = checker.function_group(&functions, &site);
+            for position in group {
+                match &outcome {
+                    Err(refusal) => {
+                        results[*position] = Some(Err(Refusal {
+                            site: Site {
+                                unit: names[*position].clone(),
+                                path: Vec::new(),
+                            },
+                            reason: refusal.reason.clone(),
+                        }));
+                    }
+                    Ok(()) => results[*position] = Some(Ok(())),
+                }
+                handled.insert(*position);
+            }
+            continue;
+        }
+        if let Some(group) = relation_group_of(index) {
+            let broken = group.iter().find_map(|member| {
+                uses[*member]
+                    .iter()
+                    .find(|used| matches!(results[**used], Some(Err(_))))
+                    .copied()
+            });
+            if let Some(used) = broken {
+                for position in group {
+                    results[*position] = Some(Err(Refusal {
+                        site: Site {
+                            unit: names[*position].clone(),
+                            path: Vec::new(),
+                        },
+                        reason: format!("depends on {}, which was refused", names[used]),
+                    }));
+                    handled.insert(*position);
+                }
+                continue;
+            }
+            let relations: Vec<ast::Relation> = group
+                .iter()
+                .filter_map(|position| match &checked[*position] {
+                    Decl::Relation(relation) => Some(relation.clone()),
+                    _ => None,
+                })
+                .collect();
+            let site = Site {
+                unit: names[index].clone(),
+                path: Vec::new(),
+            };
+            let outcome = checker.relation_group(&relations, &site);
             for position in group {
                 match &outcome {
                     Err(refusal) => {
@@ -980,6 +1035,16 @@ impl Checker {
     fn relation(&mut self, relation: &ast::Relation, site: &Site) -> Result<(), Refusal> {
         self.env
             .declare_relation(relation, &mut self.sorts)
+            .map_err(|reason| Refusal {
+                site: site.clone(),
+                reason,
+            })
+    }
+
+    /// A mutual block of relations: every relation read together against the block's skeletons.
+    fn relation_group(&mut self, relations: &[ast::Relation], site: &Site) -> Result<(), Refusal> {
+        self.env
+            .declare_relation_group(relations, &mut self.sorts)
             .map_err(|reason| Refusal {
                 site: site.clone(),
                 reason,

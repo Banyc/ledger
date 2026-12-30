@@ -1,0 +1,24 @@
+# Two relations in one mutual block: `Even` and `Odd` recurse through each other, their clauses
+# apply each other as the block's premises, and one `relation_induction` eliminates the block with
+# a motive for each relation.
+data Nat = zero | succ(Nat)
+
+relation Even(n : Nat) =
+  | even_zero: Even(Nat_zero)
+  | even_succ(k : Nat): Odd(k) => Even(Nat_succ(k))
+
+relation Odd(n : Nat) =
+  | odd_succ(k : Nat): Even(k) => Odd(Nat_succ(k))
+
+lemma Even_zero:
+  prove: Even(Nat_zero)
+  proof:
+    1. Even(Nat_zero) by Even_even_zero()
+
+lemma Even_refl:
+  given 1: Even(Nat_zero)
+  given 2: all k in Nat: Odd(k) => Even(Nat_succ(k))
+  given 3: all k in Nat: Even(k) => Odd(Nat_succ(k))
+  prove: (all n in Nat: Even(n) => Even(n)) && (all n in Nat: Odd(n) => Odd(n))
+  proof:
+    4. (all n in Nat: Even(n) => Even(n)) && (all n in Nat: Odd(n) => Odd(n)) by relation_induction(1, 2, 3)

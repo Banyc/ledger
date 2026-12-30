@@ -1206,3 +1206,29 @@ fn a_missing_fallback_is_refused_with_its_pinned_message() {
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
     }
 }
+
+/// A mutual relation block keeps its non-positive, cross-file forward and column-shape refusals.
+#[test]
+fn mutual_relation_refusals_keep_their_messages() {
+    for (name, reason) in [
+        (
+            "mutual_relation_negative",
+            "Even's clause even_succ assumes `!Odd(k)`, and a relation recurs only as a premise of \
+             its own or a mutual relation's application",
+        ),
+        (
+            "mutual_relation_forward",
+            "Even's clause even_succ assumes `Odd(k)`, and a relation recurs only as a premise of \
+             its own application",
+        ),
+        (
+            "mutual_relation_columns",
+            "Even and Odd state different columns, and a mutual block states one column shape",
+        ),
+    ] {
+        let file = tree(&format!("refusals/{name}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{name}: {text}");
+        assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
+}

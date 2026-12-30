@@ -3271,3 +3271,55 @@ fn the_relation_valueparam_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A mutual relation block emits one Lean `mutual inductive` block, its clause theorems and the
+/// joint `relation_induction` with one motive per block relation.
+#[test]
+fn mutual_relations_emit_one_lean_mutual_inductive_block() {
+    let scratch = Scratch::new("mutual-relation-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/mutual_relation.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the mutual relation fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("mutual_relation.lean")).expect("the module is written");
+    for line in [
+        "mutual\n",
+        "inductive Even : Datatype.Nat → Prop where",
+        "| even_zero : Datatype.Even Datatype.Nat.zero",
+        "| even_succ : ∀ (k : Datatype.Nat), Datatype.Odd k → Datatype.Even (Datatype.Nat.succ k)",
+        "inductive Odd : Datatype.Nat → Prop where",
+        "| odd_succ : ∀ (k : Datatype.Nat), Datatype.Even k → Datatype.Odd (Datatype.Nat.succ k)",
+        "theorem Even_even_zero ",
+        "theorem Even_even_succ ",
+        "theorem Odd_odd_succ ",
+        "theorem Even_refl ",
+        "(motive_1 := fun n _ => Datatype.Even n)",
+        "(motive_2 := fun n _ => Datatype.Odd n)",
+        "Datatype.Even.rec",
+        "Datatype.Odd.rec",
+        "And.intro",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The mutual relation fixture builds under the pin: the mutual inductive block, its clause laws
+/// and the joint relation induction typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_relation_fixture_builds_in_lean() {
+    let scratch = Scratch::new("mutual-relation-lean");
+    let (_, module) = certified_direct(&scratch, "mutual_relation.ledger", "mutual_relation");
+    for line in [
+        "mutual\n",
+        "inductive Even : Datatype.Nat → Prop where",
+        "inductive Odd : Datatype.Nat → Prop where",
+        "theorem Even_refl ",
+        "And.intro",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

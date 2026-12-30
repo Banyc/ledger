@@ -975,6 +975,47 @@ impl Env {
         Ok(())
     }
 
+    /// Record a mutual block of relations: every name and clause fact fresh, the shared relation
+    /// parameters open while the clauses are read, and each relation in the block read together.
+    pub fn declare_relation_group(
+        &mut self,
+        relations: &[Relation],
+        sorts: &mut Sorts,
+    ) -> Result<(), String> {
+        if relations.is_empty() {
+            return Ok(());
+        }
+        if relations.len() == 1 {
+            return self.declare_relation(&relations[0], sorts);
+        }
+        let mut names = BTreeSet::new();
+        let mut facts = BTreeSet::new();
+        for relation in relations {
+            let name = relation.name.clone();
+            if !names.insert(name.clone()) || self.taken(&name) {
+                return Err(format!(
+                    "{name} is already a name, so it cannot be defined again"
+                ));
+            }
+            for clause in &relation.clauses {
+                let fact = format!("{name}_{}", clause.name);
+                if !facts.insert(fact.clone()) || self.taken(&fact) {
+                    return Err(format!(
+                        "{fact} is already a name, and it is the name of {name}'s clause {}",
+                        clause.name
+                    ));
+                }
+            }
+        }
+        self.open_parameters(&relations[0].params);
+        let declared = crate::relation::declare_block(relations, self, sorts);
+        self.close_parameters();
+        let declared = declared?;
+        let block: Vec<Name> = relations.iter().map(|held| held.name.clone()).collect();
+        self.relations.accept_block(&block, declared);
+        Ok(())
+    }
+
     /// The relation parameters and columns a declared relation is read against.
     pub fn relation(&self, name: &str) -> Option<crate::relation::Shape<'_>> {
         self.relations.signature(name)

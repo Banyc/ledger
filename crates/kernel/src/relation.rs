@@ -13,11 +13,22 @@ use crate::subst::{Fresh, substitute};
 
 /// One clause as the declaration was read: the premises it assumes, which of them apply the relation
 /// itself, the tuple it closes at, and the variables it binds at the sorts its columns give them.
+#[derive(Clone)]
 struct Checked {
     premises: Vec<Formula>,
     recursive: Vec<bool>,
+    /// The relation each recursive premise applies: this relation or a mutual peer.
+    targets: Vec<Option<Name>>,
     args: Vec<Term>,
     variables: Vec<(Name, SortName)>,
+}
+
+/// The motive one relation of an elimination supplies: its formula, the column terms the
+/// conclusion binds, and the instantiation of the declaration's sort parameters.
+pub struct StepMotive {
+    pub formula: Formula,
+    pub columns: Vec<Term>,
+    pub instantiation: Instantiation,
 }
 
 /// Every inductively defined relation a replay accepted, keyed by the name it was written at.
@@ -26,6 +37,8 @@ pub struct Relations {
     registered: BTreeMap<Name, Registered>,
     /// The introduction facts, keyed by the name a citation writes: `<relation>_<clause>`.
     facts: BTreeMap<Name, Fact>,
+    /// The mutual block each relation belongs to, in declaration order.
+    blocks: BTreeMap<Name, Vec<Name>>,
 }
 
 /// One clause's introduction: the relation it belongs to, and the signature a citation reads.
@@ -34,7 +47,7 @@ struct Fact {
     signature: Signature,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Registered {
     /// The relation parameters with their arities and applied sorts.
     predicates: Vec<(Name, usize)>,
@@ -153,14 +166,29 @@ impl Relations {
             .map(|clause| clause.premises.len())
     }
 
-    /// Whether each premise a clause assumes applies the relation itself, in the order written: the
-    /// ones the elimination replaces by the motive.
+    /// Whether each premise a clause assumes applies a relation of the block, in the order written:
+    /// the ones the elimination replaces by a motive.
     pub fn recursive(&self, name: &str, index: usize) -> Option<&[bool]> {
         self.registered
             .get(name)?
             .clauses
             .get(index)
             .map(|clause| clause.recursive.as_slice())
+    }
+
+    /// The mutual block a declaration belongs to, in declaration order; `None` for a name that is
+    /// no relation.
+    pub fn block(&self, name: &str) -> Option<&[Name]> {
+        self.blocks.get(name).map(Vec::as_slice)
+    }
+
+    /// The relation a premise applies when it is recursive: the relation itself or a mutual peer.
+    pub fn targets(&self, name: &str, index: usize) -> Option<&[Option<Name>]> {
+        self.registered
+            .get(name)?
+            .clauses
+            .get(index)
+            .map(|clause| clause.targets.as_slice())
     }
 
     /// The sorts each relation parameter is applied at: the fact a use site reads, since nothing else
@@ -209,16 +237,14 @@ impl Relations {
         ))
     }
 
-    /// The given the elimination reads for one clause: its premises, each application of the
-    /// relation replaced by the motive at that tuple, and the clause's own binders at the sorts this
-    /// citation instantiated the declaration at.
+    /// The given the elimination reads for one clause: its premises, each recursive application
+    /// replaced by the proper block relation's motive at that tuple, and the clause's own binders at
+    /// the sorts this citation instantiated the declaration at.
     pub fn step(
         &self,
         name: &str,
         index: usize,
-        motive: &Formula,
-        columns: &[Term],
-        instantiation: &Instantiation,
+        motives: &BTreeMap<Name, StepMotive>,
     ) -> Result<Formula, String> {
         let held = self
             .registered
@@ -228,32 +254,59 @@ impl Relations {
             .clauses
             .get(index)
             .ok_or_else(|| format!("{name} declares no clause {index}"))?;
-        let mut stated = instantiate(motive, columns, &witness(held, &clause.args))?;
-        for (premise, recursive) in clause.premises.iter().zip(&clause.recursive).rev() {
-            let premise = match premise {
-                Formula::Atom(Atom::Call(_, args)) if *recursive => {
-                    instantiate(motive, columns, &witness(held, args))?
-                }
-                other => instantiation.formula(other),
+        let own = motives
+            .get(name)
+            .ok_or_else(|| format!("{name} has no motive in this elimination"))?;
+        let mut stated = instantiate(&own.formula, &own.columns, &witness(held, &clause.args))?;
+        for (position, premise) in clause.premises.iter().enumerate().rev() {
+            let premise = if let Some(target) = &clause.targets[position] {
+                let target_held = self
+                    .registered
+                    .get(target)
+                    .ok_or_else(|| format!("{target} is no declared relation"))?;
+                let target_motive = motives
+                    .get(target)
+                    .ok_or_else(|| format!("{target} has no motive in this elimination"))?;
+                let Formula::Atom(Atom::Call(_, args)) = premise else {
+                    return Err(format!(
+                        "{name}'s recursive premise `{premise}` is no relation application"
+                    ));
+                };
+                instantiate(
+                    &target_motive.formula,
+                    &target_motive.columns,
+                    &witness(target_held, args),
+                )?
+            } else {
+                own.instantiation.formula(premise)
             };
             stated = Formula::Imply(premise.boxed(), stated.boxed());
         }
-        Ok(bind(&clause.variables, stated, instantiation))
+        Ok(bind(&clause.variables, stated, &own.instantiation))
     }
 
     /// Record one declaration, refusing a column with no sort, a clause that closes at another tuple
     /// or at a value that is no variable, a premise that is no single statement, and a variable no
     /// column gives a sort.
     pub fn accept(&mut self, name: &str, declared: Declared) {
-        self.registered.insert(name.to_owned(), declared.registered);
-        for (clause, signature) in declared.facts {
-            self.facts.insert(
-                format!("{name}_{clause}"),
-                Fact {
-                    relation: name.to_owned(),
-                    signature,
-                },
-            );
+        self.accept_block(&[name.to_owned()], vec![declared]);
+    }
+
+    /// Record one mutual block: each relation at its name, its clauses' facts, and the block every
+    /// member belongs to.
+    pub fn accept_block(&mut self, block: &[Name], declared: Vec<Declared>) {
+        for (name, declared) in block.iter().zip(declared) {
+            self.blocks.insert(name.clone(), block.to_vec());
+            self.registered.insert(name.clone(), declared.registered);
+            for (clause, signature) in declared.facts {
+                self.facts.insert(
+                    format!("{name}_{clause}"),
+                    Fact {
+                        relation: name.clone(),
+                        signature,
+                    },
+                );
+            }
         }
     }
 }
@@ -264,12 +317,9 @@ pub struct Declared {
     facts: Vec<(Name, Signature)>,
 }
 
-/// Read one declaration against the environment it is written in, returning what to record.
-pub fn declare(
-    relation: &Relation,
-    env: &crate::env::Env,
-    sorts: &mut Sorts,
-) -> Result<Declared, String> {
+/// The metadata a relation declaration fixes, before its clauses are checked: the sort it declares,
+/// its predicates, columns and argument layout.
+fn skeleton(relation: &Relation, env: &crate::env::Env) -> Result<Registered, String> {
     let name = relation.name.as_str();
     if let Some(Param::Value { name, sort: None }) = relation
         .params
@@ -317,21 +367,23 @@ pub fn declare(
             Some(slot)
         })
         .collect();
-    let applied = sorts.applications().len();
     let parameters = env.sort_parameters(columns.iter().map(|(_, sort)| sort));
-    let mut registered = Registered {
+    Ok(Registered {
         predicates,
         predicate_sorts: Vec::new(),
         parameters,
         columns,
         layout,
-        clauses: Vec::with_capacity(relation.clauses.len()),
+        clauses: Vec::new(),
         fact_names: relation
             .clauses
             .iter()
             .map(|clause| format!("{name}_{}", clause.name))
             .collect(),
-    };
+    })
+}
+
+fn clause_declarations(name: &str, relation: &Relation) -> Result<(), String> {
     for clause in &relation.clauses {
         if relation
             .clauses
@@ -345,12 +397,16 @@ pub fn declare(
                 clause.name
             ));
         }
-        let checked = check_clause(name, clause, &registered, env, sorts)?;
-        registered.clauses.push(checked);
     }
-    // What each relation parameter relates, which only this declaration fixes.
-    let applied_now: Vec<(Name, Vec<Sort>)> = sorts.applications()[applied..].to_vec();
-    registered.predicate_sorts = predicate_sorts(&registered.predicates, &applied_now, sorts)?;
+    Ok(())
+}
+
+fn fact_signatures(
+    relation: &Relation,
+    registered: &Registered,
+    env: &crate::env::Env,
+) -> Vec<(Name, Signature)> {
+    let name = relation.name.as_str();
     let mut facts = Vec::new();
     for (index, clause) in relation.clauses.iter().enumerate() {
         let held = &registered.clauses[index];
@@ -377,7 +433,96 @@ pub fn declare(
             },
         ));
     }
-    Ok(Declared { registered, facts })
+    facts
+}
+
+/// Read one declaration against the environment it is written in, returning what to record.
+pub fn declare(
+    relation: &Relation,
+    env: &crate::env::Env,
+    sorts: &mut Sorts,
+) -> Result<Declared, String> {
+    let mut declared = declare_block(std::slice::from_ref(relation), env, sorts)?;
+    Ok(declared.pop().expect("one relation declares one"))
+}
+
+/// Read a mutual block of relations against one environment and one sort table, returning each
+/// relation at its declaration's order.
+pub fn declare_block(
+    relations: &[Relation],
+    env: &crate::env::Env,
+    sorts: &mut Sorts,
+) -> Result<Vec<Declared>, String> {
+    let first = &relations[0];
+    let first_name = first.name.as_str();
+    let first_predicates: Vec<(Name, usize)> = first
+        .predicates()
+        .map(|(name, arity)| (name.clone(), arity))
+        .collect();
+    for relation in &relations[1..] {
+        let predicates: Vec<(Name, usize)> = relation
+            .predicates()
+            .map(|(name, arity)| (name.clone(), arity))
+            .collect();
+        if predicates != first_predicates {
+            return Err(format!(
+                "{first_name} and {} state different relation parameters, and a mutual block states \
+                 one relation parameter list",
+                relation.name
+            ));
+        }
+    }
+    let mut block: BTreeMap<Name, Registered> = BTreeMap::new();
+    for relation in relations {
+        let name = relation.name.as_str();
+        clause_declarations(name, relation)?;
+        let registered = skeleton(relation, env)?;
+        if let Some(first) = block.get(first_name) {
+            if registered.predicates != first.predicates {
+                return Err(format!(
+                    "{first_name} and {name} state different relation parameters, and a mutual \
+                     block states one relation parameter list"
+                ));
+            }
+            let sort_shape = |held: &Registered| -> Vec<SortName> {
+                held.columns.iter().map(|(_, sort)| sort.clone()).collect()
+            };
+            if sort_shape(first) != sort_shape(&registered) {
+                return Err(format!(
+                    "{first_name} and {name} state different columns, and a mutual block states one \
+                     column shape"
+                ));
+            }
+        }
+        block.insert(relation.name.clone(), registered);
+    }
+    let applied = sorts.applications().len();
+    let mut checked: BTreeMap<Name, Vec<Checked>> = BTreeMap::new();
+    for relation in relations {
+        let name = relation.name.as_str();
+        let held = block
+            .get(name)
+            .expect("every block relation has its skeleton");
+        let mut clauses = Vec::with_capacity(relation.clauses.len());
+        for clause in &relation.clauses {
+            clauses.push(check_clause(name, clause, held, &block, env, sorts)?);
+        }
+        checked.insert(relation.name.clone(), clauses);
+    }
+    let applied_now: Vec<(Name, Vec<Sort>)> = sorts.applications()[applied..].to_vec();
+    let mut declared = Vec::with_capacity(relations.len());
+    for relation in relations {
+        let name = relation.name.as_str();
+        let mut registered = block
+            .get(name)
+            .cloned()
+            .expect("every block relation has its skeleton");
+        registered.clauses = checked.remove(name).unwrap_or_default();
+        registered.predicate_sorts = predicate_sorts(&registered.predicates, &applied_now, sorts)?;
+        let facts = fact_signatures(relation, &registered, env);
+        declared.push(Declared { registered, facts });
+    }
+    Ok(declared)
 }
 
 /// The statement a clause states as an introduction: every variable bound at its column's sort, the
@@ -481,9 +626,17 @@ fn check_clause(
     name: &str,
     clause: &RelationClause,
     held: &Registered,
+    block: &BTreeMap<Name, Registered>,
     env: &crate::env::Env,
     sorts: &mut Sorts,
 ) -> Result<Checked, String> {
+    let target = |called: &str| -> Option<&Registered> {
+        if called == name {
+            Some(held)
+        } else {
+            block.get(called)
+        }
+    };
     if clause.args.len() != held.predicates.len() + held.columns.len() {
         return Err(format!(
             "{name} takes {} argument(s), and the clause {} applies it to {}: a clause of a relation \
@@ -519,14 +672,38 @@ fn check_clause(
     }
     relation_variables(name, clause, &clause.args, held, &mut variables, env)?;
     for premise in &clause.premises {
-        if let Formula::Atom(Atom::Call(called, args)) = premise
-            && *called == name
+        let recursive_call = match premise {
+            Formula::Atom(Atom::Call(called, args)) => target(called).map(|peer| (args, peer)),
+            _ => None,
+        };
+        if let Some((args, peer)) = recursive_call {
+            relation_variables(name, clause, args, peer, &mut variables, env)?;
+        } else if let Formula::Atom(Atom::Call(called, _)) = premise
+            && env.parameter(called).is_none()
+            && env.relation(called).is_some()
         {
-            relation_variables(name, clause, args, held, &mut variables, env)?;
-        } else if crate::subst::mentions(premise, name) {
+            let wording = if block.len() == 1 {
+                "its own application"
+            } else {
+                "its own or a mutual relation's application"
+            };
             return Err(format!(
                 "{name}'s clause {} assumes `{premise}`, and a relation recurs only as a premise of \
-                 its own application",
+                 {wording}",
+                clause.name
+            ));
+        } else if block
+            .keys()
+            .any(|relation| crate::subst::mentions(premise, relation))
+        {
+            let wording = if block.len() == 1 {
+                "its own application"
+            } else {
+                "its own or a mutual relation's application"
+            };
+            return Err(format!(
+                "{name}'s clause {} assumes `{premise}`, and a relation recurs only as a premise of \
+                 {wording}",
                 clause.name
             ));
         }
@@ -537,22 +714,26 @@ fn check_clause(
     }
     let mut premises = Vec::with_capacity(clause.premises.len());
     let mut recursive = Vec::with_capacity(clause.premises.len());
+    let mut targets = Vec::with_capacity(clause.premises.len());
     for premise in &clause.premises {
-        if let Formula::Atom(Atom::Call(called, args)) = premise
-            && *called == name
-        {
-            // An application of the relation is one premise, and its tuple is bound.
+        let recursive_call = match premise {
+            Formula::Atom(Atom::Call(called, args)) => {
+                target(called).map(|peer| (called, args, peer))
+            }
+            _ => None,
+        };
+        if let Some((called, args, peer)) = recursive_call {
             for argument in args {
                 for var in crate::subst::own_vars_term(argument) {
-                    unknown(name, clause, &var, &scope, held, env)?;
+                    unknown(name, clause, &var, &scope, peer, env)?;
                 }
             }
-            let provided: BTreeMap<Name, Term> = held.column_arguments(args).into_iter().collect();
-            for (slot, argument) in held.layout.iter().zip(args) {
+            let provided: BTreeMap<Name, Term> = peer.column_arguments(args).into_iter().collect();
+            for (slot, argument) in peer.layout.iter().zip(args) {
                 let Slot::Column(index) = slot else {
                     continue;
                 };
-                let (column_name, written) = &held.columns[*index];
+                let (column_name, written) = &peer.columns[*index];
                 let found =
                     crate::env::sort_of(argument, &scope, env, sorts, &mut crate::env::Quiet)
                         .map_err(|reason| {
@@ -575,6 +756,7 @@ fn check_clause(
             }
             premises.push(premise.clone());
             recursive.push(true);
+            targets.push(Some(called.clone()));
             continue;
         }
         for var in free_premise(premise) {
@@ -590,6 +772,7 @@ fn check_clause(
         )?;
         premises.push(premise.clone());
         recursive.push(false);
+        targets.push(None);
     }
     // The conclusion is elaborated last, so a clause may close at a constructor application.
     let column_arguments: BTreeMap<Name, Term> =
@@ -634,6 +817,7 @@ fn check_clause(
     Ok(Checked {
         premises,
         recursive,
+        targets,
         args: clause.args.clone(),
         variables,
     })

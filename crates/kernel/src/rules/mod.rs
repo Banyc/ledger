@@ -164,18 +164,19 @@ impl Facts<'_> {
         self.env.relation_clauses(name)
     }
 
-    /// The given the elimination reads for one clause of a declared relation.
+    /// The mutual block a relation belongs to, in declaration order.
+    pub fn relation_block(&self, name: &str) -> Option<&[Name]> {
+        self.env.relations().block(name)
+    }
+
+    /// The given the elimination reads for one clause of a declared relation in its block.
     pub fn relation_step(
         &self,
         name: &str,
         index: usize,
-        motive: &Formula,
-        columns: &[Term],
-        instantiation: &crate::scheme::Instantiation,
+        motives: &std::collections::BTreeMap<Name, crate::relation::StepMotive>,
     ) -> Result<Formula, String> {
-        self.env
-            .relations()
-            .step(name, index, motive, columns, instantiation)
+        self.env.relations().step(name, index, motives)
     }
 
     /// The scope of a rule's conclusion extended with its `all` binders, each at the element sort of

@@ -37,10 +37,11 @@ pub struct Order {
     pub refused: Vec<Option<String>>,
     pub sequence: Vec<usize>,
     pub datatypes: Vec<Data>,
-    /// Groups of `data` declarations that mutually reference one another, by declaration position.
+    /// Groups of mutually referencing declarations by declaration position: data, definitions,
+    /// relations.
     pub data_groups: Vec<Vec<usize>>,
-    /// Groups of definitions that mutually call one another, by declaration position.
     pub function_groups: Vec<Vec<usize>>,
+    pub relation_groups: Vec<Vec<usize>>,
 }
 
 /// Order a file's declarations by what each one names, refusing the ones that sit on a cycle.
@@ -228,7 +229,10 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         })
         .collect();
     let function_groups = mutual_function_groups(&uses, &kinds);
-    let sequence = schedule(&uses, &names, &kinds, &function_groups, &mut refused);
+    let relation_groups = mutual_relation_groups(&uses, &kinds);
+    let mut groups = function_groups.clone();
+    groups.extend(relation_groups.iter().cloned());
+    let sequence = schedule(&uses, &names, &kinds, &groups, &mut refused);
     Order {
         declarations,
         names,
@@ -239,6 +243,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         datatypes,
         data_groups,
         function_groups,
+        relation_groups,
     }
 }
 
@@ -857,6 +862,37 @@ fn mutual_function_groups(uses: &[BTreeSet<usize>], kinds: &[Kind]) -> Vec<Vec<u
     groups
 }
 
+/// The relations that refer to one another, grouped into the strongly connected components of the
+/// dependency graph. Only components made of relations are mutual relations.
+fn mutual_relation_groups(uses: &[BTreeSet<usize>], kinds: &[Kind]) -> Vec<Vec<usize>> {
+    let mut graph = vec![Vec::new(); uses.len()];
+    for (position, used) in uses.iter().enumerate() {
+        if !matches!(kinds[position], Kind::Relation) {
+            continue;
+        }
+        for target in used {
+            if matches!(kinds[*target], Kind::Relation) {
+                graph[position].push(*target);
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = components(&graph)
+        .into_iter()
+        .filter(|component| {
+            component.len() > 1
+                && component
+                    .iter()
+                    .all(|node| matches!(kinds[*node], Kind::Relation))
+        })
+        .map(|mut component| {
+            component.sort_unstable();
+            component
+        })
+        .collect();
+    groups.sort();
+    groups
+}
+
 /// The strongly connected components of a directed graph, by Tarjan's walk.
 fn components(graph: &[Vec<usize>]) -> Vec<Vec<usize>> {
     struct Walk<'a> {
@@ -1250,11 +1286,11 @@ fn schedule(
     uses: &[BTreeSet<usize>],
     names: &[Name],
     kinds: &[Kind],
-    function_groups: &[Vec<usize>],
+    groups: &[Vec<usize>],
     refused: &mut [Option<String>],
 ) -> Vec<usize> {
     let mut group_of: BTreeMap<usize, usize> = BTreeMap::new();
-    for (group, members) in function_groups.iter().enumerate() {
+    for (group, members) in groups.iter().enumerate() {
         for member in members {
             group_of.insert(*member, group);
         }

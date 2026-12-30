@@ -1761,3 +1761,23 @@ fn a_relation_at_a_value_parameterized_column_checks_with_induction() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Two relations whose clauses recurse through each other form one mutual block: both declarations
+/// check, their clause introduction facts are cited, and one `relation_induction` eliminates the
+/// block with a motive for each relation.
+#[test]
+fn mutual_relations_check_as_one_block_and_eliminate_together() {
+    let file = tree("data/mutual_relation.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   rel    Even",
+        "ok   rel    Odd",
+        "ok   lemma Even_zero",
+        "ok   lemma Even_refl",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

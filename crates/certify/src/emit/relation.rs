@@ -299,3 +299,242 @@ fn render(
     ctx.qualify(named);
     ctx.formula(formula)
 }
+
+/// One relation prepared for emission beside its mutual peers: its clauses, columns and codomain.
+struct PreparedRelation {
+    name: String,
+    clauses: Vec<Clause>,
+    parameters: Vec<String>,
+    codomain: String,
+}
+
+/// Prepare one relation against the shared collected sorts of its block.
+fn prepare_relation(
+    env: &Env,
+    sorts: &mut Sorts,
+    relation: &Relation,
+    named: &BTreeMap<Name, String>,
+    collected: &mut Collected,
+    signatures: &mut Signatures,
+) -> Result<PreparedRelation, String> {
+    let name = relation.name.as_str().to_owned();
+    let written_columns: Vec<(Name, SortName)> = relation
+        .columns()
+        .into_iter()
+        .map(|(column, sort)| {
+            let sort = sort.ok_or_else(|| format!("{name}'s column has no sort"))?;
+            Ok((column.clone(), sort.clone()))
+        })
+        .collect::<Result<_, String>>()?;
+    let columns: Vec<(Name, Sort)> = written_columns
+        .iter()
+        .map(|(column, sort)| Ok((column.clone(), translate::sort_name(sort)?)))
+        .collect::<Result<_, String>>()?;
+    let mut clauses = Vec::new();
+    for (index, clause) in relation.clauses.iter().enumerate() {
+        let Some((parameters, given, prove)) = env.relations().clause_fact(&name, index) else {
+            return Err(format!("{name} declares no clause {}", clause.name));
+        };
+        let mut scope = Scope::default();
+        let mut binders = Vec::new();
+        for param in &parameters {
+            let Param::Value {
+                name: var,
+                sort: Some(sort),
+            } = param
+            else {
+                continue;
+            };
+            let sort = translate::sort_name(sort)?;
+            scope.bind(var.clone(), sort.clone());
+            let recorded = Recorded::default();
+            let mut ctx = Ctx::new(env, sorts, &recorded, collected);
+            ctx.qualify(named);
+            binders.push((var.clone(), ctx.sort(&sort)?));
+        }
+        let mut fields = Vec::new();
+        for premise in &given {
+            fields.push(render(env, sorts, collected, named, &scope, premise)?);
+        }
+        let goal = render(env, sorts, collected, named, &scope, &prove)?;
+        let mut stated = goal.clone();
+        for field in fields.iter().rev() {
+            stated = format!("{} → {stated}", premise_text(field));
+        }
+        let assumed: Vec<String> = (0..fields.len()).map(|at| format!("h{at}")).collect();
+        clauses.push(Clause {
+            name: clause.name.clone(),
+            binders,
+            fields,
+            goal,
+            stated,
+            premises: assumed,
+        });
+    }
+    for (index, clause) in relation.clauses.iter().enumerate() {
+        let Some((parameters, _, _)) = env.relations().clause_fact(&name, index) else {
+            return Err(format!("{name} declares no clause {}", clause.name));
+        };
+        let mut rec_scope = Scope::default();
+        kernel::env::bind_params(&mut rec_scope, &parameters, env, sorts);
+        signatures.record(
+            &format!("{name}_{}", clause.name),
+            &parameters,
+            &rec_scope,
+            collected,
+            sorts,
+        );
+    }
+    let mut parameters: Vec<String> = Vec::new();
+    for (predicate, arity) in relation.predicates() {
+        let held = collected
+            .parameter_sorts(predicate)
+            .map(<[Option<Sort>]>::to_vec);
+        let mut types = Vec::new();
+        for position in 0..arity {
+            let recorded = Recorded::default();
+            let mut ctx = Ctx::new(env, sorts, &recorded, collected);
+            ctx.qualify(named);
+            match held
+                .as_ref()
+                .and_then(|held| held.get(position).cloned().flatten())
+            {
+                Some(sort) => types.push(ctx.sort(&sort)?),
+                None => types.push(ctx.fresh_sort()?),
+            }
+        }
+        parameters.push(format!(
+            "({predicate} : {})",
+            if arity == 0 {
+                "Prop".to_owned()
+            } else {
+                format!("{} → Prop", types.join(" → "))
+            }
+        ));
+    }
+    let mut codomain = String::new();
+    for (position, (column, sort)) in columns.iter().enumerate() {
+        let recorded = Recorded::default();
+        let mut ctx = Ctx::new(env, sorts, &recorded, collected);
+        ctx.qualify(named);
+        let text = ctx.sort(sort)?;
+        let dependent = written_columns[position + 1..].iter().any(|(_, sort)| {
+            let mut variables = BTreeSet::new();
+            index_variables_in_sort(sort, &mut variables);
+            variables.contains(column)
+        });
+        if dependent {
+            codomain.push_str(&format!("({column} : {text}) → "));
+        } else {
+            codomain.push_str(&format!("{text} → "));
+        }
+    }
+    codomain.push_str("Prop");
+    let _ = (columns, written_columns);
+    Ok(PreparedRelation {
+        name,
+        clauses,
+        parameters,
+        codomain,
+    })
+}
+
+/// A mutual block of relations as Lean's `mutual inductive` block and one theorem per clause.
+pub(super) fn mutual_relation_text(
+    env: &mut Env,
+    sorts: &mut Sorts,
+    relations: &[Relation],
+    named: &BTreeMap<Name, String>,
+    signatures: &mut Signatures,
+) -> Result<String, String> {
+    env.declare_relation_group(relations, sorts)?;
+    env.open_parameters(&relations[0].params);
+    let emitted = (|| -> Result<String, String> {
+        let mut collected = Collected::default();
+        let mut prepared = Vec::with_capacity(relations.len());
+        for relation in relations {
+            prepared.push(prepare_relation(
+                env,
+                sorts,
+                relation,
+                named,
+                &mut collected,
+                signatures,
+            )?);
+        }
+        let types: Vec<String> = collected
+            .types()
+            .iter()
+            .map(|index| format!("{{α{index} : Type}}"))
+            .collect();
+        let mut text = format!(
+            "namespace {DATATYPES}\n\nset_option inductive.autoPromoteIndices false in\nmutual\n"
+        );
+        for relation in &prepared {
+            text.push_str(&format!("inductive {}", relation.name));
+            for held in &types {
+                text.push_str(&format!(" {held}"));
+            }
+            for parameter in &relation.parameters {
+                text.push_str(&format!(" {parameter}"));
+            }
+            text.push_str(&format!(" : {} where\n", relation.codomain));
+            for clause in &relation.clauses {
+                text.push_str(&format!("  | {} : ", clause.name));
+                if !clause.binders.is_empty() {
+                    let written: Vec<String> = clause
+                        .binders
+                        .iter()
+                        .map(|(var, sort)| format!("({var} : {sort})"))
+                        .collect();
+                    text.push_str(&format!("∀ {}, ", written.join(" ")));
+                }
+                for field in &clause.fields {
+                    text.push_str(&format!("{} → ", premise_text(field)));
+                }
+                text.push_str(&format!("{}\n", clause.goal));
+            }
+            text.push('\n');
+        }
+        text.push_str("end\n\n");
+        for relation in &prepared {
+            for clause in &relation.clauses {
+                let fact = format!("{}_{}", relation.name, clause.name);
+                let mut bound = relation.parameters.clone();
+                for (var, sort) in &clause.binders {
+                    bound.push(format!("({var} : {sort})"));
+                }
+                let mut applied: Vec<String> =
+                    clause.binders.iter().map(|(var, _)| var.clone()).collect();
+                applied.extend(clause.premises.iter().cloned());
+                let mut proof = String::from(" := by\n");
+                if !clause.premises.is_empty() {
+                    proof.push_str(&format!("  intro {}\n", clause.premises.join(" ")));
+                }
+                proof.push_str(&format!(
+                    "  exact {}.{}{}\n",
+                    relation.name,
+                    clause.name,
+                    if applied.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {}", applied.join(" "))
+                    }
+                ));
+                text.push_str(&format!(
+                    "theorem {fact}{} : {}{proof}\n",
+                    if bound.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {}", bound.join(" "))
+                    },
+                    clause.stated
+                ));
+            }
+        }
+        text.push_str(&format!("end {DATATYPES}\n"));
+        Ok(text)
+    })();
+    env.close_parameters();
+    emitted
+}

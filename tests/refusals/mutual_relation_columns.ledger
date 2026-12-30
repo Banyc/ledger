@@ -1,0 +1,9 @@
+data Nat = zero | succ(Nat)
+data Tag = tag
+
+relation Even(n : Nat) =
+  | even_zero: Even(Nat_zero)
+  | even_succ(k : Nat): Odd(k) => Even(Nat_succ(k))
+
+relation Odd(n : Tag) =
+  | odd_tag(k : Tag): Even(k) => Odd(Tag_tag)
