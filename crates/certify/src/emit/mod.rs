@@ -1374,12 +1374,14 @@ fn module_text(
                 emitted
             }
             Decl::Symbol(symbol) => symbol_text(
+                &env,
                 &mut sorts,
                 symbol,
                 read,
                 references.backings.get(&symbol.name),
             ),
             Decl::Predicate(predicate) => predicate_declaration(
+                &env,
                 &mut sorts,
                 predicate,
                 read,
@@ -6827,6 +6829,7 @@ fn conjunction(clauses: &[String]) -> String {
 }
 
 fn symbol_text(
+    env: &Env,
     sorts: &mut Sorts,
     symbol: &Symbol,
     read: &Read,
@@ -6834,7 +6837,7 @@ fn symbol_text(
 ) -> Result<String, String> {
     let mut collected = Collected::default();
     let signature = translate_signature(
-        &Env::default(),
+        env,
         sorts,
         &mut collected,
         &symbol.arguments,
@@ -6846,6 +6849,7 @@ fn symbol_text(
 /// The predicate's Lean declaration, or nothing when Lean already defines the relation: the
 /// statements then name Lean's own constant and the ledger's name is declared nowhere.
 fn predicate_declaration(
+    env: &Env,
     sorts: &mut Sorts,
     predicate: &Predicate,
     read: &Read,
@@ -6853,24 +6857,19 @@ fn predicate_declaration(
 ) -> Result<String, String> {
     match translate::builtin(&predicate.name) {
         Some(_) => Ok(String::new()),
-        None => predicate_text(sorts, predicate, read, backing),
+        None => predicate_text(env, sorts, predicate, read, backing),
     }
 }
 
 fn predicate_text(
+    env: &Env,
     sorts: &mut Sorts,
     predicate: &Predicate,
     read: &Read,
     backing: Option<&Resolution>,
 ) -> Result<String, String> {
     let mut collected = Collected::default();
-    let signature = translate_signature(
-        &Env::default(),
-        sorts,
-        &mut collected,
-        &predicate.arguments,
-        None,
-    )?;
+    let signature = translate_signature(env, sorts, &mut collected, &predicate.arguments, None)?;
     Ok(declaration_text(read, &predicate.name, &signature, backing))
 }
 
@@ -7425,7 +7424,8 @@ mod tests {
             from: None,
         };
         assert_eq!(
-            predicate_declaration(&mut sorts, &perm, &read, None).expect("the predicate reads"),
+            predicate_declaration(&Env::default(), &mut sorts, &perm, &read, None)
+                .expect("the predicate reads"),
             ""
         );
         let short = ast::Predicate {
@@ -7434,7 +7434,7 @@ mod tests {
             from: None,
         };
         assert!(
-            predicate_declaration(&mut sorts, &short, &read, None)
+            predicate_declaration(&Env::default(), &mut sorts, &short, &read, None)
                 .expect("the predicate reads")
                 .contains("axiom Short"),
             "a predicate Lean does not define is declared"

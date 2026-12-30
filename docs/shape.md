@@ -1431,7 +1431,7 @@ the arm's pattern constructor, and refused otherwise.
 | `data_inj` | `c(t…) = c(u…)`, two applications of one constructor of a declared sort | `t₀ = u₀ && … && tₙ = uₙ` |
 | `data_disjoint` | `c(t…) = d(u…)`, two constructors of one declared sort | `false` |
 | `data_induction` | one given per constructor, in the declaration's order: `P(c₀)`, and for `c₁(…)` a binder per field in field order, `P` at each recursive field assumed in field order, a nested field's container assumed to be all of what the motive accepts (`Seq`'s filtered equality, a declared container's least closed set), then `P(c₁(f…))`; for an indexed family the constructor's local index variables are bound over the index sort (`Int` or the declared sort) first, the conclusion's motive is written at the constructor's constraint, and each recursive assumption at the field's index; in a mutual block a peer field is bound at its index, and a peer container field binds its index variable (`Seq(Odd(A, k))`) while its container hypothesis belongs to the joint principle, since the per-sort motive ranges over the target sort | `all u in X: P(u)` (at the variable fibre index for an indexed family) |
-| `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, the motive stated at the relation's own tuple |
+| `relation_induction` | one given per clause, in the declaration's order: the clause's premises in the order written, each recursive premise replaced by the motive at that premise's tuple, then the motive at the clause's own tuple; for a mutual block, one motive conjunct per relation and one given per clause across the block | `all a in A: … all b in B: Relation(…, a, …, b) => P(a, …, b)`, and for a mutual block the conjunction of such implications; the motive is stated at each relation's own tuple |
 | `well_founded_induction` | one given: the induction step `all x in S: (all y in S: R(y, x) => P(y)) => P(x)`; `R` names a declared relation of two columns at one sort and `W` a proved closed lemma stating `R`'s minimal-element form | `all x in S: P(x)`, over `R`'s carrier `S` |
 | `quotient_lift` | `all a in X: all b in X: R(a, b) => F(a) = F(b)` | `the(y, some x in X: q(a) = q(x) && y = F(x), a) = F(a)` |
 
@@ -1462,19 +1462,29 @@ under `all f0 in Tree(A): all f1 in A: all f2 in Tree(A)`.
 
 #### A quotient declaration
 
-A `quotient Q(X = Base, R = Rel, q = map)` declaration names a declared sort `Base`, a relation
-`Rel` of two columns at `Base`, and the class map `map : Base -> Q`. Its three obligations are written
-in the declaration as closed formulas — reflexivity, symmetry and transitivity — and each must be
-discharged by a proved lemma whose statement is exactly that law; an `axiom` or an import is refused
-as an assumption. The declaration introduces the quotient sort `Q`, whose set constant is the domain
-of quantifiers, the class map `map`, the representative `Q_rep : Q -> Base`, and two generated law
-facts: `Q_q_eq(a, b)` stating
+A `quotient Q(X = Base, R = Rel, q = map)` declaration names a first-order base sort expression
+`Base` — `Int`, `Rat`, `Real`, `Complex`, `Any`, `Set T`, `Seq T`, `T * U`, a declared sort at its own
+or concrete sort/value arguments, or a sort alias — a relation `Rel` of two columns at `Base`, and the
+class map `map : Base -> Q`. A leading `Q(A, ...; X = Base, ...)` binds the base sort's parameters:
+the quotient sort is then `Q(A, ...)`, and every open sort parameter the base mentions must be in
+that list or the declaration is refused (`Q's base Seq B writes B, and B is no parameter of Q: a
+quotient base's open parameters are written before the semicolon`). The relation's two columns are
+checked at the base sort as any relation's are, and a mismatch is refused naming the column and the
+base. Its three obligations are written in the declaration as closed formulas — reflexivity, symmetry
+and transitivity — and each must be discharged by a proved lemma whose statement is exactly that law;
+an `axiom` or an import is refused as an assumption. The declaration introduces the quotient sort `Q`,
+whose set constant is the domain of quantifiers, the class map `map`, the representative
+`Q_rep : Q -> Base`, and two generated law facts: `Q_q_eq(a, b)` stating
 `(map(a) = map(b) => Rel(a, b)) && (Rel(a, b) => map(a) = map(b))`, and `Q_rep_eq(c)` stating
-`map(Q_rep(c)) = c`. Nothing is assumed: the three laws
-are checked proof objects, and the emitted Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid`
-instance whose `r` is `Rel` and whose three `iseqv` fields are the obligation theorems; `map` is
-`Quot.mk Rel_setoid.r`, `Q_q_eq` uses `Quot.sound` and `Quotient.exact`, `Q_rep` is `Quot.out`, and
-`Q_rep_eq` is `Quot.out_eq`.
+`map(Q_rep(c)) = c`. Nothing is assumed: the three laws are checked proof objects, and the emitted
+Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid` instance whose `r` is `Rel` and whose three
+`iseqv` fields are the obligation theorems; `map` is `Quot.mk Rel_setoid.r`, `Q_q_eq` uses
+`Quot.sound` and `Quotient.exact`, `Q_rep` is `Quot.out`, and `Q_rep_eq` is `Quot.out_eq`. A base of
+`Set T`, `Seq T`, a product, a declared sort at concrete arguments or `Q(A)` keeps its Lean type
+parameter or parentheses, and a `Seq T` base omits the membership proof the emitter otherwise passes
+to a `all` binder's lemma. `tests/data/quotient_bases.ledger` is the fixture, pinned with its Lean
+build; `tests/refusals/quotient_base_{column,malformed,parameter}.ledger` pin the three base
+refusals.
 
 A representative's law is the strongest one a relation's three obligations state. `Q_rep_eq` says
 `Q_rep(c)` lies in the class `c`, and `Q_q_eq` at `Q_rep(c)` turns it into
@@ -1910,10 +1920,22 @@ n is no earlier column of Bad: an indexed column's index is one of the relation'
 `relation_index_wrong` pins `All's clause bad closes at `Vec_vnil`, which is Vec[Nat_zero], and its
 column v is written at Vec(A, n): the value's index does not match the clause's index`.
 
-The form is first-order. The relation is a term former for statements, nothing quantifies over it,
-and its relation parameters are relations the caller supplies at the arity they are declared with,
-exactly as a defined predicate's are. Mutual and nested relations are not written; a relation whose
-clause binds a variable at no sort is refused with the variable named.
+Two or more relations whose clauses refer to one another — directly or through a chain — form one
+**mutual block**, the strongly connected component of the relation-dependency graph. A mutual block's
+clauses may recurse through any peer relation, each application checked against that peer's columns;
+the emitter writes one Lean `mutual inductive ... end` block, one constructor per clause and one clause
+introduction theorem per clause, still with `inductive.autoPromoteIndices` off. `relation_induction`
+on a mutual block takes the conjunction of one implication per block relation as its conclusion and
+one given per clause in block order; the emission applies `Relation.rec` with one motive per block
+relation and the same case list to each conjunct. A clause may not assume a relation in a
+non-application position, a one-way relation reference outside the block keeps its single-relation
+refusal, and a block whose relations disagree on columns or relation parameters is refused. Fixture
+`tests/data/mutual_relation.ledger` pins `Even`/`Odd` and their joint elimination, built under the pin;
+`tests/refusals/mutual_relation_{negative,forward,columns}.ledger` pin the refusals. The form is
+first-order. The relation is a term former for statements, nothing quantifies over it, and its
+relation parameters are relations the caller supplies at the arity they are declared with, exactly
+as a defined predicate's are; nested relations are not written, and a relation whose clause binds a
+variable at no sort is refused with the variable named.
 
 #### The declaration forms, in one place
 
@@ -1929,7 +1951,7 @@ justification, and none adds a rule or a trusted item:
 | a stated relation | `def Countdown(k : Int) : Int decreasing Desc well-founded by Desc_wf = match k with \| nonpos => … \| succ(m) => …` | `private instance (priority := high) Countdown_well_founded : WellFoundedRelation ℤ := ⟨Datatype.Desc, Ledger.wellFounded_of_minimal (R := Datatype.Desc) Desc_wf⟩` before `def Countdown … := if k ≤ 0 then … else …`, with `termination_by (fun x : ℤ => x) k` and `decreasing_by` applying `Datatype.Desc_step` then `omega`/`ring` | the kernel checks the cited `Desc_wf` is a proved closed lemma stating the first-order minimal-element form of well-foundedness of `Desc`, then checks each call `Desc(call, arm)` from `Desc`'s clause introductions and the arm's guard facts; Lean's instance uses the same lemma through `wellFounded_of_minimal`, and its clause introduction theorem closes the same obligation, so both checkers accept the same calls and no termination prover is added |
 | a measure into a declared sort | `def Leaves(t : Tree) : Int decreasing Size(t)`, where `def Size(t : Tree) : Int = match t with \| leaf => 0 \| node(l, x, r) => 1 + Size(l) + Size(r)`, and a tuple `decreasing (Size(t), n)` or a `Max`-valued arm `1 + Max(Depth(l), Depth(r))` | `termination_by (Size t).toNat decreasing_by all_goals (first \| omega \| (dsimp only [Size]; ledger_sizes Size_nonneg))`, a tuple `termination_by ((Size t).toNat, (n).toNat)` with `decreasing_by` also unfolding `Size` and closing both positions through `ledger_sizes`, and beside `Size`'s own `def` the theorem `theorem Size_nonneg {α : Type} (t : Datatype.Tree α) : 0 ≤ Size t := by induction t with \| leaf => … \| node l ih_l x r ih_r => simp only [Size]; omega` (a conditional arm by `split_ifs <;> omega`) | the kernel unfolds the measure definition's equations at the arm and at each call, splits any conditional from another definition's unfolded equation and assumes its branch condition, and proves body nonnegativity and `Size(call) < Size(arm)` — or each tuple position lexicographically — over the residual sizes, each nonnegative by the arms; `Z` under `<` is not well-founded, so Lean's measure is the size's `toNat` and `Size_nonneg` is what makes the two the same fact — Lean's obligation is read through the same `omega` arithmetic, and no nonnegativity is assumed: it is proved from the equations |
 | a described term at a sort | `the(y, P, d)` at any first-order sort `T` with an explicit fallback `d : T`, e.g. `def Filtered(xs : Seq (Set A), S : Set (Set A)) : Seq (Set A) = the(ys, Filter(S, xs, ys), nil)`, one `def` polymorphic in `A` | `(if «the:h» : (∃ y : T, y ∈ (Set.univ : Set T) ∧ ((fun y => P) y ∧ ∀ «y#the», «y#the» ∈ (Set.univ : Set T) → ((fun y => P) «y#the» → «y#the» = y))) then Classical.choose «the:h» else d)` | the kernel reduces no description: its whole reading is `the_intro`, which requires existence and uniqueness together, so a step reads `P(the(y, P, d))` only where a premise names exactly one element; the emitted term is `Classical.choose` of that same premise where it holds and the explicit fallback `d` where it does not |
-| a quotient of a declared sort | `quotient Q(X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r`, `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the elimination `quotient_lift` emits `Quot.lift`, so no rule is an assumption |
+| a quotient of a first-order sort | `quotient Q(X = Base, R = Rel, q = map)` or `quotient Q(A, ...; X = Base, R = Rel, q = map)` with `refl:`/`symm:`/`trans:` obligations, and optionally `canon: P` with `canon_exists:`/`canon_unique:` | `def Q_setoid : Setoid Base` from the three checked obligations, then `abbrev Q := Quot Q_setoid.r` (or `abbrev Q (α : Type) : Type := Quot (@Q_setoid α).r` when the base carries sort parameters), `def map := Quot.mk Q_setoid.r`; without a canonical form `noncomputable def Q_rep := Quot.out` and `theorem Q_rep_eq := Quot.out_eq`, and with one `def Q_canon`, `theorem Q_rep_class_canon`, `noncomputable def Q_rep := Classical.choose (Q_rep_class_canon c)`, `Q_rep_eq`, `theorem Q_rep_canon := Q_canon (Q_rep c)`, `theorem Q_canon_rep : P(a) => Q_rep (map a) = a` | the three equivalence obligations and the two canonical-form obligations are checked against their canonical laws and each cited lemma must be proved, so Lean`s own `Setoid`/`Quot` carries the sort; `Q_rep`/`Q_rep_eq` are Lean`s `Quot.out`/`Quot.out_eq` without a canonical form, and with one the representative is the canonical choice from the existence obligation, pinned by the uniqueness obligation through `Quotient.exact`; the base is any first-order sort expression, its sort parameters are the quotient's, and the elimination `quotient_lift` emits `Quot.lift` at any base, so no rule is an assumption |
 | a relation | `relation R(R/2, a : S, b : S) = \| clause: … => R(…, …)`, and an indexed column `relation All(n : Nat, v : Vec(A, n)) = \| all_nil: All(Nat_zero, Vec_vnil) \| all_cons(a : A, n : Nat, v : Vec(A, n)): All(n, v) => All(Nat_succ(n), Vec_vcons(a, v))` | `inductive R {α : Type} (R : α → α → Prop) : S → S → Prop where \| clause : …`, and `inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where \| all_nil : … \| all_cons : …` | the clauses are a monotone operator on the powerset of the tuple sort — no premise negates the relation — so it has a least fixed point and the relation is that fixed point; an indexed column binds its index to the relation's earlier index columns and Lean checks the same dependent `All.rec` the elimination rule applies |
 | a definition whose equations are theorems | a measure definition's `match` arms, e.g. `def Pow(a : Int, k : Int) : Int decreasing k` | `@[simp] theorem Pow_eq_nonpos …`, `Pow_eq_succ_pos …`, `Pow_eq_succ …`, `Pow_eq_zero …` beside the `def` | the kernel accepts the equations by the arm's reduction under the proved measure descent; Lean's equation compiler cannot close an `Int`-exponent recursion by `rfl`, so the emitter writes the same equations as `@[simp]` theorems, each proved from the accepted `def`, and the translation re-reads every emitted statement and cited fact through them; Lean proves no equation the kernel did not already accept, and the two checkers agree equation for equation |
 
@@ -2879,6 +2901,12 @@ Each of these is a refusal with a message, not a silent pass:
 | a citation whose arguments fix no sort for a carrier its signature names | `<lemma> is declared over `<A>`, and no argument of this citation fixes it: write the argument whose sort is <A>'s` |
 | an argument whose sort contradicts the carrier an earlier argument fixed | `<lemma>'s parameter <p> is declared <sort>, and the argument is <sort>` |
 | a `relation_induction` given written at the declaration's own sorts | `the given for <name>'s clause <i> is <the given the rule built>, and the step says <the given the line states>` |
+| a mutual relation clause assuming a relation not as an application (`mutual_relation_negative`) | `<name>'s clause <clause> assumes `<premise>`, and a relation recurs only as a premise of its own or a mutual relation's application` |
+| a one-way relation reference outside a mutual block (`mutual_relation_forward`) | `<name>'s clause <clause> assumes `<premise>`, and a relation recurs only as a premise of its own application` |
+| a mutual block whose relations state different columns (`mutual_relation_columns`) | `<first> and <second> state different columns, and a mutual block states one column shape` |
+| a quotient whose base mentions an open sort parameter not in its parameter list (`quotient_base_parameter`) | `<q>'s base <sort> writes <parameter>, and <parameter> is no parameter of <q>: a quotient base's open parameters are written before the semicolon` |
+| a quotient whose malformed base applies a declared sort at the wrong parameter count (`quotient_base_malformed`) | `<q>'s base <sort> applies <name> to <n> sort argument(s), and <name> takes <m>` |
+| a quotient relation whose column is at another sort than the base (`quotient_base_column`) | `<rel>'s column <column> is <sort>, and a quotient relation's column <i> is written at <base>` |
 | an indexed relation column whose index names no earlier column (`relation_index_undetermined`) | `<r>'s column <c> is written at <sort>, whose index `<t>` names <v>, and <v> is no earlier column of <r>: an indexed column's index is one of the relation's own columns` |
 | a relation clause whose indexed column value has another index (`relation_index_wrong`) | `<r>'s clause <c> closes at `<value>`, which is <sort>, and its column <col> is written at <sort>: the value's index does not match the clause's index` |
 | a `fold` over a sort that is neither a sequence nor a declared container | `fold reads <sort>, and <sort> is no declared container: a fold folds a sequence or a declared sort with one base constructor and one payload constructor` |
