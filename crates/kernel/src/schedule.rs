@@ -1365,6 +1365,7 @@ fn names_of(data: &Data) -> Vec<Name> {
 fn quotient_names(quotient: &ast::Quotient) -> Vec<Name> {
     let info = QuotientInfo {
         name: quotient.name.clone(),
+        params: quotient.params.clone(),
         base: quotient.base.clone(),
         relation: quotient.relation.clone(),
         map: quotient.map.clone(),
@@ -1489,7 +1490,7 @@ fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
         }
         Decl::Quotient(quotient) => {
             let mut held = BTreeSet::new();
-            held.insert(quotient.base.clone());
+            sort_names(&quotient.base, &mut held);
             held.insert(quotient.relation.clone());
             let mut obligations = vec![&quotient.refl, &quotient.symm, &quotient.trans];
             if let Some(canon) = &quotient.canon {

@@ -910,6 +910,7 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
             match env.declare_quotient(
                 &QuotientInfo {
                     name: quotient.name.clone(),
+                    params: quotient.params.clone(),
                     base: quotient.base.clone(),
                     relation: quotient.relation.clone(),
                     map: quotient.map.clone(),
@@ -1080,18 +1081,22 @@ impl Checker {
             site: site.clone(),
             reason,
         };
-        let Some(data) = self.env.datatype(&quotient.base) else {
-            return Err(refused(format!(
-                "{} names {} as its base, and {} is no declared sort",
-                quotient.name, quotient.base, quotient.base
-            )));
-        };
-        if !data.params.is_empty() {
-            return Err(refused(format!(
-                "{} quotients {}, which takes parameters, and a quotient base is a parameterless sort",
-                quotient.name, quotient.base
-            )));
+        let mut parameters = BTreeSet::new();
+        for parameter in &quotient.params {
+            if !parameters.insert(parameter.clone()) {
+                return Err(refused(format!(
+                    "{parameter} is a parameter twice, and a name is one thing"
+                )));
+            }
         }
+        validate_quotient_base(
+            &quotient.name,
+            &quotient.base,
+            &quotient.params,
+            &self.env,
+            &mut self.sorts,
+        )
+        .map_err(&refused)?;
         let Some(shape) = self.env.relation(&quotient.relation) else {
             return Err(refused(format!(
                 "{} names {} as its relation, and {} is no declared relation",
@@ -1112,8 +1117,7 @@ impl Checker {
             )));
         }
         for (index, (column, sort)) in shape.columns.iter().enumerate() {
-            let wanted = SortName::Opaque(quotient.base.clone());
-            if *sort != wanted {
+            if *sort != quotient.base {
                 return Err(refused(format!(
                     "{}'s column {column} is {sort}, and a quotient relation's column {} is written at {}",
                     quotient.relation,
@@ -1145,6 +1149,7 @@ impl Checker {
         }
         let info = QuotientInfo {
             name: quotient.name.clone(),
+            params: quotient.params.clone(),
             base: quotient.base.clone(),
             relation: quotient.relation.clone(),
             map: quotient.map.clone(),
@@ -1181,11 +1186,7 @@ impl Checker {
         }
         let body = self.env.normalize(&predicate.at_hole()).map_err(&refused)?;
         let mut scope = Scope::default();
-        scope.bind(
-            CANON_HOLE.to_owned(),
-            self.env
-                .sort_of_name(&SortName::Opaque(quotient.base.clone())),
-        );
+        scope.bind(CANON_HOLE.to_owned(), self.env.sort_of_name(&quotient.base));
         let mut recorded = Recorded::default();
         well_sorted(&body, &scope, &self.env, &mut self.sorts, &mut recorded).map_err(
             |reason| {
@@ -1214,8 +1215,8 @@ impl Checker {
             },
             reason,
         };
-        let normalized = self.env.normalize(canonical).map_err(&refused)?;
-        let stated = self.env.normalize(&held.statement).map_err(&refused)?;
+        let normalized = quotient_rows(&self.env.normalize(canonical).map_err(&refused)?);
+        let stated = quotient_rows(&self.env.normalize(&held.statement).map_err(&refused)?);
         if canonical_formula(&stated) != canonical_formula(&normalized) {
             return Err(refused(format!(
                 "{}'s {kind} obligation is `{canonical}`, and the declaration states `{}`",
@@ -1234,7 +1235,7 @@ impl Checker {
                 quotient.name, held.lemma
             )));
         }
-        let proved = self.env.normalize(&signature.prove).map_err(&refused)?;
+        let proved = quotient_rows(&self.env.normalize(&signature.prove).map_err(&refused)?);
         if canonical_formula(&proved) != canonical_formula(&normalized) {
             return Err(refused(format!(
                 "{}'s {kind} obligation is `{canonical}`, and {} proves `{}`",
@@ -2796,6 +2797,119 @@ fn walk_term(
         | Term::Seq(_)
         | Term::Nil => Ok(()),
     }
+}
+
+/// Read a quotient base sort: every free sort parameter it names must be one of the quotient's own
+/// parameters, and every applied sort is a declared sort at its own parameter count.
+fn validate_quotient_base(
+    name: &str,
+    base: &SortName,
+    params: &[Name],
+    env: &Env,
+    sorts: &mut Sorts,
+) -> Result<(), String> {
+    for parameter in env.sort_parameters(std::iter::once(base)) {
+        if !params.contains(&parameter) {
+            return Err(format!(
+                "{name}'s base {base} writes {parameter}, and {parameter} is no parameter of \
+                 {name}: a quotient base's open parameters are written before the semicolon"
+            ));
+        }
+    }
+    fn check(
+        name: &str,
+        base: &SortName,
+        sort: &SortName,
+        params: &[Name],
+        env: &Env,
+        sorts: &mut Sorts,
+    ) -> Result<(), String> {
+        match sort {
+            SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
+                Ok(())
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => {
+                check(name, base, inner, params, env, sorts)
+            }
+            SortName::Product(left, right) => {
+                check(name, base, left, params, env, sorts)?;
+                check(name, base, right, params, env, sorts)
+            }
+            SortName::Opaque(held) => {
+                if params.contains(held) || env.is_carrier(held) || env.datatype(held).is_some() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{name}'s base {base} writes {held}, and no sort is declared by {held}"
+                    ))
+                }
+            }
+            SortName::Applied(head, arguments) | SortName::Indexed(head, arguments, _) => {
+                if params.contains(head) {
+                    return Err(format!(
+                        "{name}'s base {base} applies {head}, and {head} is a sort parameter, which \
+                         takes no argument"
+                    ));
+                }
+                let Some(data) = env.datatype(head) else {
+                    return Err(format!(
+                        "{name}'s base {base} applies {head}, and {head} is no declared sort"
+                    ));
+                };
+                if arguments.len() != data.params.len() {
+                    return Err(format!(
+                        "{name}'s base {base} applies {head} to {} sort argument(s), and {head} \
+                         takes {}",
+                        arguments.len(),
+                        data.params.len()
+                    ));
+                }
+                for argument in arguments {
+                    check(name, base, argument, params, env, sorts)?;
+                }
+                if let SortName::Indexed(_, _, terms) = sort {
+                    if terms.len() != data.term_arity() {
+                        return Err(format!(
+                            "{name}'s base {base} applies {head} to {} value argument(s), and {head} \
+                             takes {}",
+                            terms.len(),
+                            data.term_arity()
+                        ));
+                    }
+                    let mut parameters: Vec<&ast::IndexParam> =
+                        data.value_params.iter().chain(&data.indices).collect();
+                    let _ = &mut parameters;
+                    let mut local = sorts.clone();
+                    for (position, term) in terms.iter().enumerate() {
+                        let found = sort_of(term, &Scope::default(), env, &mut local, &mut Quiet)
+                            .map_err(|reason| {
+                            format!("{}'s base {base} writes {term}: {reason}", name)
+                        })?;
+                        let parameter = data
+                            .value_params
+                            .get(position)
+                            .or_else(|| data.indices.get(position - data.value_params.len()))
+                            .expect("the term count matched the declaration");
+                        let expected = env.sort_of_name(&parameter.sort);
+                        local.unify(&found, &expected).map_err(|_| {
+                            format!(
+                                "{name}'s base {base} writes {term} at {found}, and {head}'s \
+                                 parameter {} is written at {}",
+                                parameter.name, parameter.sort
+                            )
+                        })?;
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+    check(name, base, base, params, env, sorts)
+}
+
+/// Row words inside a quotient obligation: `List2(Int)` and `List2(Z)` name one sort constant.
+fn quotient_rows(formula: &Formula) -> Formula {
+    crate::subst::substitute(formula, "Int", &Term::Ints, &mut Fresh::default())
 }
 
 #[cfg(test)]

@@ -8,7 +8,8 @@ use ast::{Atom, Bind, Formula, Name, Param, Relation, SortName, Term};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotientInfo {
     pub name: Name,
-    pub base: Name,
+    pub params: Vec<Name>,
+    pub base: SortName,
     pub relation: Name,
     pub map: Name,
 }
@@ -43,12 +44,22 @@ impl QuotientInfo {
 
     /// The sort the class map returns.
     pub fn sort(&self) -> SortName {
-        SortName::Opaque(self.name.clone())
+        if self.params.is_empty() {
+            SortName::Opaque(self.name.clone())
+        } else {
+            SortName::Applied(
+                self.name.clone(),
+                self.params
+                    .iter()
+                    .map(|param| SortName::Opaque(param.clone()))
+                    .collect(),
+            )
+        }
     }
 
     /// The sort of the base elements.
     pub fn base_sort(&self) -> SortName {
-        SortName::Opaque(self.base.clone())
+        self.base.clone()
     }
 
     /// The law fact's statement: `(q(a) = q(b) => R(a, b)) && (R(a, b) => q(a) = q(b))`.
@@ -133,8 +144,8 @@ impl QuotientInfo {
 }
 
 /// The sort set constant a quantifier over a declared sort ranges over.
-fn base_set(base: &str) -> Term {
-    Term::Var(base.to_owned())
+fn base_set(base: &SortName) -> Term {
+    ast::sort::constant(base)
 }
 
 /// The canonical-form obligation a quotient supplies: the predicate, a definition read at
@@ -166,7 +177,7 @@ impl CanonInfo {
 }
 
 /// The canonical formula of one equivalence obligation, in terms of the relation and base sort.
-pub fn obligation(kind: &str, base: &str, relation: &str) -> Formula {
+pub fn obligation(kind: &str, base: &SortName, relation: &str) -> Formula {
     let call = |a: &str, b: &str| {
         Formula::Atom(Atom::Call(
             relation.to_owned(),
@@ -208,7 +219,7 @@ pub fn obligation(kind: &str, base: &str, relation: &str) -> Formula {
 /// The canonical formula of one canonical-form obligation, in terms of the relation, the base sort
 /// and the predicate: the existence, that every base element is related to a canonical one, and the
 /// uniqueness, that two related canonical elements are one.
-pub fn canon_obligation(kind: &str, base: &str, relation: &str, canon: &CanonInfo) -> Formula {
+pub fn canon_obligation(kind: &str, base: &SortName, relation: &str, canon: &CanonInfo) -> Formula {
     let related = |a: &str, b: &str| {
         Formula::Atom(Atom::Call(
             relation.to_owned(),
@@ -260,7 +271,7 @@ pub fn canon_obligation(kind: &str, base: &str, relation: &str, canon: &CanonInf
 }
 
 /// Whether a declared relation has exactly two value columns, both at the declared sort `base`.
-pub fn relation_on(relation: &Relation, base: &str) -> Result<(), String> {
+pub fn relation_on(relation: &Relation, base: &SortName) -> Result<(), String> {
     let columns = relation.columns();
     if columns.len() != 2 {
         return Err(format!(
@@ -270,9 +281,8 @@ pub fn relation_on(relation: &Relation, base: &str) -> Result<(), String> {
         ));
     }
     for (index, (column, sort)) in columns.iter().enumerate() {
-        let wanted = SortName::Opaque(base.to_owned());
         match sort {
-            Some(sort) if *sort == &wanted => {}
+            Some(sort) if *sort == base => {}
             Some(sort) => {
                 return Err(format!(
                     "{}'s column {column} is {sort}, and a quotient relation's column {} is written at {base}",

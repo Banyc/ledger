@@ -1781,3 +1781,32 @@ fn mutual_relations_check_as_one_block_and_eliminate_together() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A quotient over any first-order base sort: built-in, set, sequence, product, applied declared
+/// sort, value-parameterized sort at concrete arguments, and a parameterized quotient sort `Q(A)`
+/// with a concrete `quotient_lift` over a `List2` base.
+#[test]
+fn quotients_over_first_order_base_sorts_check_with_their_laws() {
+    let file = tree("data/quotient_bases.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   List2",
+        "ok   data   BoxV",
+        "ok   quot   IntMod",
+        "ok   quot   SetMod",
+        "ok   quot   SeqMod",
+        "ok   quot   ProdMod",
+        "ok   quot   ListMod",
+        "ok   quot   BoxMod",
+        "ok   quot   Q",
+        "ok   lemma Gen_q_self",
+        "ok   lemma Seq_rep_self",
+        "ok   lemma Lifted_const",
+        "ok   lemma Box_q_self",
+        "ok   lemma Box_rep_self",
+        "43 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

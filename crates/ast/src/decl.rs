@@ -2191,7 +2191,8 @@ impl Display for Function {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Quotient {
     pub name: Name,
-    pub base: Name,
+    pub params: Vec<Name>,
+    pub base: SortName,
     pub relation: Name,
     pub map: Name,
     pub refl: QuotientObligation,
@@ -2227,8 +2228,13 @@ impl Display for Quotient {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "quotient {}(X = {}, R = {}, q = {})\n  refl: {} by {}\n  symm: {} by {}\n  trans: {} by {}",
+            "quotient {}{}X = {}, R = {}, q = {})\n  refl: {} by {}\n  symm: {} by {}\n  trans: {} by {}",
             self.name,
+            if self.params.is_empty() {
+                "(".to_owned()
+            } else {
+                format!("({}; ", self.params.join(", "))
+            },
             self.base,
             self.relation,
             self.map,
@@ -4559,9 +4565,14 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
         }
         Decl::Alias(alias) => normalize_sort(&mut alias.target, shape),
         Decl::Quotient(quotient) => {
+            normalize_sort(&mut quotient.base, shape);
             normalize_formula(&mut quotient.refl.statement, shape);
             normalize_formula(&mut quotient.symm.statement, shape);
             normalize_formula(&mut quotient.trans.statement, shape);
+            if let Some(canon) = &mut quotient.canon {
+                normalize_formula(&mut canon.exists.statement, shape);
+                normalize_formula(&mut canon.unique.statement, shape);
+            }
         }
         Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
     }

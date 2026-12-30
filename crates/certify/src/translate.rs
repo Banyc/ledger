@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ast::{Atom, Formula, Justification, Name, Ratio, SortName, Term};
 use kernel::env::{Env, Recorded};
+use kernel::quotient::QuotientInfo;
 use kernel::sort::{Nils, Scope, Sort, Sorts};
 
 /// The Lean constant a name is, when Lean already defines the relation: `Perm` is `List.Perm`, so no
@@ -51,6 +52,17 @@ impl Collected {
         self.opaque.insert(name.clone(), index);
         self.types.insert(index);
         index
+    }
+
+    /// The type variable already bound to a sort name, when one is.
+    pub fn opaque_index(&self, name: &str) -> Option<u32> {
+        self.opaque.get(name).copied()
+    }
+
+    /// Bind a sort name to a type variable already in the declaration.
+    pub fn bind_opaque(&mut self, name: &Name, index: u32) {
+        self.opaque.entry(name.clone()).or_insert(index);
+        self.types.insert(index);
     }
 
     /// The sort each argument of a predicate parameter is applied at, if it is applied at all.
@@ -687,8 +699,13 @@ impl<'a> Ctx<'a> {
                 let map = self
                     .env
                     .quotient_of_map(name)
+                    .cloned()
                     .expect("the class map is declared");
-                let base = Sort::Opaque(map.base.clone());
+                let actual = fields
+                    .first()
+                    .and_then(|argument| self.recorded.term(argument, self.sorts))
+                    .unwrap_or_else(|| self.env.sort_of_name(&map.base));
+                let base = self.quotient_base_sort(&map, &actual);
                 let mut text = self.spell(name);
                 for argument in fields {
                     text.push_str(&self.argument(argument, &base)?);
@@ -699,8 +716,12 @@ impl<'a> Ctx<'a> {
                 let representative = self
                     .env
                     .quotient_of_rep(name)
+                    .cloned()
                     .expect("the representative is declared");
-                let class = Sort::Opaque(representative.name.clone());
+                let class = fields
+                    .first()
+                    .and_then(|argument| self.recorded.term(argument, self.sorts))
+                    .unwrap_or_else(|| self.env.sort_of_name(&representative.sort()));
                 let mut text = self.spell(name);
                 for argument in fields {
                     text.push_str(&self.argument(argument, &class)?);
@@ -1839,10 +1860,29 @@ impl<'a> Ctx<'a> {
             Some(data) => format!("{}.{}", self.datatypes(name), data.emitted_name()),
             None => self.spell(name),
         };
+        let parameters: Vec<Name> = self
+            .env
+            .datatype(name)
+            .map(|data| data.params.clone())
+            .or_else(|| self.env.quotient(name).map(|info| info.params.clone()))
+            .unwrap_or_default();
         let mut text = head;
-        for argument in arguments {
+        for (position, argument) in arguments.iter().enumerate() {
             text.push(' ');
-            text.push_str(&self.sort_argument(argument)?);
+            if let (Sort::Var(index), Some(parameter)) =
+                (self.sorts.find(argument), parameters.get(position))
+            {
+                let bound = match self.collected.opaque_index(parameter) {
+                    Some(bound) => bound,
+                    None => {
+                        self.collected.bind_opaque(parameter, index);
+                        index
+                    }
+                };
+                text.push_str(&format!("α{bound}"));
+            } else {
+                text.push_str(&self.sort_argument(argument)?);
+            }
         }
         Ok(text)
     }
@@ -1854,6 +1894,7 @@ impl<'a> Ctx<'a> {
         let parameters = match self.env.datatype(name) {
             Some(data) => Some((data.emitted_name().to_owned(), data.params.clone())),
             None if self.env.datatype_parameter(name) => Some((String::new(), vec![name.clone()])),
+            None if !self.env.is_carrier(name) => Some((String::new(), vec![name.clone()])),
             None => None,
         };
         let Some((head, parameters)) = parameters else {
@@ -2095,6 +2136,22 @@ impl<'a> Ctx<'a> {
         self.recorded
             .term(term, self.sorts)
             .ok_or_else(|| format!("the elaboration recorded no sort for `{term}`"))
+    }
+
+    /// The quotient base sort instantiated from the argument's actual base sort.
+    fn quotient_base_sort(&mut self, info: &QuotientInfo, actual: &Sort) -> Sort {
+        let formal = self.env.sort_of_name(&info.base);
+        if info.params.is_empty() {
+            return formal;
+        }
+        let mut bound = BTreeMap::new();
+        let mut trial = self.sorts.clone();
+        if kernel::function::match_formal(&formal, actual, &info.params, &mut bound, &mut trial)
+            .is_err()
+        {
+            return formal;
+        }
+        kernel::function::substitute_sort(&formal, &bound, &info.params)
     }
 
     /// The sort the elaboration embedded a relation's operands at.

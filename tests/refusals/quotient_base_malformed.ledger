@@ -1,0 +1,10 @@
+# A malformed quotient base sort: `List2` takes one sort parameter, and this base supplies two.
+data List2(A) = nil | cons(A, List2(A))
+
+relation SameList(a : List2(Int), b : List2(Int)) =
+  | any(a : List2(Int), b : List2(Int)): SameList(a, b)
+
+quotient Q(X = List2(Int, Int), R = SameList, q = Q_q)
+  refl: all a in List2(Z): SameList(a, a) by SameList_any
+  symm: all a in List2(Z): all b in List2(Z): SameList(a, b) => SameList(b, a) by SameList_any
+  trans: all a in List2(Z): all b in List2(Z): all c in List2(Z): SameList(a, b) && SameList(b, c) => SameList(a, c) by SameList_any

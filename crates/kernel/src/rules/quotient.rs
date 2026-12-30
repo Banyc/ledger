@@ -3,8 +3,8 @@
 
 use ast::{Atom, Bind, Formula, Term};
 
-use super::{Facts, same};
-use crate::subst::{Fresh, substitute_term};
+use super::Facts;
+use crate::subst::{Fresh, substitute, substitute_term};
 
 /// Read an equality `q(a) = q(x)` of class-map applications, returning the map, the outer
 /// representative variable, the description's own variable, and whether the written order is
@@ -76,14 +76,22 @@ pub fn quotient_lift(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Stri
     let quotient = facts
         .quotient_of_map(&map)
         .ok_or_else(|| format!("{map} is no quotient class map"))?;
-    match facts.normalize_term(&inner.set)? {
-        Term::Opaque(name) | Term::Var(name) if name == quotient.base => {}
-        _ => {
-            return Err(format!(
-                "quotient_lift's description ranges over {}, and `{}` is another set",
-                quotient.base, inner.set
-            ));
-        }
+    let Some((actual_base, actual_set)) =
+        facts.quotient_base(&quotient.base, &quotient.params, &inner.set)?
+    else {
+        return Err(format!(
+            "quotient_lift's description ranges over {}, and `{}` is another set",
+            quotient.base, inner.set
+        ));
+    };
+    let rows = |term: &Term| substitute_term(term, "Int", &Term::Ints, &mut Fresh::default());
+    let found = facts.normalize_term(&inner.set)?;
+    let expected = facts.normalize_term(&actual_set)?;
+    if crate::subst::canonical(&rows(&found)) != crate::subst::canonical(&rows(&expected)) {
+        return Err(format!(
+            "quotient_lift's description ranges over {}, and `{}` is another set",
+            actual_base, inner.set
+        ));
     }
     let other_text = other.to_string();
     let Formula::Atom(Atom::Eq(left, right)) = other else {
@@ -130,18 +138,23 @@ pub fn quotient_lift(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Stri
     let equal = Formula::Atom(Atom::Eq(at_u, at_v));
     let respect = Formula::All(Bind {
         var: u,
-        set: Term::Var(quotient.base.clone()),
+        set: actual_set.clone(),
         body: Formula::All(Bind {
             var: v,
-            set: Term::Var(quotient.base.clone()),
+            set: actual_set.clone(),
             body: Formula::Imply(related.boxed(), equal.boxed()).boxed(),
         })
         .boxed(),
     });
-    same(
-        facts,
-        &respect,
-        facts.reference(0)?,
-        "the respect condition for the term family",
-    )
+    let expected = facts.elaborate(&respect)?;
+    let given = facts.elaborate(facts.reference(0)?)?;
+    let rows = |formula: &Formula| substitute(formula, "Int", &Term::Ints, &mut Fresh::default());
+    if crate::subst::canonical_formula(&rows(&expected))
+        != crate::subst::canonical_formula(&rows(&given))
+    {
+        return Err(format!(
+            "the respect condition for the term family is `{expected}`, and the step says `{given}`"
+        ));
+    }
+    Ok(())
 }

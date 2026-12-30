@@ -2857,7 +2857,12 @@ impl Walk<'_> {
         };
         let (_recorded_rhs, out_sort) = self.sorted(number, rhs)?;
         let out_sort = self.sorts.find(&out_sort);
-        let base_sort = Sort::Opaque(info.base.clone());
+        let base_sort = self
+            .scopes
+            .get(&number)
+            .and_then(|scope| scope.sort(&a))
+            .cloned()
+            .unwrap_or_else(|| self.env.sort_of_name(&info.base));
         let mut template_scope = self
             .scopes
             .get(&number)
@@ -2876,38 +2881,84 @@ impl Walk<'_> {
         let q_a_text = format!("{map_lean} {a}");
         let q_x_text = format!("{map_lean} {x}");
         let q_b_text = format!("{map_lean} b");
-        let (base_type, out_type, fx_text) = {
+        let class_sort = if info.params.is_empty() {
+            Sort::Opaque(info.name.clone())
+        } else {
+            let mut bound = BTreeMap::new();
+            let _ = kernel::function::match_formal(
+                &self.env.sort_of_name(&info.base),
+                &base_sort,
+                &info.params,
+                &mut bound,
+                self.sorts,
+            );
+            let arguments = info
+                .params
+                .iter()
+                .map(|parameter| {
+                    bound
+                        .get(parameter)
+                        .cloned()
+                        .unwrap_or_else(|| Sort::Opaque(parameter.clone()))
+                })
+                .collect();
+            Sort::Applied(info.name.clone(), arguments)
+        };
+        let (base_type, class_type, out_type, fx_text) = {
             let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
             ctx.qualify(self.named);
             let base_type = ctx.sort(&base_sort)?;
+            let class_type = ctx.sort(&class_sort)?;
             let out_type = ctx.sort(&out_sort)?;
             let fx = ctx.term(&template, &out_sort)?;
-            (base_type, out_type, fx)
+            (base_type, class_type, out_type, fx)
         };
         let held = self.name(refs, 0)?;
-        let info_name = info.name.clone();
         let hq = if forward {
             "hq".to_owned()
         } else {
             "hq.symm".to_owned()
         };
+        let seq_base = translate::typed_binder(&base_sort);
+        let atom = |text: &str| {
+            if text.contains(' ') {
+                format!("({text})")
+            } else {
+                text.to_owned()
+            }
+        };
+        let base_atom = atom(&base_type);
+        let class_atom = atom(&class_type);
+        let out_atom = atom(&out_type);
+        let set_base = format!("Set {base_atom}");
+        let set_out = format!("Set {out_atom}");
         let lines = vec![
-            format!("let f : {base_type} → {out_type} := fun {x} : {base_type} => {fx_text}"),
+            format!("let f : {base_atom} → {out_atom} := fun {x} : {base_atom} => {fx_text}"),
             format!(
-                "have hresp : ∀ b, b ∈ (Set.univ : Set {base_type}) → {q_a_text} = {q_b_text} → f {a} = f b := by"
+                "have hresp : ∀ b, b ∈ (Set.univ : {set_base}) → {q_a_text} = {q_b_text} → f {a} = f b := by"
             ),
             "  intro b hb hq".to_owned(),
-            format!("  exact {held} {a} (by simp) b hb (Quotient.exact {hq})"),
+            if seq_base {
+                format!("  exact {held} {a} b (Quotient.exact {hq})")
+            } else {
+                format!("  exact {held} {a} (by simp) b hb (Quotient.exact {hq})")
+            },
+            if seq_base {
+                format!(
+                    "let g : {class_atom} → {out_atom} := Quot.lift f (fun x y hxy => {held} x y hxy)"
+                )
+            } else {
+                format!(
+                    "let g : {class_atom} → {out_atom} := Quot.lift f (fun x y hxy => {held} x (by simp) y (by simp) hxy)"
+                )
+            },
+            format!("have hthe : ∃ y : {out_atom}, y ∈ (Set.univ : {set_out}) ∧"),
             format!(
-                "let g : {info_name} → {out_type} := Quot.lift f (fun x y hxy => {held} x (by simp) y (by simp) hxy)"
+                "  ((∃ x : {base_atom}, x ∈ (Set.univ : {set_base}) ∧ ({q_a_text} = {q_x_text} ∧ y = f {x})) ∧"
             ),
-            format!("have hthe : ∃ y : {out_type}, y ∈ (Set.univ : Set {out_type}) ∧"),
+            format!("   (∀ y2 : {out_atom}, y2 ∈ (Set.univ : {set_out}) →"),
             format!(
-                "  ((∃ x : {base_type}, x ∈ (Set.univ : Set {base_type}) ∧ ({q_a_text} = {q_x_text} ∧ y = f {x})) ∧"
-            ),
-            format!("   (∀ y2 : {out_type}, y2 ∈ (Set.univ : Set {out_type}) →"),
-            format!(
-                "     ((∃ x : {base_type}, x ∈ (Set.univ : Set {base_type}) ∧ ({q_a_text} = {q_x_text} ∧ y2 = f {x})) → y2 = y))) := by"
+                "     ((∃ x : {base_atom}, x ∈ (Set.univ : {set_base}) ∧ ({q_a_text} = {q_x_text} ∧ y2 = f {x})) → y2 = y))) := by"
             ),
             format!("  refine ⟨g ({q_a_text}), by simp, ?_⟩"),
             format!("  refine ⟨⟨{a}, by simp, rfl, rfl⟩, ?_⟩"),

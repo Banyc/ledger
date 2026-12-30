@@ -138,9 +138,14 @@ fn names(
                 }
             }
             Decl::Quotient(quotient) => {
+                sort_name(&mut quotient.base, replace)?;
                 formula(&mut quotient.refl.statement, replace)?;
                 formula(&mut quotient.symm.statement, replace)?;
                 formula(&mut quotient.trans.statement, replace)?;
+                if let Some(canon) = &mut quotient.canon {
+                    formula(&mut canon.exists.statement, replace)?;
+                    formula(&mut canon.unique.statement, replace)?;
+                }
             }
             Decl::Alias(alias) => {
                 sort_name(&mut alias.target, replace)?;

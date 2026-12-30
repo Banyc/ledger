@@ -3195,7 +3195,7 @@ fn an_index_at_a_declared_carrier_emits_its_inductives_and_laws() {
         "theorem TwoB_apart",
         "theorem TwoB_keep_left",
         "(Datatype.Bad.c : Datatype.Bad α8 (j))",
-        "(Datatype.EqB.refl : Datatype.EqB α17 (k) (k))",
+        "(Datatype.EqB.refl : Datatype.EqB α15 (k) (k))",
         "(Datatype.TwoB.left x : Datatype.TwoB α25 (k))",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -3318,6 +3318,61 @@ fn the_mutual_relation_fixture_builds_in_lean() {
         "inductive Odd : Datatype.Nat → Prop where",
         "theorem Even_refl ",
         "And.intro",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// A quotient over a first-order base emits `Quot`/`Setoid` at each base sort, parameterizes `Q` by
+/// its base sort parameter, and emits `Quot.lift` for a `List2` description.
+#[test]
+fn quotients_over_first_order_base_sorts_emit_their_lean_types() {
+    let scratch = Scratch::new("quotient-bases-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/quotient_bases.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the quotient-bases fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("quotient_bases.lean")).expect("the module is written");
+    for line in [
+        "def IntMod_setoid : Setoid ℤ where",
+        "abbrev IntMod : Type := Quot IntMod_setoid.r",
+        "def SetMod_setoid : Setoid (Set ℤ) where",
+        "def SeqMod_setoid : Setoid (List ℤ) where",
+        "def ProdMod_setoid : Setoid (ℤ × ℚ) where",
+        "def ListMod_setoid : Setoid (Datatype.List2 ℤ) where",
+        "def BoxMod_setoid : Setoid (Datatype.BoxV ℤ (3)) where",
+        "def Q_setoid {α",
+        ": Setoid (List α",
+        "abbrev Q (α",
+        ") : Type := Quot (@Q_setoid α",
+        "def Gen_q {α",
+        "theorem Q_q_eq {α",
+        "let g : ListMod → ℤ := Quot.lift f",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The quotient-bases fixture builds under the pin: every base sort's quotient, the parameterized
+/// `Q`, and both lift descriptions typecheck.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_bases_fixture_builds_in_lean() {
+    let scratch = Scratch::new("quotient-bases-lean");
+    let (_, module) = certified_direct(&scratch, "quotient_bases.ledger", "quotient_bases");
+    for line in [
+        "def IntMod_setoid : Setoid ℤ where",
+        "def SetMod_setoid : Setoid (Set ℤ) where",
+        "def SeqMod_setoid : Setoid (List ℤ) where",
+        "def ProdMod_setoid : Setoid (ℤ × ℚ) where",
+        "def ListMod_setoid : Setoid (Datatype.List2 ℤ) where",
+        "def BoxMod_setoid : Setoid (Datatype.BoxV ℤ (3)) where",
+        "abbrev Q (α",
+        "theorem Q_q_eq {α",
+        "let g : ListMod → ℤ := Quot.lift f",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

@@ -269,6 +269,38 @@ impl Facts<'_> {
         crate::env::sorted_constant(term, self.scope, self.env, self.sorts)
     }
 
+    /// The base sort a quotient_lift description ranges over, and the set constant it names.
+    pub fn quotient_base(
+        &self,
+        base: &SortName,
+        parameters: &[Name],
+        set: &Term,
+    ) -> Result<Option<(SortName, Term)>, String> {
+        let shallow = self.env.normalize_term_shallow(set)?;
+        let mut sorts = self.sorts.clone();
+        let found = crate::env::sort_of(&shallow, self.scope, self.env, &mut sorts, &mut Quiet)?;
+        let found = sorts.settle(&found);
+        let element = sorts.as_set(&found)?;
+        let wanted = self.env.sort_of_name(base);
+        let mut bound = std::collections::BTreeMap::new();
+        crate::function::match_formal(&wanted, &element, parameters, &mut bound, &mut sorts)?;
+        for parameter in parameters {
+            if !bound
+                .get(parameter)
+                .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+            {
+                return Err(format!(
+                    "the quotient base is written over `{parameter}`, and the set fixes it nowhere"
+                ));
+            }
+        }
+        let lookup = |name: &str| self.env.datatype(name).map(|data| data.params.as_slice());
+        let Some(name) = crate::env::sort_name_of(&element, &lookup) else {
+            return Ok(None);
+        };
+        Ok(Some((name.clone(), ast::sort::constant(&name))))
+    }
+
     /// The names the enclosing scope binds, so a schema argument can tell its hole, which the
     /// induction variable occupies, from a name the enclosing context fixes.
     pub fn bound(&self) -> BTreeSet<Name> {

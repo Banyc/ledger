@@ -18,7 +18,7 @@ use kernel::check;
 use kernel::env::{Env, Quiet, Recorded, bind_params};
 use kernel::quotient::{CANON_HOLE, CanonInfo, QuotientInfo};
 use kernel::schedule;
-use kernel::sort::{Scope, Sorts};
+use kernel::sort::{Scope, Sort, Sorts};
 use kernel::{Refusal, Site};
 
 use crate::translate::{self, Collected, Ctx};
@@ -1452,40 +1452,81 @@ fn refusals(ordered: &schedule::Order, gated: &[Option<String>]) -> Vec<Option<S
 /// A quotient: Lean`s `Quot`/`Setoid` from the checked obligations, the class map, and a
 /// representative that is `Quot.out` or, with a canonical form, the canonical choice pinned by
 /// the declaration`s two canonical-form laws.
+struct QuotientShape<'a> {
+    base_type: &'a str,
+    relation: &'a str,
+    param_binders: &'a [String],
+    binders: &'a [String],
+    typed_base: bool,
+}
+
 fn quotient_text(
     quotient: &ast::Quotient,
     info: &QuotientInfo,
     canon: Option<&CanonInfo>,
     predicate: Option<&str>,
     named: &BTreeMap<Name, String>,
+    shape: &QuotientShape,
 ) -> String {
-    let base_type = format!(
-        "{}.{}",
-        datatype_block(named, &quotient.base),
-        quotient.base
-    );
-    let relation = format!(
-        "{}.{}",
-        datatype_block(named, &quotient.relation),
-        quotient.relation
-    );
+    let base_type = shape.base_type;
+    let relation = shape.relation;
+    let param_binders = shape.param_binders;
+    let binders = shape.binders;
+    let typed_base = shape.typed_base;
     let lemma = |name: &str| named.get(name).cloned().unwrap_or_else(|| name.to_owned());
     let name = &quotient.name;
     let q = &quotient.map;
     let refl = lemma(&quotient.refl.lemma);
     let symm = lemma(&quotient.symm.lemma);
     let trans = lemma(&quotient.trans.lemma);
+    let bind_names: Vec<String> = binders
+        .iter()
+        .map(|held| held.split(':').next().unwrap_or(held).trim().to_owned())
+        .collect();
+    let implicit = if binders.is_empty() {
+        String::new()
+    } else {
+        format!(" {{{}}}", binders.join("} {"))
+    };
+    let explicit = if param_binders.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " {}",
+            param_binders
+                .iter()
+                .map(|held| format!("({held} : Type)"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    };
+    let type_application = if param_binders.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", param_binders.join(" "))
+    };
+    let setoid_r = if bind_names.is_empty() {
+        format!("{name}_setoid.r")
+    } else {
+        format!("(@{name}_setoid {}).r", bind_names.join(" "))
+    };
+    let member = if typed_base { "" } else { " (by simp)" };
+    let base_atom = if base_type.contains(' ') {
+        format!("({base_type})")
+    } else {
+        base_type.to_owned()
+    };
     let common = format!(
-        "def {name}_setoid : Setoid {base_type} where\n  \
+        "def {name}_setoid{implicit} : Setoid {base_atom} where\n  \
          r := fun a b => {relation} a b\n  \
          iseqv := {{\n    \
-         refl := fun a => {refl} a (by simp)\n    \
-         symm := fun {{a b}} h => {symm} a (by simp) b (by simp) h\n    \
-         trans := fun {{a b c}} h1 h2 => {trans} a (by simp) b (by simp) c (by simp) (And.intro h1 h2)\n  \
+         refl := fun a => {refl} a{member}\n    \
+         symm := fun {{a b}} h => {symm} a{member} b{member} h\n    \
+         trans := fun {{a b c}} h1 h2 => {trans} a{member} b{member} c{member} (And.intro h1 h2)\n  \
          }}\n\n\
-         abbrev {name} : Type := Quot {name}_setoid.r\n\n\
-         def {q} (a : {base_type}) : {name} := Quot.mk {name}_setoid.r a\n\n\
-         theorem {law} (a b : {base_type}) :\n    \
+         abbrev {name}{explicit} : Type := Quot {setoid_r}\n\n\
+         def {q}{implicit} (a : {base_type}) : {name}{type_application} := Quot.mk {setoid_r} a\n\n\
+         theorem {law}{implicit} (a b : {base_type}) :\n    \
          ({q} a = {q} b → {relation} a b) ∧ ({relation} a b → {q} a = {q} b) :=\n  \
          And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n",
         law = info.law_name(),
@@ -1494,7 +1535,9 @@ fn quotient_text(
     let rep_law = info.rep_law_name();
     let canon_name = format!("{name}_canon");
     let predicate_def = match predicate {
-        Some(body) => format!("def {canon_name} ({CANON_HOLE} : {base_type}) : Prop := {body}\n\n"),
+        Some(body) => {
+            format!("def {canon_name}{implicit} ({CANON_HOLE} : {base_type}) : Prop := {body}\n\n")
+        }
         None => String::new(),
     };
     let representative = match canon {
@@ -1505,21 +1548,21 @@ fn quotient_text(
             let rep_canon = info.rep_canon_name();
             let canon_rep = info.canon_rep_name();
             format!(
-                "theorem {found} (c : {name}) : ∃ b, {canon_name} b ∧ {q} b = c := by\n  \
-                 obtain ⟨b, _, hb, hR⟩ := {exist} (Quot.out c) (by simp)\n  \
-                 exact ⟨b, hb, (Quot.sound (r := {name}_setoid.r) hR).symm.trans (Quot.out_eq c)⟩\n\n\
-                 noncomputable def {rep} (c : {name}) : {base_type} := Classical.choose ({found} c)\n\n\
-                 theorem {rep_law} (c : {name}) : {q} ({rep} c) = c :=\n  \
+                "theorem {found}{implicit} (c : {name}{type_application}) : ∃ b, {canon_name} b ∧ {q} b = c := by\n  \
+                 obtain ⟨b, _, hb, hR⟩ := {exist} (Quot.out c){member}\n  \
+                 exact ⟨b, hb, (Quot.sound (r := {setoid_r}) hR).symm.trans (Quot.out_eq c)⟩\n\n\
+                 noncomputable def {rep}{implicit} (c : {name}{type_application}) : {base_type} := Classical.choose ({found} c)\n\n\
+                 theorem {rep_law}{implicit} (c : {name}{type_application}) : {q} ({rep} c) = c :=\n  \
                  (Classical.choose_spec ({found} c)).2\n\n\
-                 theorem {rep_canon} (c : {name}) : {canon_name} ({rep} c) :=\n  \
+                 theorem {rep_canon}{implicit} (c : {name}{type_application}) : {canon_name} ({rep} c) :=\n  \
                  (Classical.choose_spec ({found} c)).1\n\n\
-                 theorem {canon_rep} (a : {base_type}) (h : {canon_name} a) : {rep} ({q} a) = a :=\n  \
-                 {unique} ({rep} ({q} a)) (by simp) a (by simp) (And.intro (And.intro ({rep_canon} ({q} a)) h) (Quotient.exact ({rep_law} ({q} a))))\n\n",
+                 theorem {canon_rep}{implicit} (a : {base_type}) (h : {canon_name} a) : {rep} ({q} a) = a :=\n  \
+                 {unique} ({rep} ({q} a)){member} a{member} (And.intro (And.intro ({rep_canon} ({q} a)) h) (Quotient.exact ({rep_law} ({q} a))))\n\n",
             )
         }
         None => format!(
-            "noncomputable def {rep} (c : {name}) : {base_type} := Quot.out c\n\n\
-             theorem {rep_law} (c : {name}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
+            "noncomputable def {rep}{implicit} (c : {name}{type_application}) : {base_type} := Quot.out c\n\n\
+             theorem {rep_law}{implicit} (c : {name}{type_application}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
         ),
     };
     format!("{common}{predicate_def}{representative}")
@@ -1536,6 +1579,7 @@ fn quotient_declaration(
 ) -> Result<String, String> {
     let info = QuotientInfo {
         name: quotient.name.clone(),
+        params: quotient.params.clone(),
         base: quotient.base.clone(),
         relation: quotient.relation.clone(),
         map: quotient.map.clone(),
@@ -1560,8 +1604,39 @@ fn quotient_declaration(
         let collected = Collected::default();
         signatures.record(&name, &params, &scope, &collected, sorts);
     }
+    let typed_base = translate::typed_binder(&env.sort_of_name(&quotient.base));
+    let mut collected = Collected::default();
+    let mut param_binders = Vec::new();
+    let empty = Recorded::default();
+    let (base_type, relation_name) = {
+        let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
+        ctx.qualify(named);
+        for parameter in &quotient.params {
+            param_binders.push(ctx.sort(&Sort::Opaque(parameter.clone()))?);
+        }
+        let base_sort = env.sort_of_name(&quotient.base);
+        let base_type = ctx.sort(&base_sort)?;
+        let relation_name = format!(
+            "{}.{}",
+            datatype_block(named, &quotient.relation),
+            quotient.relation
+        );
+        (base_type, relation_name)
+    };
+    let binders: Vec<String> = collected
+        .types()
+        .iter()
+        .map(|index| format!("α{index} : Type"))
+        .collect();
     let predicate = match &canon {
-        Some(canon) => Some(canon_text(env, sorts, quotient, canon, named)?),
+        Some(canon) => Some(canon_text(
+            env,
+            sorts,
+            quotient,
+            canon,
+            named,
+            &mut collected,
+        )?),
         None => None,
     };
     Ok(quotient_text(
@@ -1570,6 +1645,13 @@ fn quotient_declaration(
         canon.as_ref(),
         predicate.as_deref(),
         named,
+        &QuotientShape {
+            base_type: &base_type,
+            relation: &relation_name,
+            param_binders: &param_binders,
+            binders: &binders,
+            typed_base,
+        },
     ))
 }
 
@@ -1577,22 +1659,19 @@ fn quotient_declaration(
 /// sort: the declaration's own statement of it is a macro, so the emitted form is the one its two
 /// laws and the two generated theorems are written over.
 fn canon_text(
-    env: &mut Env,
+    env: &Env,
     sorts: &mut Sorts,
     quotient: &ast::Quotient,
     canon: &CanonInfo,
     named: &BTreeMap<Name, String>,
+    collected: &mut Collected,
 ) -> Result<String, String> {
     let body = env.normalize(&canon.at_hole())?;
     let mut scope = Scope::default();
-    scope.bind(
-        CANON_HOLE.to_owned(),
-        translate::sort_name(&SortName::Opaque(quotient.base.clone()))?,
-    );
+    scope.bind(CANON_HOLE.to_owned(), translate::sort_name(&quotient.base)?);
     let mut recorded = Recorded::default();
     kernel::env::well_sorted(&body, &scope, env, sorts, &mut recorded)?;
-    let mut collected = Collected::default();
-    let mut ctx = Ctx::new(env, sorts, &recorded, &mut collected);
+    let mut ctx = Ctx::new(env, sorts, &recorded, collected);
     ctx.qualify(named);
     let text = ctx.formula(&body)?;
     Ok(text)

@@ -581,9 +581,19 @@ fn relation_declaration(input: &mut &str) -> ModalResult<Relation> {
 fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     let name = ident(input)?;
     symbol(input, "(")?;
+    let after_open = *input;
+    let mut params = Vec::new();
+    if let Ok(held) = comma_list(ident)(input)
+        && !held.is_empty()
+        && symbol(input, ";").is_ok()
+    {
+        params = held;
+    } else {
+        *input = after_open;
+    }
     keyword(input, "X")?;
     symbol(input, "=")?;
-    let base = ident(input)?;
+    let base = sort_name(input)?;
     symbol(input, ",")?;
     keyword(input, "R")?;
     symbol(input, "=")?;
@@ -607,6 +617,7 @@ fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     let canon = quotient_canon(input).ok();
     Ok(Quotient {
         name,
+        params,
         base,
         relation,
         map,

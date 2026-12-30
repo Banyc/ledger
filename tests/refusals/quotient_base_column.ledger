@@ -1,0 +1,8 @@
+# A quotient relation whose column is not at the quotient base sort: `Rat` is no `Int`.
+relation SameInt(a : Int, b : Int) =
+  | any(a : Int, b : Int): SameInt(a, b)
+
+quotient Q(X = Rat, R = SameInt, q = Q_q)
+  refl: all a in Rat: SameInt(a, a) by SameInt_any
+  symm: all a in Rat: all b in Rat: SameInt(a, b) => SameInt(b, a) by SameInt_any
+  trans: all a in Rat: all b in Rat: all c in Rat: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by SameInt_any

@@ -1232,3 +1232,29 @@ fn mutual_relation_refusals_keep_their_messages() {
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
     }
 }
+
+/// A quotient base sort's malformed shape, open parameter and relation column each keep their
+/// pinned refusal.
+#[test]
+fn quotient_base_refusals_keep_their_messages() {
+    for (name, reason) in [
+        (
+            "quotient_base_column",
+            "SameInt's column a is Int, and a quotient relation's column 1 is written at Rat",
+        ),
+        (
+            "quotient_base_parameter",
+            "Q's base Seq B writes B, and B is no parameter of Q: a quotient base's open \
+             parameters are written before the semicolon",
+        ),
+        (
+            "quotient_base_malformed",
+            "Q's base List2(Int, Int) applies List2 to 2 sort argument(s), and List2 takes 1",
+        ),
+    ] {
+        let file = tree(&format!("refusals/{name}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{name}: {text}");
+        assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
+}

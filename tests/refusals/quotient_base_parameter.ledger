@@ -1,0 +1,9 @@
+# A quotient base sort naming an open parameter the quotient's parameter list does not bind: `B`
+# must be written before the semicolon, as `Q(B; X = Seq B, ...)`.
+relation SameSeq(a : Seq B, b : Seq B) =
+  | any(a : Seq B, b : Seq B): SameSeq(a, b)
+
+quotient Q(X = Seq B, R = SameSeq, q = Q_q)
+  refl: all a in Seq B: SameSeq(a, a) by SameSeq_any
+  symm: all a in Seq B: all b in Seq B: SameSeq(a, b) => SameSeq(b, a) by SameSeq_any
+  trans: all a in Seq B: all b in Seq B: all c in Seq B: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by SameSeq_any

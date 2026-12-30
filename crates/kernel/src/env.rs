@@ -709,6 +709,22 @@ impl Env {
                 ));
             }
         }
+        for parameter in &info.params {
+            if self.taken(parameter)
+                && !self.is_declared_sort_parameter(parameter)
+                && !self.carriers.contains(parameter)
+            {
+                return Err(format!(
+                    "{parameter} is already a name, so it cannot be a parameter of {}",
+                    info.name
+                ));
+            }
+        }
+        for parameter in &info.params {
+            self.bound.insert(parameter.clone());
+            self.carriers.insert(parameter.clone());
+            self.datatypes.record_carrier(parameter);
+        }
         self.carriers.insert(info.name.clone());
         self.quotients.insert(info.name.clone(), info.clone());
         self.quotient_maps
@@ -2755,6 +2771,23 @@ fn applied(
     ))
 }
 
+fn quotient_sort_at(info: &QuotientInfo, bound: &BTreeMap<Name, Sort>, sorts: &mut Sorts) -> Sort {
+    if info.params.is_empty() {
+        return Sort::Opaque(info.name.clone());
+    }
+    let arguments = info
+        .params
+        .iter()
+        .map(|parameter| {
+            bound
+                .get(parameter)
+                .map(|sort| sorts.find(sort))
+                .unwrap_or_else(|| Sort::Opaque(parameter.clone()))
+        })
+        .collect();
+    Sort::Applied(info.name.clone(), arguments)
+}
+
 fn ambiguous_container(env: &Env, name: &str) -> bool {
     fn collect(node: &ast::decl::Nest, name: &str, into: &mut Vec<SortName>) {
         use ast::decl::Nest;
@@ -2925,14 +2958,32 @@ fn sort_of_unrecorded(
                     ));
                 }
                 let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
-                let wanted = Sort::Opaque(quotient.base.clone());
-                sorts.unify(&found, &wanted).map_err(|_| {
+                let wanted = env.sort_of_name(&quotient.base);
+                let mut bound = BTreeMap::new();
+                crate::function::match_formal(
+                    &wanted,
+                    &found,
+                    &quotient.params,
+                    &mut bound,
+                    sorts,
+                )
+                .map_err(|_| {
                     format!(
                         "quotient class map {name} takes an element of {}, and the argument is {found}",
                         quotient.base
                     )
                 })?;
-                return Ok(Sort::Opaque(quotient.name.clone()));
+                for parameter in &quotient.params {
+                    if !bound
+                        .get(parameter)
+                        .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+                    {
+                        return Err(format!(
+                            "quotient class map {name} is declared over `{parameter}`, and no argument fixes it"
+                        ));
+                    }
+                }
+                return Ok(quotient_sort_at(quotient, &bound, sorts));
             }
             if let Some(quotient) = env.quotient_of_rep(name) {
                 if args.len() != 1 {
@@ -2942,14 +2993,37 @@ fn sort_of_unrecorded(
                     ));
                 }
                 let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
-                let wanted = Sort::Opaque(quotient.name.clone());
-                sorts.unify(&found, &wanted).map_err(|_| {
+                let wanted = env.sort_of_name(&quotient.sort());
+                let mut bound = BTreeMap::new();
+                crate::function::match_formal(
+                    &wanted,
+                    &found,
+                    &quotient.params,
+                    &mut bound,
+                    sorts,
+                )
+                .map_err(|_| {
                     format!(
                         "quotient representative {name} takes a class of {}, and the argument is {found}",
                         quotient.name
                     )
                 })?;
-                return Ok(Sort::Opaque(quotient.base.clone()));
+                for parameter in &quotient.params {
+                    if !bound
+                        .get(parameter)
+                        .is_some_and(|sort| !matches!(sorts.find(sort), Sort::Var(_)))
+                    {
+                        return Err(format!(
+                            "quotient representative {name} is declared over `{parameter}`, and no argument fixes it"
+                        ));
+                    }
+                }
+                let base = env.sort_of_name(&quotient.base);
+                return Ok(crate::function::substitute_sort(
+                    &base,
+                    &bound,
+                    &quotient.params,
+                ));
             }
             if let Some(data) = env.datatype(name) {
                 if args.len() != data.params.len() + data.term_arity() {
