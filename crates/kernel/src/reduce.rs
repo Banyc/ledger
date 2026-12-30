@@ -244,7 +244,7 @@ fn fold(
 
 /// A ground integer expression's value, so a condition a definition's equation builds from a
 /// literal index reduces as the literal it is.
-fn ground_int(term: &Term) -> Option<i64> {
+pub(crate) fn ground_int(term: &Term) -> Option<i64> {
     match term {
         Term::Int(value) => Some(*value),
         Term::Add(left, right) => Some(ground_int(left)?.checked_add(ground_int(right)?)?),

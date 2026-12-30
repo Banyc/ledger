@@ -1628,6 +1628,34 @@ fn concrete_value_parameters_instantiate_sort_and_value_arguments() {
     }
 }
 
+/// Declaration index terms normalize through `let`, a decided `cond` and a decided `match` in
+/// data constraints, computed field indices and relation index columns.
+#[test]
+fn index_terms_normalize_through_let_cond_and_match() {
+    let file = tree("data/index_normalized.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   LetNat",
+        "ok   data   CondNat",
+        "ok   data   MatchNat",
+        "ok   data   LetInt",
+        "ok   data   CondInt",
+        "ok   data   MatchInt",
+        "ok   data   Wrap",
+        "ok   data   WrapCond",
+        "ok   data   WrapMatch",
+        "ok   rel    R",
+        "ok   rel    RC",
+        "ok   lemma R_holds",
+        "ok   lemma RC_holds",
+        "ok   lemma Wrap_self",
+        "16 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// Pattern bindings in `let`: a product pattern, a one-constructor declared sort, a nested
 /// pattern, a name and a wildcard, each standing for the body with its fields read out of the
 /// value; the constructor-headed statements reduce to the substituted bodies.

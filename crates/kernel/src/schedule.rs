@@ -73,9 +73,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     }
     let normalizer = IndexNormalizer::new(&declarations, external, &raw_data);
     for declaration in &mut declarations {
-        if let Decl::Data(data) = declaration {
-            normalizer.normalize_data(data);
-        }
+        normalizer.normalize_declaration(declaration);
     }
     let mut declared_data = raw_data;
     for data in declared_data.values_mut() {
@@ -279,6 +277,14 @@ impl IndexNormalizer {
         }
     }
 
+    fn normalize_declaration(&self, declaration: &mut Decl) {
+        match declaration {
+            Decl::Data(data) => self.normalize_data(data),
+            Decl::Relation(relation) => self.normalize_relation(relation),
+            _ => {}
+        }
+    }
+
     fn normalize_data(&self, data: &mut Data) {
         for constructor in &mut data.constructors {
             for constraint in &mut constructor.constraints {
@@ -287,6 +293,22 @@ impl IndexNormalizer {
             }
             for field in &mut constructor.fields {
                 self.normalize_sort(&mut field.sort);
+            }
+        }
+    }
+
+    fn normalize_relation(&self, relation: &mut ast::Relation) {
+        for param in &mut relation.params {
+            if let Param::Value {
+                sort: Some(sort), ..
+            } = param
+            {
+                self.normalize_sort(sort);
+            }
+        }
+        for clause in &mut relation.clauses {
+            for (_, sort) in &mut clause.binders {
+                self.normalize_sort(sort);
             }
         }
     }
@@ -410,11 +432,16 @@ impl IndexNormalizer {
                 }),
                 term_at(fallback).boxed(),
             ),
-            Term::Cond(condition, first, second) => Term::Cond(
-                condition.clone(),
-                term_at(first).boxed(),
-                term_at(second).boxed(),
-            ),
+            Term::Cond(condition, first, second) => {
+                let condition = self.normalize_formula(condition, budget);
+                let first = term_at(first);
+                let second = term_at(second);
+                match self.decide_condition(&condition, budget) {
+                    Some(true) => first,
+                    Some(false) => second,
+                    None => Term::Cond(condition.boxed(), first.boxed(), second.boxed()),
+                }
+            }
             Term::Fold(sequence, identity, bind) => Term::Fold(
                 term_at(sequence).boxed(),
                 term_at(identity).boxed(),
@@ -443,13 +470,83 @@ impl IndexNormalizer {
                         .collect(),
                 )
             }
-            Term::Let(bind) => Term::Let(Box::new(ast::TermLet {
-                pattern: bind.pattern.clone(),
-                value: term_at(&bind.value).boxed(),
-                body: term_at(&bind.body).boxed(),
-            })),
+            Term::Let(bind) => {
+                let value = term_at(&bind.value);
+                let body = term_at(&bind.body);
+                let expanded = crate::subst::expand_term_let(
+                    &bind.pattern,
+                    &value,
+                    &body,
+                    &mut crate::subst::Fresh::default(),
+                );
+                if budget == 0 {
+                    expanded
+                } else {
+                    self.normalize_term(&expanded, budget - 1)
+                }
+            }
             Term::Comprehend(bind) => Term::Comprehend(bind.clone()),
             Term::Absurd => Term::Absurd,
+        }
+    }
+
+    fn normalize_formula(&self, formula: &Formula, budget: usize) -> Formula {
+        let term = |held: &Term| self.normalize_term(held, budget);
+        let bind = |bind: &ast::Bind| ast::Bind {
+            var: bind.var.clone(),
+            set: term(&bind.set),
+            body: Box::new(self.normalize_formula(&bind.body, budget)),
+        };
+        match formula {
+            Formula::Atom(Atom::Eq(a, b)) => Formula::Atom(Atom::Eq(term(a), term(b))),
+            Formula::Atom(Atom::Lt(a, b)) => Formula::Atom(Atom::Lt(term(a), term(b))),
+            Formula::Atom(Atom::In(a, b)) => Formula::Atom(Atom::In(term(a), term(b))),
+            Formula::Atom(Atom::Call(name, args)) => {
+                Formula::Atom(Atom::Call(name.clone(), args.iter().map(term).collect()))
+            }
+            Formula::Atom(Atom::Falsum) => Formula::Atom(Atom::Falsum),
+            Formula::Not(inner) => Formula::Not(self.normalize_formula(inner, budget).boxed()),
+            Formula::And(a, b) => Formula::And(
+                self.normalize_formula(a, budget).boxed(),
+                self.normalize_formula(b, budget).boxed(),
+            ),
+            Formula::Or(a, b) => Formula::Or(
+                self.normalize_formula(a, budget).boxed(),
+                self.normalize_formula(b, budget).boxed(),
+            ),
+            Formula::Imply(a, b) => Formula::Imply(
+                self.normalize_formula(a, budget).boxed(),
+                self.normalize_formula(b, budget).boxed(),
+            ),
+            Formula::All(bound) => Formula::All(bind(bound)),
+            Formula::Some(bound) => Formula::Some(bind(bound)),
+            Formula::Let(bound) => {
+                let value = term(&bound.value);
+                let body = self.normalize_formula(&bound.body, budget);
+                let expanded = crate::subst::expand_formula_let(
+                    &bound.pattern,
+                    &value,
+                    &body,
+                    &mut crate::subst::Fresh::default(),
+                );
+                if budget == 0 {
+                    expanded
+                } else {
+                    self.normalize_formula(&expanded, budget - 1)
+                }
+            }
+        }
+    }
+
+    fn decide_condition(&self, condition: &Formula, budget: usize) -> Option<bool> {
+        let Formula::Atom(Atom::Eq(a, b)) = condition else {
+            return None;
+        };
+        let a = self.normalize_term(a, budget);
+        let b = self.normalize_term(b, budget);
+        match (crate::reduce::ground_int(&a), crate::reduce::ground_int(&b)) {
+            (Some(a), Some(b)) => Some(a == b),
+            _ => None,
         }
     }
 

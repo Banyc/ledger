@@ -1,0 +1,37 @@
+# Declaration index terms normalize through `let`, a decided `cond` and a decided `match` before
+# data constraints, computed field indices and relation index columns are checked.
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+data LetNat(A, n : Nat) = let_nat at n = let j = Nat_zero in Nat_succ(j)
+data CondNat(A, n : Nat) = cond_nat at n = cond(0 = 1, Nat_zero, Nat_succ(Nat_zero))
+data MatchNat(A, n : Nat) =
+  match_nat at n = match Nat_zero with
+  | zero => Nat_succ(Nat_zero)
+  | succ(j) => j
+data LetInt(n : Int) = let_int at n = let j = 1 in 2
+data CondInt(n : Int) = cond_int at n = cond(0 = 1, 0, 1)
+data MatchInt(n : Int) = match_int at n = match 0 with
+  | nonpos => 1
+  | succ(j) => j
+data Wrap = wrap(Vec(Int, let j = Nat_zero in j))
+data WrapCond = wrapc(Vec(Int, cond(0 = 1, Nat_zero, Nat_zero)))
+data WrapMatch = wrapm(Vec(Int, match Nat_zero with
+  | zero => Nat_zero
+  | succ(k) => k))
+relation R(v : Vec(Int, let j = Nat_zero in j)) =
+  | base: R(Vec_vnil)
+relation RC(v : Vec(Int, cond(0 = 1, Nat_zero, Nat_succ(Nat_zero)))) =
+  | base: RC(Vec_vcons(0, Vec_vnil))
+
+lemma R_holds:
+  prove: R(Vec_vnil)
+  proof:
+    1. R(Vec_vnil) by R_base()
+lemma RC_holds:
+  prove: RC(Vec_vcons(0, Vec_vnil))
+  proof:
+    1. RC(Vec_vcons(0, Vec_vnil)) by RC_base()
+lemma Wrap_self(w : Wrap):
+  prove: w = w
+  proof:
+    1. w = w by eq_refl

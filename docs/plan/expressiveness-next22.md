@@ -20,16 +20,17 @@ remaining first-order shapes, each measured:
   Nat_succ(j)` refuses `D's constraint `n = let j = Nat_zero in Nat_succ(j)` writes let j =
   Nat_zero in Nat_succ(j), which is no constructor application at the index sort Nat: a
   declared-sort index compares constructors of its own sort`; `cond(0 = 1, Nat_zero,
-  Nat_succ(Nat_zero))` and a direct `match Nat_zero with | Nat_zero => Nat_zero | Nat_succ(k) => k`
-  refuse the same way; `data D(n : Int) = d at n = let j = 1 in 2` and `cond(0 = 1, 0, 1)` refuse
-  `an Int index constraint is integer arithmetic over Int variables and numerals`; a computed field
-  index `data Wrap = wrap(Vec(Int, let j = Nat_zero in j))` refuses `wrap's field writes Vec(Int,
-  let j = Nat_zero in j) and its term `let j = Nat_zero in j` is no term at Nat, Vec's term
-  component 0`; and the relation indexed column `relation R(v : Vec(Int, let j = Nat_zero in j)) =
-  | base: R(Vec_vnil)` refuses `R's clause base closes at Vec_vnil, which is Vec[Nat_zero], and its
-  column v is written at Vec(Int, let j = Nat_zero in j): the value's index does not match the
-  clause's index`. The same `let`/`cond` expressions already pass in a definition's result sort
-  (`def IdV(v : Vec(A, n)) : Vec(A, let k = n in k) = v` and `cond(0 = 1, Nat_zero, n)`) because
+  Nat_succ(Nat_zero))` refuses the same way; `data D(n : Int) = d at n = let j = 1 in 2` and
+  `cond(0 = 1, 0, 1)` refuse `an Int index constraint is integer arithmetic over Int variables and
+  numerals`; a computed field index `data Wrap = wrap(Vec(Int, let j = Nat_zero in j))` refuses
+  `wrap's field writes Vec(Int, let j = Nat_zero in j) and its term `let j = Nat_zero in j` is no
+  term at Nat, Vec's term component 0`; and the relation indexed column `relation R(v : Vec(Int, let
+  j = Nat_zero in j)) = | base: R(Vec_vnil)` refuses `R's clause base closes at Vec_vnil, which is
+  Vec[Nat_zero], and its column v is written at Vec(Int, let j = Nat_zero in j): the value's index
+  does not match the clause's index`. A direct decided `match` (`match Nat_zero with | zero =>
+  Nat_zero | succ(k) => k`) already normalizes, while a symbolic `match` on a variable stays
+  refused. The same `let`/`cond` expressions already pass in a definition's result sort (`def
+  IdV(v : Vec(A, n)) : Vec(A, let k = n in k) = v` and `cond(0 = 1, Nat_zero, n)`) because
   `env::normalize` reduces them while `schedule::IndexNormalizer` leaves them written;
 - **mutual inductive relations are refused as a cycle** — `data Nat = zero | succ(Nat)` with two
   `relation` declarations `Even(n : Nat)` (clauses `Even(Nat_zero)` and `Odd(k) =>
@@ -82,7 +83,7 @@ constraints, field sorts and relation column indices) to expand `let` substituti
 reduction rules `env::normalize` reads for definition result sorts. Then:
 - `data D(A, n : Nat) = d at n = let j = Nat_zero in Nat_succ(j)`,
   `cond(0 = 1, Nat_zero, Nat_succ(Nat_zero))`, and
-  `match Nat_zero with | Nat_zero => Nat_zero | Nat_succ(k) => k` all normalize to `Nat_zero` or
+  `match Nat_zero with | zero => Nat_zero | succ(k) => k` all normalize to `Nat_zero` or
   `Nat_succ(Nat_zero)` and check;
 - `data D(n : Int) = d at n = let j = 1 in 2` and `cond(0 = 1, 0, 1)` normalize to `2` and `1` and
   check;

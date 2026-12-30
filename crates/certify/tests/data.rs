@@ -2955,6 +2955,70 @@ fn the_concrete_valueparam_fixture_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// Declaration index terms normalize through `let`, a decided `cond` and a decided `match` in
+/// data constraints, computed fields and relation index columns.
+#[test]
+fn index_terms_normalize_and_emit_their_nat_and_int_indices() {
+    let scratch = Scratch::new("index-normalized-emit");
+    let main =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/index_normalized.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the index-normalized fixture emits");
+    let module =
+        std::fs::read_to_string(out.join("index_normalized.lean")).expect("the module is written");
+    for line in [
+        "inductive LetNat (A : Type) : Nat → Type where",
+        " | let_nat : LetNat A (Nat.succ Nat.zero)",
+        "inductive CondNat (A : Type) : Nat → Type where",
+        " | cond_nat : CondNat A (Nat.succ Nat.zero)",
+        "inductive MatchNat (A : Type) : Nat → Type where",
+        " | match_nat : MatchNat A (Nat.succ Nat.zero)",
+        "inductive LetInt : ℤ → Type where",
+        " | let_int : LetInt 2",
+        "inductive CondInt : ℤ → Type where",
+        " | cond_int : CondInt 1",
+        "inductive MatchInt : ℤ → Type where",
+        " | match_int : MatchInt 1",
+        "inductive Wrap where",
+        " | wrap : Vec ℤ Nat.zero → Wrap",
+        "inductive WrapCond where",
+        " | wrapc : Vec ℤ Nat.zero → WrapCond",
+        "inductive WrapMatch where",
+        " | wrapm : Vec ℤ Nat.zero → WrapMatch",
+        "inductive R : Datatype.Vec ℤ (Datatype.Nat.zero) → Prop where",
+        "inductive RC : Datatype.Vec ℤ (Datatype.Nat.succ Datatype.Nat.zero) → Prop where",
+        "theorem R_holds: Datatype.R (Datatype.Vec.vnil : Datatype.Vec ℤ (Datatype.Nat.zero))",
+        "theorem RC_holds: Datatype.RC (Datatype.Vec.vcons (0 : ℤ) (Datatype.Vec.vnil : Datatype.Vec ℤ (Datatype.Nat.zero)))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The index-normalized fixture builds under the pin: the normalized Nat and Int indices and the
+/// relation columns reduce to their decided constructor and numeral forms.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_index_normalized_fixture_builds_in_lean() {
+    let scratch = Scratch::new("index-normalized-lean");
+    let (_, module) = certified_direct(&scratch, "index_normalized.ledger", "index_normalized");
+    for line in [
+        " | let_nat : LetNat A (Nat.succ Nat.zero)",
+        " | cond_nat : CondNat A (Nat.succ Nat.zero)",
+        " | match_nat : MatchNat A (Nat.succ Nat.zero)",
+        " | let_int : LetInt 2",
+        " | cond_int : CondInt 1",
+        " | match_int : MatchInt 1",
+        "inductive Wrap where",
+        "inductive R : Datatype.Vec ℤ (Datatype.Nat.zero) → Prop where",
+        "theorem R_holds",
+        "theorem RC_holds",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// Explicit fallbacks emit as the caller's terms, with no `Inhabited` instance or default
 /// binder anywhere.
 #[test]

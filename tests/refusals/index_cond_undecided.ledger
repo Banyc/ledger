@@ -1,0 +1,2 @@
+# A conditional index whose comparison is not decided stays written, and an Int index is arithmetic.
+data D(n : Int) = d at n = cond(0 < 0, 1, 2)

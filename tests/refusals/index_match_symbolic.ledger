@@ -1,0 +1,3 @@
+# A match on a symbolic index variable does not reduce to a constructor or a numeral.
+data Nat = zero | succ(Nat)
+data D(A, n : Nat) = d at n = match k with | zero => Nat_zero | succ(j) => j

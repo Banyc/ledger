@@ -946,6 +946,17 @@ fn each_refusal_names_its_reason() {
              and no built-in sort, so a container's other parameter carries a declaration \
              parameter, a built-in sort, or a declared sort applied to its arguments",
         ),
+        (
+            "index_cond_undecided",
+            "d's constraint `n = cond(0 < 0, 1, 2)` writes cond(0 < 0, 1, 2), and an Int \
+             index constraint is integer arithmetic over Int variables and numerals",
+        ),
+        (
+            "index_match_symbolic",
+            "D's constraint `n = match k with | zero => Nat_zero | succ(j) => j` writes match k \
+             with | zero => Nat_zero | succ(j) => j, which is no constructor application at the \
+             index sort Nat: a declared-sort index compares constructors of its own sort",
+        ),
     ];
     let files = fixtures("refusals");
     for (name, reason) in reasons {
