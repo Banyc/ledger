@@ -1093,15 +1093,35 @@ impl Env {
             ));
         }
         for (argument, param) in args.iter().zip(&data.params) {
-            if self.unfold_term(argument)? != Term::Opaque(param.clone()) {
+            let unfolded = self.unfold_term(argument)?;
+            if !self.applied_sort_argument(&unfolded) {
                 return Err(format!(
-                    "{} is applied to `{argument}`, and {}'s parameter {param} is written for the \
-                     declaration's own",
-                    data.name, data.name
+                    "{} is applied to `{argument}`, and its sort parameter {param} takes a sort",
+                    data.name
                 ));
             }
         }
         Ok(data.name.clone())
+    }
+
+    /// Whether a term is a sort argument of a set constant: a built-in sort constant, a declared
+    /// carrier or sort parameter, a sort former, or a declared sort at its arguments.
+    fn applied_sort_argument(&self, term: &Term) -> bool {
+        match term {
+            Term::Ints | Term::Rats | Term::Reals | Term::Complexes | Term::Any => true,
+            Term::Var(name) | Term::Opaque(name) => {
+                ast::sort::named(name).is_some()
+                    || self.datatypes.parameter(name)
+                    || self.carriers.contains(name)
+                    || self.datatypes.declares(name)
+            }
+            Term::Seq(_) => true,
+            Term::Power(inner) | Term::Universe(inner) => self.applied_sort_argument(inner),
+            Term::Call(name, args) => self
+                .datatype(name)
+                .is_some_and(|data| args.len() == data.params.len() + data.term_arity()),
+            _ => false,
+        }
     }
 
     /// The signature a predicate was declared with, and `None` for a name that is not one.
@@ -1587,7 +1607,7 @@ impl Env {
     /// Whether a term is a sort's own set constant, so `Set(sort)` and the bare sort are one form: a
     /// row, carrier, sequence, or indexed family at its declaration's parameters and index; a set
     /// former over another set (`power_set`, `pair_set`, `s_union`) keeps its universe spelling.
-    fn is_set_constant_term(&self, term: &Term) -> bool {
+    pub(crate) fn is_set_constant_term(&self, term: &Term) -> bool {
         match term {
             Term::Ints
             | Term::Rats
@@ -1962,7 +1982,7 @@ impl Recording for Quiet {
 
 /// The sorts one declaration's elaboration gave, by the identity of the node it gave them to; a node
 /// with no entry is a refusal, never a guessed sort.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Recorded {
     terms: BTreeMap<usize, Sort>,
     relations: BTreeMap<usize, Sort>,
@@ -2754,7 +2774,10 @@ fn sort_of_unrecorded(
             }
             None if env.constructor(name).is_some() => {
                 let (data, index) = env.constructor(name).expect("the constructor is declared");
-                let sort_args: Vec<Sort> = data.params.iter().cloned().map(Sort::Opaque).collect();
+                let mut sort_args: Vec<Sort> = Vec::with_capacity(data.params.len());
+                for _ in &data.params {
+                    sort_args.push(sorts.fresh());
+                }
                 if data.parameterised() {
                     let mut terms: Vec<Term> = Vec::new();
                     for _ in &data.value_params {
@@ -3159,7 +3182,7 @@ fn sort_of_unrecorded(
                 let held = sort_parameters
                     .get(parameter)
                     .cloned()
-                    .unwrap_or_else(|| Sort::Opaque(parameter.clone()));
+                    .unwrap_or_else(|| sorts.fresh());
                 sort_args.push(sorts.find(&held));
             }
             if data.parameterised() {

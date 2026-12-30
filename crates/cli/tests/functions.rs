@@ -217,7 +217,7 @@ fn a_measure_into_a_declared_sort_emits_termination_by_the_definition() {
         std::fs::read_to_string(emitted.join("data/tree.lean")).expect("data/tree.lean");
     assert!(
         tree_module.contains(
-            "theorem Size_nonneg {α97 : Type} (t : Datatype.Tree α97) : 0 ≤ Size t := by\n  \
+            "theorem Size_nonneg {α122 : Type} (t : Datatype.Tree α122) : 0 ≤ Size t := by\n  \
              induction t with"
         ),
         "the nonnegativity of the measure is not stated beside its equations: {tree_module}"

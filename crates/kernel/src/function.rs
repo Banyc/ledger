@@ -339,8 +339,15 @@ pub fn match_written(
             return sorts.unify(&found, &sort_of_name_with(formal, Some(datatypes)));
         }
         return match found {
-            Sort::Indexed(got, _, indices) if got == *name && indices.len() == terms.len() => {
-                let _ = arguments;
+            Sort::Indexed(got, actual_args, indices)
+                if got == *name
+                    && actual_args.len() == arguments.len()
+                    && indices.len() == terms.len() =>
+            {
+                for (written, actual) in arguments.iter().zip(&actual_args) {
+                    let formal = sort_of_name_with(written, Some(datatypes));
+                    match_formal(&formal, actual, parameters, bound, sorts)?;
+                }
                 for (written, actual) in terms.iter().zip(&indices) {
                     let written = sorts.refine_index(written);
                     let actual = sorts.refine_index(actual);

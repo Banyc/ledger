@@ -1599,6 +1599,35 @@ fn explicit_fallbacks_check_at_every_first_order_sort() {
     }
 }
 
+/// Concrete sort and value arguments on a value-parameterized declared sort: its constructor
+/// term, set constant, nested field, match and equality check at `BoxV(Int, 3)`.
+#[test]
+fn concrete_value_parameters_instantiate_sort_and_value_arguments() {
+    let file = tree("data/concrete_valueparam.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   def   BoxV_const",
+        "ok   def   BoxV_generic",
+        "ok   def   BoxF_const",
+        "ok   def   Box2_const",
+        "ok   def   Wrap_const",
+        "ok   def   Vec_const",
+        "ok   fun    BoxV_value",
+        "ok   lemma BoxV_member",
+        "ok   lemma BoxF_member",
+        "ok   lemma Vec_member",
+        "ok   lemma Id_member_B",
+        "ok   lemma Id_member_Z",
+        "ok   lemma BoxV_given",
+        "ok   lemma BoxV_value_boxv",
+        "ok   lemma Wrap_self",
+        "23 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// Pattern bindings in `let`: a product pattern, a one-constructor declared sort, a nested
 /// pattern, a name and a wildcard, each standing for the body with its fields read out of the
 /// value; the constructor-headed statements reduce to the substituted bodies.

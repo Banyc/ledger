@@ -526,7 +526,7 @@ fn each_refusal_names_its_reason() {
         ),
         (
             "set_constant_parameter",
-            "Id is applied to `B`, and Id's parameter A is written for the declaration's own",
+            "Id is applied to `0`, and its sort parameter A takes a sort",
         ),
         (
             "set_constant_index",

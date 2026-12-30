@@ -958,7 +958,7 @@ fn a_declared_sort_measure_emits_its_nonnegativity_beside_its_definition() {
     let tree = std::fs::read_to_string(out.join("data").join("tree.lean")).expect("the module");
     assert!(
         tree.contains(
-            "theorem Size_nonneg {α97 : Type} (t : Datatype.Tree α97) : 0 ≤ Size t := by\n  \
+            "theorem Size_nonneg {α122 : Type} (t : Datatype.Tree α122) : 0 ≤ Size t := by\n  \
              induction t with\n  | leaf => simp only [Size]; omega\n  \
              | node l ih_l x r ih_r => simp only [Size]; omega"
         ),
@@ -1308,7 +1308,7 @@ fn a_sort_alias_emits_its_expansion() {
         "Datatype.Vec α3 (Datatype.Nat.succ (Datatype.Nat.succ (Datatype.Nat.succ Datatype.Nat.zero)))",
         "theorem Vec3_self",
         "inductive Holds",
-        "Datatype.Vec α4 (Datatype.Nat.zero) → Prop where",
+        "Datatype.Vec α6 (Datatype.Nat.zero) → Prop where",
         "theorem Bump_field",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -1543,8 +1543,8 @@ fn a_dependent_match_emits_lean_match_and_laws() {
     let module =
         std::fs::read_to_string(out.join("dependent_match.lean")).expect("the module is written");
     for line in [
-        "def Fin_of_nat {α1 : Type} (n : Datatype.Nat) : Datatype.Fin α1 (Datatype.Nat.succ n) :=",
-        "| Datatype.Nat.zero => (Datatype.Fin.fzero : Datatype.Fin α1 (Datatype.Nat.succ Datatype.Nat.zero))",
+        "def Fin_of_nat {α3 : Type} (n : Datatype.Nat) : Datatype.Fin α3 (Datatype.Nat.succ n) :=",
+        "| Datatype.Nat.zero => (Datatype.Fin.fzero : Datatype.Fin α3 (Datatype.Nat.succ Datatype.Nat.zero))",
         "| Datatype.Nat.succ k => Datatype.Fin.fsucc",
         "theorem Fin_of_nat_zero",
         "theorem Fin_of_nat_succ",
@@ -1817,7 +1817,7 @@ fn a_compound_scrutinee_match_emits_lean_match_over_the_normalized_scrutinee() {
         "theorem Vec_vnil_vcons_apart",
         "theorem Vec_principle",
         "def BoxOf (n : Datatype.Nat)",
-        "def IdVec {α0 : Type} (n : Datatype.Nat)",
+        "def IdVec {α2 : Type} (n : Datatype.Nat)",
         "theorem Shift_arm",
         "theorem PairKeep_arm",
         "theorem Compound_nil",
@@ -2086,7 +2086,7 @@ fn a_value_parameter_emits_its_parameterised_inductive_and_laws() {
         "theorem Vec2_principle {A : Type} {x : ℤ}",
         "def Box_read (x : ℤ) (u : Datatype.Box (x))",
         "def Tag_read {α0 : Type} (x : ℤ) (u : Datatype.Tag α0 (x))",
-        "def Code {α3 : Type} {n : Datatype.Nat} {x : ℤ}",
+        "def Code {α5 : Type} {n : Datatype.Nat} {x : ℤ}",
         "theorem Vec2_code",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -2599,14 +2599,14 @@ fn the_relation_indexed_fixture_emits_its_indexed_inductive_and_clauses() {
     let module =
         std::fs::read_to_string(out.join("relation_indexed.lean")).expect("the module is written");
     for line in [
-        "inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where\n",
-        "| all_nil : Datatype.All Datatype.Nat.zero (Datatype.Vec.vnil : Datatype.Vec α0 (Datatype.Nat.zero))\n",
-        "| all_cons : ∀ (a : α0) (n : Datatype.Nat) (v : Datatype.Vec α0 (n)), Datatype.All n v → Datatype.All (Datatype.Nat.succ n) (Datatype.Vec.vcons a v)\n",
+        "inductive All {α2 : Type} : (n : Datatype.Nat) → Datatype.Vec α2 (n) → Prop where\n",
+        "| all_nil : Datatype.All Datatype.Nat.zero (Datatype.Vec.vnil : Datatype.Vec α2 (Datatype.Nat.zero))\n",
+        "| all_cons : ∀ (a : α2) (n : Datatype.Nat) (v : Datatype.Vec α2 (n)), Datatype.All n v → Datatype.All (Datatype.Nat.succ n) (Datatype.Vec.vcons a v)\n",
         "theorem All_all_nil ",
         "theorem All_all_cons ",
         "Datatype.All.rec (motive := fun n v _ => Datatype.All n v)",
-        "inductive Same {α1 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α1 (x) (y) → Prop where\n",
-        "| refl_case : ∀ (k : Datatype.Nat), Datatype.Same k k ((Datatype.Id.refl k : Datatype.Id α1 (k) (k)))\n",
+        "inductive Same {α5 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α5 (x) (y) → Prop where\n",
+        "| refl_case : ∀ (k : Datatype.Nat), Datatype.Same k k ((Datatype.Id.refl k : Datatype.Id α5 (k) (k)))\n",
         "Datatype.Same.rec (motive := fun x y v _ => Datatype.Same x y v)",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
@@ -2622,8 +2622,8 @@ fn the_relation_indexed_fixture_builds_in_lean() {
     let scratch = Scratch::new("relation-indexed-lean");
     let (_, module) = certified_direct(&scratch, "relation_indexed.ledger", "relation_indexed");
     for line in [
-        "inductive All {α0 : Type} : (n : Datatype.Nat) → Datatype.Vec α0 (n) → Prop where",
-        "inductive Same {α1 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α1 (x) (y) → Prop where",
+        "inductive All {α2 : Type} : (n : Datatype.Nat) → Datatype.Vec α2 (n) → Prop where",
+        "inductive Same {α5 : Type} : (x : Datatype.Nat) → (y : Datatype.Nat) → Datatype.Id α5 (x) (y) → Prop where",
         "theorem All_intro",
         "theorem All_refl",
         "theorem Same_refl",
@@ -2646,7 +2646,7 @@ fn a_dependent_pair_emits_its_conjoined_nested_matches() {
     let module =
         std::fs::read_to_string(out.join("dependent_pair.lean")).expect("the module is written");
     for line in [
-        "def Swap {α0 : Type} {n : Datatype.Nat}",
+        "def Swap {α2 : Type} {n : Datatype.Nat}",
         "| Datatype.Vec.vnil => (match w with | Datatype.Vec.vnil",
         "| Datatype.Vec.vcons x xs => (match w with | Datatype.Vec.vcons",
         "theorem Swap_nil",
@@ -2901,6 +2901,60 @@ fn the_multi_occurrence_container_fixture_builds_in_lean() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A value-parameterized declared sort at concrete sort and value arguments emits the concrete
+/// `BoxV ℤ (3)` type in constructor terms, set constants, fields, matches and memberships.
+#[test]
+fn concrete_value_parameters_emit_their_concrete_sort_and_value_arguments() {
+    let scratch = Scratch::new("concrete-valueparam-emit");
+    let main =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/concrete_valueparam.ledger");
+    let out = scratch.join("lean");
+    emit(&[main], &out).expect("the concrete value-parameter fixture emits");
+    let module = std::fs::read_to_string(out.join("concrete_valueparam.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive BoxV (A : Type) (x : ℤ) where",
+        "inductive BoxF (A : Type) (x : ℤ) where",
+        "| boxf : ℤ → BoxF A x",
+        "inductive Box2 (A : Type) (B : Type) (x : ℤ) where",
+        "inductive Wrap (A : Type) where",
+        "| wrap : BoxV A 3 → Wrap A",
+        "def BoxV_value (u : Datatype.BoxV ℤ (3)) : ℤ :=",
+        "theorem BoxV_member: (Datatype.BoxV.boxv : Datatype.BoxV ℤ (3))",
+        "theorem BoxF_member: (Datatype.BoxF.boxf (0 : ℤ) : Datatype.BoxF ℤ (3))",
+        "theorem Vec_member: (Datatype.Vec.vnil : Datatype.Vec ℤ (Datatype.Nat.zero))",
+        "theorem Id_member_Z (k : Datatype.Nat) : (Datatype.Id.refl k : Datatype.Id ℤ (k) (k))",
+        "theorem BoxV_given (u : Datatype.BoxV ℤ (3)) (h1 : u = (Datatype.BoxV.boxv : Datatype.BoxV ℤ (3)))",
+        "theorem BoxV_value_boxv: (3 : ℤ) = (3 : ℤ)",
+        "theorem Wrap_self (w : Datatype.Wrap ℤ) : w = w",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The concrete value-parameter fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_concrete_valueparam_fixture_builds_in_lean() {
+    let scratch = Scratch::new("concrete-valueparam-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "concrete_valueparam.ledger",
+        "concrete_valueparam",
+    );
+    for line in [
+        "inductive BoxV (A : Type) (x : ℤ) where",
+        "| wrap : BoxV A 3 → Wrap A",
+        "theorem BoxV_member: (Datatype.BoxV.boxv : Datatype.BoxV ℤ (3))",
+        "theorem Vec_member: (Datatype.Vec.vnil : Datatype.Vec ℤ (Datatype.Nat.zero))",
+        "theorem BoxV_value_boxv: (3 : ℤ) = (3 : ℤ)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// Explicit fallbacks emit as the caller's terms, with no `Inhabited` instance or default
 /// binder anywhere.
 #[test]
@@ -3077,8 +3131,8 @@ fn an_index_at_a_declared_carrier_emits_its_inductives_and_laws() {
         "theorem TwoB_apart",
         "theorem TwoB_keep_left",
         "(Datatype.Bad.c : Datatype.Bad α8 (j))",
-        "(Datatype.EqB.refl : Datatype.EqB α15 (k) (k))",
-        "(Datatype.TwoB.left x : Datatype.TwoB α17 (k))",
+        "(Datatype.EqB.refl : Datatype.EqB α17 (k) (k))",
+        "(Datatype.TwoB.left x : Datatype.TwoB α25 (k))",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -3119,8 +3173,8 @@ fn the_relation_valueparam_fixture_emits_its_dependent_inductive_and_clauses() {
     let module = std::fs::read_to_string(out.join("relation_valueparam.lean"))
         .expect("the module is written");
     for line in [
-        "inductive R {α0 : Type} : (x : α0) → Datatype.Tagged α0 (x) → Prop where",
-        "| base : ∀ (x : α0), Datatype.R x (Datatype.Tagged.tagged : Datatype.Tagged α0 (x))",
+        "inductive R {α1 : Type} : (x : α1) → Datatype.Tagged α1 (x) → Prop where",
+        "| base : ∀ (x : α1), Datatype.R x (Datatype.Tagged.tagged : Datatype.Tagged α1 (x))",
         "theorem R_base ",
         "theorem R_intro ",
         "theorem R_refl ",
@@ -3143,7 +3197,7 @@ fn the_relation_valueparam_fixture_builds_in_lean() {
         "relation_valueparam",
     );
     for line in [
-        "inductive R {α0 : Type} : (x : α0) → Datatype.Tagged α0 (x) → Prop where",
+        "inductive R {α1 : Type} : (x : α1) → Datatype.Tagged α1 (x) → Prop where",
         "theorem R_base ",
         "theorem R_intro ",
         "theorem R_refl ",

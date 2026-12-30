@@ -1,0 +1,63 @@
+# A value-parameterized declared sort at concrete sort and value arguments: `BoxV(Int, 3)`'s
+# constructor result sort, set constant, nested field, membership and match all instantiate its sort
+# parameter `A` at `Int` and its value parameter `x` at `3`.
+carrier B
+data BoxV(A, x : Int) = boxv
+data BoxF(A, x : Int) = boxf(Int)
+data Box2(A, B, x : Int) = box2
+data Wrap(A) = wrap(BoxV(A, 3))
+data Nat = zero | succ(Nat)
+data Vec(A, n : Nat) = vnil at n = Nat_zero | vcons(A, Vec(A, k)) at n = Nat_succ(k)
+data Id(A, x : Nat, y : Nat) = refl at x = y
+
+def BoxV_const : BoxV(Int, 3) = BoxV_boxv
+def BoxV_generic(x : Int) : BoxV(A, x) = BoxV_boxv
+def BoxF_const : BoxF(Int, 3) = BoxF_boxf(0)
+def Box2_const : Box2(Int, Rat, 3) = Box2_box2
+def Wrap_const : Wrap(Int) = Wrap_wrap(BoxV_boxv)
+def Vec_const : Vec(Int, Nat_zero) = Vec_vnil
+
+def BoxV_value(u : BoxV(Int, 3)) : Int =
+  match u with
+  | boxv => 3
+
+lemma BoxV_member:
+  prove: BoxV_boxv in BoxV(Z, 3)
+  proof:
+    1. BoxV_boxv in BoxV(Z, 3) by z_in
+
+lemma BoxF_member:
+  prove: BoxF_boxf(0) in BoxF(Z, 3)
+  proof:
+    1. BoxF_boxf(0) in BoxF(Z, 3) by z_in
+
+lemma Vec_member:
+  prove: Vec_vnil in Vec(Z, Nat_zero)
+  proof:
+    1. Vec_vnil in Vec(Z, Nat_zero) by z_in
+
+lemma Id_member_B(k : Nat):
+  prove: Id_refl(k) in Id(B, k, k)
+  proof:
+    1. Id_refl(k) in Id(B, k, k) by z_in
+
+lemma Id_member_Z(k : Nat):
+  prove: Id_refl(k) in Id(Z, k, k)
+  proof:
+    1. Id_refl(k) in Id(Z, k, k) by z_in
+
+lemma BoxV_given(u : BoxV(Int, 3)):
+  given 1: u = BoxV_boxv
+  prove: u = u
+  proof:
+    2. u = u by eq_refl
+
+lemma BoxV_value_boxv:
+  prove: BoxV_value(BoxV_boxv) = 3
+  proof:
+    1. BoxV_value(BoxV_boxv) = 3 by eq_refl
+
+lemma Wrap_self(w : Wrap(Int)):
+  prove: w = w
+  proof:
+    1. w = w by eq_refl

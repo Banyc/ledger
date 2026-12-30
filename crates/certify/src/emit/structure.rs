@@ -2515,6 +2515,9 @@ impl Walk<'_> {
 
     /// A step's term with the sort that step's own elaboration recorded for it.
     fn sorted(&mut self, number: u32, term: &Term) -> Result<(Recorded, Sort), String> {
+        if let Some(sort) = self.recorded.term(term, self.sorts) {
+            return Ok((self.recorded.clone(), sort));
+        }
         let scope = self
             .scopes
             .get(&number)
@@ -2685,15 +2688,22 @@ impl Walk<'_> {
 
     /// The element term of a cited membership, read at the sort that step's own elaboration gave it.
     fn membership_term(&mut self, number: u32) -> Result<String, String> {
-        let statement = self.statement(number)?;
+        let statement = self
+            .statements
+            .get(&number)
+            .map(Box::as_ref)
+            .ok_or_else(|| format!("step {number} is not in scope"))?;
         let Formula::Atom(Atom::In(element, _)) = statement else {
             return Err(format!("`{statement}` is not a membership"));
         };
-        let element = element.clone();
-        let (recorded, sort) = self.sorted(number, &element)?;
+        let sort = self
+            .recorded
+            .term(element, self.sorts)
+            .ok_or_else(|| format!("step {number} recorded no sort for `{element}`"))?;
+        let recorded = self.recorded.clone();
         let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);
         ctx.qualify(self.named);
-        ctx.cited(&element, &sort)
+        ctx.cited(element, &sort)
     }
 
     fn play(

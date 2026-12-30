@@ -57,7 +57,7 @@ pub fn z_in(facts: &Facts<'_>, statement: &Formula) -> Result<(), String> {
             "z_in concludes `t in S`, where `S` is the set constant of `t`'s sort".to_owned(),
         );
     };
-    if is_set_constant(set) {
+    if is_set_constant(set) || facts.environment().is_set_constant_term(set) {
         return Ok(());
     }
     if let Ok(Some(constant)) = facts.sorted_constant(element) {
