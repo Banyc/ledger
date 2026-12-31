@@ -2134,7 +2134,7 @@ impl Walk<'_> {
                     constructor,
                     self.env.datatypes().all(),
                 );
-                let lifted_count = data.value_params.len();
+                let lifted_count = if lifted { data.value_params.len() } else { 0 };
                 if index_vars.is_empty() && fields.is_empty() {
                     givens.push(held);
                     continue;
