@@ -95,14 +95,16 @@ shape). The existing single-relation refusal for a one-way relation reference ou
 the non-positive/negated-premise refusal stay unchanged; a block mixing an indexed and an unindexed
 family or a clause whose peer application has the wrong arity keeps its pinned refusal.
 
-`relation_induction` eliminates a heterogeneous block by taking, in block order, one conjunct per
-relation with that relation's own columns (`all a in A: ... Relation(...) => P_i(...)`) and one
-given per clause across the block; the kernel checks each given against its own relation's clause
-telescope and conjunct, not against a shared column list. The emitter writes one `mutual inductive`
-block with each relation's own telescope/indices and constructor cases, one `motive_i := fun
-<that relation's columns> _ => ...` argument per member, and applies the recursor for each conjunct
-with the same block case list. Lean's mutual recursor already accepts heterogeneous members; the
-existing `inductive.autoPromoteIndices false` and clause-introduction theorem names stay.
+`relation_induction` eliminates a block with heterogeneous column shapes/arities by taking, in
+block order, one conjunct per relation with that relation's own columns (`all a in A: ...
+Relation(...) => P_i(...)`) and one given per clause across the block; the kernel checks each given
+against its own relation's clause telescope and conjunct, not against a shared column list. The
+emitter writes one `mutual inductive` block with each relation's own telescope/indices and
+constructor cases, one `motive_i := fun <that relation's columns> _ => ...` argument per member, and
+applies the recursor for each conjunct with the same block case list. A block whose members state
+different relation-parameter lists is checked and emitted (moving each member's predicate parameters
+into leading indices) but `relation_induction` refuses it: the indexed predicate premise would need
+a universally quantified predicate variable, which the first-order formula language does not write.
 
 Fixture `tests/data/mutual_relation_hetero.ledger` checks an `Even(n : Nat)` / `Odd(a : Nat, b :
 Nat)` block with clause lemmas and a joint relation-induction lemma proving one law per relation,
@@ -156,12 +158,25 @@ under the pin; `tests/data/mutual_relation_parameters.ledger` checks 4 declarati
 predicate index on `Even`, and builds under the pin; `tests/refusals/mutual_relation_peer_arity.ledger`
 pins a peer application of the wrong tuple arity.
 
-Final gates at the code tip `1f899390`: `cargo fmt --all` clean; `cargo clippy --workspace
---all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **649 passed, 102
-skipped, 0 failed, wall 198.736 s**; `ax comments .` **0 over budget**; `ax gate` **0 findings**.
-`crates/certify/lean/Ledger.lean` did not move, so the pin needed no rebuild. Tree counts stay
+Reduced boundary for item 3: a block whose members state different relation parameter lists checks,
+emits one Lean `mutual inductive` block and builds, but `relation_induction` refuses to eliminate it.
+`tests/refusals/mutual_relation_induction_parameters.ledger` pins `Even and Odd state different
+relation parameter lists, and relation_induction eliminates a block whose relations state one
+relation parameter list`. Obstruction: moving the varying predicate parameters to indices makes each
+constructor's predicate index a parameter of the recursor, so eliminating `Even(P, n)` at a fixed
+outer `P` cannot use a case hypothesis stated at `Even(P, k)`; the proof term Lean requires would
+eliminate the predicate index as a universally quantified predicate variable (measurement: the
+natural given `all k: Even(Same1, k) => Odd(Nat_succ(k))` was first copied into the fixed-`P`
+motive and rejected by Lean with `Application type mismatch: The argument h0 has type x✝ k but is
+expected to have type P k in the application h2 k ?m.51 h0`). A first-order formula has no predicate
+quantifier and this item adds no rule, so elimination over such a block is refused while the block's
+checking, emission and Lean build stay enabled.
+
+Final gates at the code tip `TIP_PENDING`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **FAST_PENDING**;
+`ax comments .` **0 over budget**; `ax gate` **0 findings**. `crates/certify/lean/Ledger.lean` did
+not move, so the pin needed no rebuild. Tree counts stay
 **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
-unbacked**. The full certify profile at this code tip ran **102 tests: 102 passed, 649 skipped,
-0 failed, wall 3140.781 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
-/var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
-`certify: run`.
+unbacked**. The full certify profile at this code tip ran **CERT_PENDING**
+(`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=/var/tmp/ledger-y4-target cargo nextest run
+--profile certify --run-ignored only`); report `certify: run`.

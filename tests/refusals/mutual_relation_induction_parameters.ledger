@@ -1,0 +1,19 @@
+data Nat = zero | succ(Nat)
+
+relation Same1(a : Nat) =
+  | any(a : Nat): Same1(a)
+
+relation Even(P/1, n : Nat) =
+  | even_zero: Even(P, Nat_zero)
+  | even_succ(k : Nat): P(k) && Odd(k) => Even(P, Nat_succ(k))
+
+relation Odd(n : Nat) =
+  | odd_succ(k : Nat): Even(Same1, k) => Odd(Nat_succ(k))
+
+lemma Even_Odd_self(P/1):
+  given 1: Even(P, Nat_zero)
+  given 2: all k in Nat: P(k) => Odd(k) => Even(P, Nat_succ(k))
+  given 3: all k in Nat: Even(Same1, k) => Odd(Nat_succ(k))
+  prove: (all n in Nat: Even(P, n) => Even(P, n)) && (all n in Nat: Odd(n) => Odd(n))
+  proof:
+    4. (all n in Nat: Even(P, n) => Even(P, n)) && (all n in Nat: Odd(n) => Odd(n)) by relation_induction(1, 2, 3)

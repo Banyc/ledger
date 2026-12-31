@@ -1935,20 +1935,25 @@ the emitter writes one Lean `mutual inductive ... end` block, one constructor pe
 introduction theorem per clause, still with `inductive.autoPromoteIndices` off. `relation_induction`
 on a mutual block takes the conjunction of one implication per block relation as its conclusion and
 one given per clause in block order; the emission applies `Relation.rec` with one motive per block
-relation and the same case list to each conjunct. Members need not share one column shape, arity or relation-parameter list:
+relation and the same case list to each conjunct. Members need not share one column shape or arity:
 `Even(n : Nat)` and `Odd(a : Nat, b : Nat)` are one block, each checked and emitted with its own
 telescope, and `relation_induction` binds one conjunct per relation at its own columns with one given
 per clause in block order. When members list different relation parameters, such as `Even(P/1, n :
 Nat)` and `Odd(n : Nat)`, each member's predicate parameters are emitted as leading indices in the
 one `mutual inductive` block, so the shared parameter list is only the sort-parameter prefix; a
 parameterized constructor quantifies its predicate index implicitly and its clause theorem keeps the
-predicate binder. A clause may not assume a relation in a non-application position, and a one-way
-relation reference outside the block keeps its single-relation refusal. Fixtures
-`tests/data/mutual_relation.ledger` (uniform `Even`/`Odd` and joint elimination),
-`tests/data/mutual_relation_hetero.ledger` (heterogeneous columns with joint elimination) and
-`tests/data/mutual_relation_parameters.ledger` (heterogeneous relation-parameter lists emitted as
-indices) all build under the pin; `tests/refusals/mutual_relation_{negative,forward,peer_arity}.ledger`
-pin the refusals. The form is
+predicate binder. `relation_induction` keeps its one-parameter-list form: eliminating a block whose
+members state different relation parameter lists is refused with `<first> and <second> state
+different relation parameter lists, and relation_induction eliminates a block whose relations state
+one relation parameter list`, because an indexed predicate premise would need a universally
+quantified predicate variable that the first-order formula language does not write. A clause may
+not assume a relation in a non-application position, and a one-way relation reference outside the
+block keeps its single-relation refusal. Fixtures `tests/data/mutual_relation.ledger` (uniform
+`Even`/`Odd` and joint elimination), `tests/data/mutual_relation_hetero.ledger` (heterogeneous
+columns with joint elimination) and `tests/data/mutual_relation_parameters.ledger` (heterogeneous
+relation-parameter lists emitted as indices) all build under the pin;
+`tests/refusals/mutual_relation_{negative,forward,peer_arity,induction_parameters}.ledger` pin the
+refusals. The form is
 first-order. The relation is a term former for statements, nothing quantifies over it, and its
 relation parameters are relations the caller supplies at the arity they are declared with, exactly
 as a defined predicate's are; nested relations are not written, and a relation whose clause binds a
@@ -2921,6 +2926,7 @@ Each of these is a refusal with a message, not a silent pass:
 | a mutual relation clause assuming a relation not as an application (`mutual_relation_negative`) | `<name>'s clause <clause> assumes `<premise>`, and a relation recurs only as a premise of its own or a mutual relation's application` |
 | a one-way relation reference outside a mutual block (`mutual_relation_forward`) | `<name>'s clause <clause> assumes `<premise>`, and a relation recurs only as a premise of its own application` |
 | a clause whose peer relation application has the wrong tuple arity (`mutual_relation_peer_arity`) | `<relation>'s clause <clause> applies it to <n> argument(s), and its tuple is <m>` |
+| `relation_induction` on a block with different member relation parameter lists (`mutual_relation_induction_parameters`) | `<first> and <second> state different relation parameter lists, and relation_induction eliminates a block whose relations state one relation parameter list` |
 | a quotient whose base mentions an open sort parameter not in its parameter list (`quotient_base_parameter`) | `<q>'s base <sort> writes <parameter>, and <parameter> is no parameter of <q>: a quotient base's open parameters are written before the semicolon` |
 | a quotient whose malformed base applies a declared sort at the wrong parameter count (`quotient_base_malformed`) | `<q>'s base <sort> applies <name> to <n> sort argument(s), and <name> takes <m>` |
 | a quotient sort applied at the wrong parameter count (`quotient_sort_arity`) | `<q> is applied to <n> argument(s), and it takes <m>` |

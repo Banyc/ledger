@@ -270,6 +270,27 @@ fn check_elimination(
                 .unwrap_or("a relation")
         ));
     }
+    let signatures: Vec<(Name, Vec<(Name, usize)>)> = block
+        .iter()
+        .map(|name| {
+            let held = facts
+                .relation(name)
+                .map(|shape| shape.predicates.to_vec())
+                .unwrap_or_default();
+            (name.clone(), held)
+        })
+        .collect();
+    if let Some((first, first_list)) = signatures.first()
+        && let Some((other, _)) = signatures
+            .iter()
+            .skip(1)
+            .find(|(_, list)| list != first_list)
+    {
+        return Err(format!(
+            "{first} and {other} state different relation parameter lists, and relation_induction \
+             eliminates a block whose relations state one relation parameter list"
+        ));
+    }
     let premises = facts.premises();
     let total: usize = block
         .iter()
