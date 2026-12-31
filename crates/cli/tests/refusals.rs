@@ -1295,3 +1295,43 @@ fn quotient_value_parameter_refusals_keep_their_messages() {
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
     }
 }
+
+/// A value-parameterized data or quotient sort must be applied to its value parameters in every
+/// declaration sort position.
+#[test]
+fn partial_value_parameter_sort_applications_are_refused() {
+    for (name, reasons) in [
+        (
+            "partial_valueparam_sorts",
+            vec![
+                "wrapf's field writes BoxV(A) and BoxV takes 2 parameter(s), which this field supplies 1",
+                "WrapV's value parameter k is written at BoxV(A) and BoxV takes 2 parameter(s), which this value parameter supplies 1",
+                "SamePV: BoxV is applied to 1 argument(s), and it takes 2",
+                "QVI: BoxV is applied to 1 argument(s), and it takes 2",
+                "FPV: BoxV is applied to 1 argument(s), and it takes 2",
+                "PPV: BoxV is applied to 1 argument(s), and it takes 2",
+                "evenf's field writes BoxV(A) and BoxV takes 2 parameter(s), which this field supplies 1",
+                "BadBase: BoxV is applied to 1 argument(s), and it takes 2",
+            ],
+        ),
+        (
+            "partial_quotient_sorts",
+            vec![
+                "wrapf's field writes Q(A) and Q takes 2 parameter(s), which this field supplies 1",
+                "WrapV's value parameter k is written at Q(A) and Q takes 2 parameter(s), which this value parameter supplies 1",
+                "SameQ: Q is applied to 1 argument(s), and it takes 2",
+                "QVI: Q is applied to 1 argument(s), and it takes 2",
+                "FPV: Q is applied to 1 argument(s), and it takes 2",
+                "PPV: Q is applied to 1 argument(s), and it takes 2",
+                "QEmpty: Q is applied to 1 argument(s), and it takes 2",
+            ],
+        ),
+    ] {
+        let file = tree(&format!("refusals/{name}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{name}: {text}");
+        for reason in reasons {
+            assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+        }
+    }
+}

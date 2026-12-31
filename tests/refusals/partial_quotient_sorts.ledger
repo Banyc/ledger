@@ -1,0 +1,67 @@
+# A value-parameterized quotient sort is applied to its full parameter list in every declaration sort position.
+data BoxV(A, n : Int) = boxv
+relation SameBox(n : Int, a : BoxV(A, n), b : BoxV(A, n)) =
+  | any(n : Int, a : BoxV(A, n), b : BoxV(A, n)): SameBox(n, a, b)
+lemma SameBox_refl_law:
+  prove: all n in Z: all a in BoxV(A, n): SameBox(n, a, a)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): SameBox(n, a, a) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. SameBox(n, a, a) by SameBox_any(n = n, a = a, b = a)
+        end
+      end
+lemma SameBox_symm_law:
+  prove: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+          6. b in BoxV(A, n) by intro
+          7. SameBox(n, a, b) => SameBox(n, b, a) by imply_intro
+            8. SameBox(n, a, b) by suppose
+            9. SameBox(n, b, a) by SameBox_any(n = n, a = b, b = a)
+            end
+          end
+        end
+      end
+lemma SameBox_trans_law:
+  prove: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+          6. b in BoxV(A, n) by intro
+          7. all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+            8. c in BoxV(A, n) by intro
+            9. SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by imply_intro
+              10. SameBox(n, a, b) && SameBox(n, b, c) by suppose
+              11. SameBox(n, a, c) by SameBox_any(n = n, a = a, b = c)
+              end
+            end
+          end
+        end
+      end
+quotient Q(A, n : Int; X = BoxV(A, n), R = SameBox, q = Q_q)
+  refl: all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by SameBox_refl_law
+  symm: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by SameBox_symm_law
+  trans: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by SameBox_trans_law
+data WrapF(A) = wrapf(Q(A))
+data WrapV(A, k : Q(A)) = wrapv
+relation SameQ(a : Q(A), b : Q(A)) =
+  | any(a : Q(A), b : Q(A)): SameQ(a, b)
+sort QVI = Q(Int)
+symbol FPV : Q(A) -> Int
+predicate PPV : Q(A)
+relation SameQFull(n : Int, a : Q(A, n), b : Q(A, n)) =
+  | any(n : Int, a : Q(A, n), b : Q(A, n)): SameQFull(n, a, b)
+
+quotient QEmpty(A; X = Q(A), R = SameQFull, q = QEmpty_q)
+  refl: all a in Q(A): SameQFull(0, a, a) by SameQFull_any
+  symm: all a in Q(A): all b in Q(A): SameQFull(0, a, b) => SameQFull(0, b, a) by SameQFull_any
+  trans: all a in Q(A): all b in Q(A): all c in Q(A): SameQFull(0, a, b) && SameQFull(0, b, c) => SameQFull(0, a, c) by SameQFull_any

@@ -2911,6 +2911,14 @@ fn validate_quotient_base(
                 check(name, base, right, params, env, sorts, value_scope)
             }
             SortName::Opaque(held) => {
+                if let Some(data) = env.datatype(held)
+                    && data.term_arity() > 0
+                {
+                    return Err(format!(
+                        "{held} is applied to 0 argument(s), and it takes {}",
+                        data.params.len() + data.term_arity()
+                    ));
+                }
                 if params.contains(held) || env.is_carrier(held) || env.datatype(held).is_some() {
                     Ok(())
                 } else {
@@ -2927,6 +2935,19 @@ fn validate_quotient_base(
                     ));
                 }
                 let Some(data) = env.datatype(head) else {
+                    if let Some(info) = env.quotient(head) {
+                        let written_terms = match sort {
+                            SortName::Indexed(_, _, terms) => terms.len(),
+                            _ => 0,
+                        };
+                        let supplied = arguments.len() + written_terms;
+                        let expected = info.params.len() + info.value_params.len();
+                        if supplied != expected {
+                            return Err(format!(
+                                "{head} is applied to {supplied} argument(s), and it takes {expected}"
+                            ));
+                        }
+                    }
                     return Err(format!(
                         "{name}'s base {base} applies {head}, and {head} is no declared sort"
                     ));
@@ -2937,6 +2958,17 @@ fn validate_quotient_base(
                          takes {}",
                         arguments.len(),
                         data.params.len()
+                    ));
+                }
+                let written_terms = match sort {
+                    SortName::Indexed(_, _, terms) => terms.len(),
+                    _ => 0,
+                };
+                let expected = data.params.len() + data.term_arity();
+                let supplied = arguments.len() + written_terms;
+                if supplied != expected {
+                    return Err(format!(
+                        "{head} is applied to {supplied} argument(s), and it takes {expected}"
                     ));
                 }
                 for argument in arguments {

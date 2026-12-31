@@ -189,6 +189,12 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
         };
         refused[position] = reason;
     }
+    for (position, declaration) in declarations.iter().enumerate() {
+        if refused[position].is_some() || matches!(declaration, Decl::Data(_)) {
+            continue;
+        }
+        refused[position] = declaration_sort_refusal(declaration, &declared_data, &quotients);
+    }
     // A source line is read as the file is written, so a line above a declaration that names one of
     // its terms is refused.
     for (position, declaration) in declarations.iter().enumerate() {
@@ -1110,6 +1116,22 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
                 None
             }
             SortName::Opaque(name) => {
+                let expected = sort_target(name, scope)
+                    .map(|target| target.params.len() + target.term_arity())
+                    .or_else(|| {
+                        scope
+                            .quotients
+                            .get(name)
+                            .map(|(sort_arity, value_arity)| sort_arity + value_arity)
+                    })
+                    .filter(|expected| *expected > 0);
+                if let Some(expected) = expected {
+                    return Some(format!(
+                        "{}'s value parameter {parameter} is written at {whole} and {name} takes \
+                         {expected} parameter(s), which this value parameter supplies 0",
+                        data.name
+                    ));
+                }
                 if data.params.contains(name)
                     || scope.carriers.contains(name)
                     || sort_target(name, scope).is_some()
@@ -1125,24 +1147,49 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
                 }
             }
             SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+                let written_terms = match sort {
+                    SortName::Indexed(_, _, terms) => terms.len(),
+                    _ => 0,
+                };
                 if let Some(target) = sort_target(name, scope) {
-                    if arguments.len() != target.params.len() {
+                    let expected_sort = target.params.len();
+                    let expected_terms = target.term_arity();
+                    if arguments.len() != expected_sort {
                         return Some(format!(
                             "{}'s value parameter {parameter} is written at {whole} and {name} takes \
                              {} parameter(s), which this value parameter supplies {}",
                             data.name,
-                            target.params.len(),
+                            expected_sort,
                             arguments.len()
                         ));
                     }
-                } else if let Some((sort_arity, _value_arity)) = scope.quotients.get(name) {
-                    if arguments.len() != *sort_arity {
+                    if arguments.len() + written_terms != expected_sort + expected_terms {
                         return Some(format!(
                             "{}'s value parameter {parameter} is written at {whole} and {name} takes \
                              {} parameter(s), which this value parameter supplies {}",
                             data.name,
-                            sort_arity,
+                            expected_sort + expected_terms,
+                            arguments.len() + written_terms
+                        ));
+                    }
+                } else if let Some((sort_arity, value_arity)) = scope.quotients.get(name) {
+                    let (expected_sort, expected_terms) = (*sort_arity, *value_arity);
+                    if arguments.len() != expected_sort {
+                        return Some(format!(
+                            "{}'s value parameter {parameter} is written at {whole} and {name} takes \
+                             {} parameter(s), which this value parameter supplies {}",
+                            data.name,
+                            expected_sort,
                             arguments.len()
+                        ));
+                    }
+                    if arguments.len() + written_terms != expected_sort + expected_terms {
+                        return Some(format!(
+                            "{}'s value parameter {parameter} is written at {whole} and {name} takes \
+                             {} parameter(s), which this value parameter supplies {}",
+                            data.name,
+                            expected_sort + expected_terms,
+                            arguments.len() + written_terms
                         ));
                     }
                     return arguments
@@ -1184,6 +1231,148 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
             scope,
         )
     })
+}
+
+/// A declaration sort position must apply every parameter of its declared sort, sort parameters
+/// and value/index arguments alike. The message is the arity message every other sort position uses.
+fn declaration_sort_refusal(
+    declaration: &Decl,
+    datas: &BTreeMap<Name, Data>,
+    quotients: &BTreeMap<Name, (usize, usize)>,
+) -> Option<String> {
+    fn check(
+        sort: &SortName,
+        datas: &BTreeMap<Name, Data>,
+        quotients: &BTreeMap<Name, (usize, usize)>,
+        bound: &BTreeSet<Name>,
+    ) -> Option<String> {
+        let check_name = |name: &Name, sort_args: usize, terms: usize| {
+            if bound.contains(name) {
+                return None;
+            }
+            let (expected_sort, expected_terms) = if let Some(data) = datas.get(name) {
+                (data.params.len(), data.term_arity())
+            } else if let Some((sort_arity, value_arity)) = quotients.get(name) {
+                (*sort_arity, *value_arity)
+            } else {
+                return None;
+            };
+            let supplied = sort_args + terms;
+            let expected = expected_sort + expected_terms;
+            if sort_args == expected_sort && terms == expected_terms {
+                None
+            } else if supplied != expected {
+                Some(format!(
+                    "{name} is applied to {supplied} argument(s), and it takes {expected}"
+                ))
+            } else {
+                Some(format!(
+                    "{name} takes {expected_sort} sort argument(s) and {expected_terms} value \
+                     argument(s), and this use supplies {sort_args} and {terms}"
+                ))
+            }
+        };
+        match sort {
+            SortName::Opaque(name) => {
+                if bound.contains(name) {
+                    return None;
+                }
+                let expected = datas
+                    .get(name)
+                    .and_then(|data| {
+                        (data.term_arity() > 0).then_some(data.params.len() + data.term_arity())
+                    })
+                    .or_else(|| {
+                        quotients.get(name).and_then(|(sort_arity, value_arity)| {
+                            (*value_arity > 0).then_some(sort_arity + value_arity)
+                        })
+                    });
+                expected.map(|expected| {
+                    format!("{name} is applied to 0 argument(s), and it takes {expected}")
+                })
+            }
+            SortName::Applied(name, arguments) => {
+                check_name(name, arguments.len(), 0).or_else(|| {
+                    arguments
+                        .iter()
+                        .find_map(|argument| check(argument, datas, quotients, bound))
+                })
+            }
+            SortName::Indexed(name, arguments, terms) => {
+                check_name(name, arguments.len(), terms.len()).or_else(|| {
+                    arguments
+                        .iter()
+                        .find_map(|argument| check(argument, datas, quotients, bound))
+                })
+            }
+            SortName::Seq(inner) | SortName::Set(inner) => check(inner, datas, quotients, bound),
+            SortName::Product(left, right) => check(left, datas, quotients, bound)
+                .or_else(|| check(right, datas, quotients, bound)),
+            _ => None,
+        }
+    }
+    let empty = BTreeSet::new();
+    let check_param = |param: &Param, bound: &BTreeSet<Name>| match param {
+        Param::Value {
+            sort: Some(sort), ..
+        } => check(sort, datas, quotients, bound),
+        _ => None,
+    };
+    match declaration {
+        Decl::Def(def) => def
+            .params
+            .iter()
+            .find_map(|param| check_param(param, &empty))
+            .or_else(|| {
+                def.result
+                    .as_ref()
+                    .and_then(|s| check(s, datas, quotients, &empty))
+            }),
+        Decl::Function(function) => function
+            .params
+            .iter()
+            .find_map(|param| check_param(param, &empty))
+            .or_else(|| {
+                function
+                    .result
+                    .as_ref()
+                    .and_then(|s| check(s, datas, quotients, &empty))
+            }),
+        Decl::Lemma(lemma) => lemma
+            .params
+            .iter()
+            .find_map(|param| check_param(param, &empty)),
+        Decl::Symbol(symbol) => symbol
+            .arguments
+            .iter()
+            .find_map(|sort| check(sort, datas, quotients, &empty))
+            .or_else(|| check(&symbol.result, datas, quotients, &empty)),
+        Decl::Predicate(predicate) => predicate
+            .arguments
+            .iter()
+            .find_map(|sort| check(sort, datas, quotients, &empty)),
+        Decl::Alias(alias) => {
+            let bound: BTreeSet<Name> = alias.params.iter().cloned().collect();
+            check(&alias.target, datas, quotients, &bound)
+        }
+        Decl::Relation(relation) => relation
+            .params
+            .iter()
+            .find_map(|param| check_param(param, &empty))
+            .or_else(|| {
+                relation.clauses.iter().find_map(|clause| {
+                    clause
+                        .binders
+                        .iter()
+                        .find_map(|(_, sort)| check(sort, datas, quotients, &empty))
+                })
+            }),
+        Decl::Quotient(quotient) => quotient
+            .value_params
+            .iter()
+            .find_map(|parameter| check(&parameter.sort, datas, quotients, &empty)),
+        _ => None,
+    }
 }
 
 /// A field of a sort the file declares below it: either the two cite each other, or the name is a
@@ -1250,30 +1439,73 @@ fn arguments_refusal(
             }
         };
         match sort {
-            SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
-                if let Some((sort_arity, _)) = scope.quotients.get(name)
-                    && arguments.len() != *sort_arity
-                {
+            SortName::Opaque(name) => {
+                let expected = scope
+                    .quotients
+                    .get(name)
+                    .map(|(sort_arity, value_arity)| sort_arity + value_arity)
+                    .or_else(|| target(name).map(|data| data.params.len() + data.term_arity()));
+                if let Some(expected) = expected.filter(|expected| *expected > 0) {
                     return Some(format!(
-                        "{}'s field writes {} and {name} takes {} parameter(s), which this field \
-                         supplies {}",
+                        "{}'s field writes {} and {name} takes {expected} parameter(s), which this \
+                         field supplies 0",
                         constructor.name,
-                        field.text(),
-                        sort_arity,
-                        arguments.len()
+                        field.text()
                     ));
                 }
-                if let Some(target) = target(name)
-                    && arguments.len() != target.params.len()
-                {
-                    return Some(format!(
-                        "{}'s field writes {} and {name} takes {} parameter(s), which this field \
-                         supplies {}",
-                        constructor.name,
-                        field.text(),
-                        target.params.len(),
-                        arguments.len()
-                    ));
+                None
+            }
+            SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+                let written_terms = match sort {
+                    SortName::Indexed(_, _, terms) => terms.len(),
+                    _ => 0,
+                };
+                if let Some((sort_arity, value_arity)) = scope.quotients.get(name) {
+                    let (expected_sort, expected_terms) = (*sort_arity, *value_arity);
+                    if arguments.len() != expected_sort {
+                        return Some(format!(
+                            "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                             supplies {}",
+                            constructor.name,
+                            field.text(),
+                            expected_sort,
+                            arguments.len()
+                        ));
+                    }
+                    if arguments.len() + written_terms != expected_sort + expected_terms {
+                        return Some(format!(
+                            "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                             supplies {}",
+                            constructor.name,
+                            field.text(),
+                            expected_sort + expected_terms,
+                            arguments.len() + written_terms
+                        ));
+                    }
+                }
+                if let Some(target) = target(name) {
+                    let (expected_sort, expected_terms) =
+                        (target.params.len(), target.term_arity());
+                    if arguments.len() != expected_sort {
+                        return Some(format!(
+                            "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                             supplies {}",
+                            constructor.name,
+                            field.text(),
+                            expected_sort,
+                            arguments.len()
+                        ));
+                    }
+                    if arguments.len() + written_terms != expected_sort + expected_terms {
+                        return Some(format!(
+                            "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                             supplies {}",
+                            constructor.name,
+                            field.text(),
+                            expected_sort + expected_terms,
+                            arguments.len() + written_terms
+                        ));
+                    }
                 }
                 for argument in arguments {
                     if let Some(reason) = arity(constructor, field, argument, scope) {

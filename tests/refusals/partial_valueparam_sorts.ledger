@@ -1,0 +1,23 @@
+# A value-parameterized sort is applied to its full parameter list in every declaration sort position.
+data BoxV(A, n : Int) = boxv
+
+data WrapF(A) = wrapf(BoxV(A))
+data WrapV(A, k : BoxV(A)) = wrapv
+
+relation SamePV(a : BoxV(A), b : BoxV(A)) =
+  | any(a : BoxV(A), b : BoxV(A)): SamePV(a, b)
+
+sort QVI = BoxV(Int)
+symbol FPV : BoxV(A) -> Int
+predicate PPV : BoxV(A)
+
+data Even(A) = evenf(BoxV(A))
+data Odd(A) = oddf(Even(A))
+
+relation SamePFull(n : Int, a : BoxV(A, n), b : BoxV(A, n)) =
+  | any(n : Int, a : BoxV(A, n), b : BoxV(A, n)): SamePFull(n, a, b)
+
+quotient BadBase(A; X = BoxV(A), R = SamePFull, q = BadBase_q)
+  refl: all a in BoxV(A): SamePFull(0, a, a) by SamePFull_any
+  symm: all a in BoxV(A): all b in BoxV(A): SamePFull(0, a, b) => SamePFull(0, b, a) by SamePFull_any
+  trans: all a in BoxV(A): all b in BoxV(A): all c in BoxV(A): SamePFull(0, a, b) && SamePFull(0, b, c) => SamePFull(0, a, c) by SamePFull_any
