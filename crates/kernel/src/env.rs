@@ -359,17 +359,23 @@ fn sort_of_term_argument(term: &Term, env: &Env) -> Option<Sort> {
         Term::Universe(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(inner, env)?))),
         Term::Call(name, args) => {
             if let Some(quotient) = env.quotient(name) {
-                if args.len() != quotient.params.len() {
+                let total = quotient.params.len() + quotient.value_params.len();
+                if args.len() != total {
                     return None;
                 }
-                let sort_args: Vec<Sort> = args
+                let leading = quotient.params.len();
+                let sort_args: Vec<Sort> = args[..leading]
                     .iter()
                     .map(|argument| sort_of_term_argument(argument, env))
                     .collect::<Option<_>>()?;
-                return Some(if quotient.params.is_empty() {
-                    Sort::Opaque(name.clone())
+                return Some(if quotient.value_params.is_empty() {
+                    if quotient.params.is_empty() {
+                        Sort::Opaque(name.clone())
+                    } else {
+                        Sort::Applied(name.clone(), sort_args)
+                    }
                 } else {
-                    Sort::Applied(name.clone(), sort_args)
+                    Sort::Indexed(name.clone(), sort_args, args[leading..].to_vec())
                 });
             }
             let data = env.datatypes().sort(name)?;
@@ -1187,9 +1193,9 @@ impl Env {
             Term::Call(name, args) => {
                 self.datatype(name)
                     .is_some_and(|data| args.len() == data.params.len() + data.term_arity())
-                    || self
-                        .quotient(name)
-                        .is_some_and(|info| args.len() == info.params.len())
+                    || self.quotient(name).is_some_and(|info| {
+                        args.len() == info.params.len() + info.value_params.len()
+                    })
             }
             _ => false,
         }
@@ -1759,11 +1765,12 @@ impl Env {
                     ));
                 }
                 if let Some(quotient) = self.quotient(name) {
-                    if args.len() != quotient.params.len() {
+                    let total = quotient.params.len() + quotient.value_params.len();
+                    if args.len() != total {
                         return Err(format!(
                             "{name} is applied to {} argument(s), and it takes {}",
                             args.len(),
-                            quotient.params.len()
+                            total
                         ));
                     }
                     return Ok(Term::Call(
@@ -2804,6 +2811,97 @@ fn applied(
     ))
 }
 
+fn match_quotient_base(
+    info: &QuotientInfo,
+    found: &Sort,
+    sort_bound: &mut BTreeMap<Name, Sort>,
+    term_bound: &mut BTreeMap<Name, Term>,
+    sorts: &mut Sorts,
+    datatypes: &Datatypes,
+) -> Result<(), String> {
+    let formal = &info.base;
+    let sort_params = &info.params;
+    let value_params = &info.value_params;
+    if value_params.is_empty() {
+        return crate::function::match_formal(
+            &sort_of_name_with(formal, Some(datatypes)),
+            found,
+            sort_params,
+            sort_bound,
+            sorts,
+        );
+    }
+    let found = sorts.find(found);
+    let (SortName::Indexed(name, fargs, fterms), Sort::Indexed(fname, aargs, aterms)) =
+        (formal, found)
+    else {
+        return Err("the quotient base sort has another form".to_owned());
+    };
+    if name != &fname || fargs.len() != aargs.len() || fterms.len() != aterms.len() {
+        return Err("the quotient base sort has another form".to_owned());
+    }
+    for (formal, actual) in fargs.iter().zip(aargs) {
+        crate::function::match_formal(
+            &sort_of_name_with(formal, Some(datatypes)),
+            &actual,
+            sort_params,
+            sort_bound,
+            sorts,
+        )?;
+    }
+    for (formal, actual) in fterms.iter().zip(aterms) {
+        if let Term::Var(variable) = formal
+            && value_params
+                .iter()
+                .any(|parameter| &parameter.name == variable)
+        {
+            if let Some(earlier) = term_bound.get(variable) {
+                if !crate::sort::index_equal(earlier, &actual) {
+                    return Err("a quotient base value is applied at two values".to_owned());
+                }
+            } else {
+                term_bound.insert(variable.clone(), actual);
+            }
+        } else {
+            let formal = crate::datatype::substitute_index(formal, term_bound)?;
+            sorts.unify_term(&formal, &actual)?;
+        }
+    }
+    Ok(())
+}
+
+fn quotient_sort_value_at(
+    info: &QuotientInfo,
+    sort_bound: &BTreeMap<Name, Sort>,
+    term_bound: &BTreeMap<Name, Term>,
+    sorts: &mut Sorts,
+) -> Sort {
+    if info.value_params.is_empty() {
+        return quotient_sort_at(info, sort_bound, sorts);
+    }
+    let sort_args = info
+        .params
+        .iter()
+        .map(|parameter| {
+            sort_bound
+                .get(parameter)
+                .map(|sort| sorts.find(sort))
+                .unwrap_or_else(|| Sort::Opaque(parameter.clone()))
+        })
+        .collect();
+    let terms = info
+        .value_params
+        .iter()
+        .map(|parameter| {
+            term_bound
+                .get(&parameter.name)
+                .cloned()
+                .unwrap_or_else(|| Term::Var(parameter.name.clone()))
+        })
+        .collect();
+    Sort::Indexed(info.name.clone(), sort_args, terms)
+}
+
 fn quotient_sort_at(info: &QuotientInfo, bound: &BTreeMap<Name, Sort>, sorts: &mut Sorts) -> Sort {
     if info.params.is_empty() {
         return Sort::Opaque(info.name.clone());
@@ -2991,14 +3089,15 @@ fn sort_of_unrecorded(
                     ));
                 }
                 let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
-                let wanted = env.sort_of_name(&quotient.base);
                 let mut bound = BTreeMap::new();
-                crate::function::match_formal(
-                    &wanted,
+                let mut terms = BTreeMap::new();
+                match_quotient_base(
+                    quotient,
                     &found,
-                    &quotient.params,
                     &mut bound,
+                    &mut terms,
                     sorts,
+                    env.datatypes(),
                 )
                 .map_err(|_| {
                     format!(
@@ -3016,7 +3115,7 @@ fn sort_of_unrecorded(
                         ));
                     }
                 }
-                return Ok(quotient_sort_at(quotient, &bound, sorts));
+                return Ok(quotient_sort_value_at(quotient, &bound, &terms, sorts));
             }
             if let Some(quotient) = env.quotient_of_rep(name) {
                 if args.len() != 1 {
@@ -3026,21 +3125,58 @@ fn sort_of_unrecorded(
                     ));
                 }
                 let found = sort_of_shadowed(&args[0], scope, env, sorts, recorded, shadow)?;
-                let wanted = env.sort_of_name(&quotient.sort());
+                let found = sorts.find(&found);
                 let mut bound = BTreeMap::new();
-                crate::function::match_formal(
-                    &wanted,
-                    &found,
-                    &quotient.params,
-                    &mut bound,
-                    sorts,
-                )
-                .map_err(|_| {
-                    format!(
-                        "quotient representative {name} takes a class of {}, and the argument is {found}",
-                        quotient.name
+                let mut terms = BTreeMap::new();
+                if quotient.value_params.is_empty() {
+                    crate::function::match_formal(
+                        &env.sort_of_name(&quotient.sort()),
+                        &found,
+                        &quotient.params,
+                        &mut bound,
+                        sorts,
                     )
-                })?;
+                    .map_err(|_| {
+                        format!(
+                            "quotient representative {name} takes a class of {}, and the argument is {found}",
+                            quotient.name
+                        )
+                    })?;
+                } else {
+                    let Sort::Indexed(family, arguments, value_terms) = found.clone() else {
+                        return Err(format!(
+                            "quotient representative {name} takes a class of {}, and the argument is {found}",
+                            quotient.name
+                        ));
+                    };
+                    if family != quotient.name
+                        || arguments.len() != quotient.params.len()
+                        || value_terms.len() != quotient.value_params.len()
+                    {
+                        return Err(format!(
+                            "quotient representative {name} takes a class of {}, and the argument is {found}",
+                            quotient.name
+                        ));
+                    }
+                    for (parameter, actual) in quotient.params.iter().zip(&arguments) {
+                        crate::function::match_formal(
+                            &Sort::Opaque(parameter.clone()),
+                            actual,
+                            &quotient.params,
+                            &mut bound,
+                            sorts,
+                        )
+                        .map_err(|_| {
+                            format!(
+                                "quotient representative {name} takes a class of {}, and the argument is {found}",
+                                quotient.name
+                            )
+                        })?;
+                    }
+                    for (parameter, term) in quotient.value_params.iter().zip(&value_terms) {
+                        terms.insert(parameter.name.clone(), term.clone());
+                    }
+                }
                 for parameter in &quotient.params {
                     if !bound
                         .get(parameter)
@@ -3052,22 +3188,21 @@ fn sort_of_unrecorded(
                     }
                 }
                 let base = env.sort_of_name(&quotient.base);
-                return Ok(crate::function::substitute_sort(
-                    &base,
-                    &bound,
-                    &quotient.params,
-                ));
+                let base = crate::function::substitute_sort(&base, &bound, &quotient.params);
+                return Ok(crate::function::substitute_sort_terms(&base, &terms));
             }
             if let Some(quotient) = env.quotient(name) {
-                if args.len() != quotient.params.len() {
+                let total = quotient.params.len() + quotient.value_params.len();
+                if args.len() != total {
                     return Err(format!(
                         "{name} is applied to {} argument(s), and it takes {}",
                         args.len(),
-                        quotient.params.len()
+                        total
                     ));
                 }
-                let mut sort_arguments = Vec::with_capacity(quotient.params.len());
-                for (position, argument) in args.iter().enumerate() {
+                let leading = quotient.params.len();
+                let mut sort_arguments = Vec::with_capacity(leading);
+                for (position, argument) in args[..leading].iter().enumerate() {
                     let Some(found) = sort_of_term_argument(argument, env) else {
                         return Err(format!(
                             "{name}'s sort argument {position} `{argument}` is no sort"
@@ -3075,10 +3210,26 @@ fn sort_of_unrecorded(
                     };
                     sort_arguments.push(found);
                 }
-                let element = if quotient.params.is_empty() {
-                    Sort::Opaque(name.clone())
+                let mut term_arguments = Vec::with_capacity(quotient.value_params.len());
+                for (position, parameter) in quotient.value_params.iter().enumerate() {
+                    let term = args[leading + position].clone();
+                    let found = sort_of_shadowed(&term, scope, env, sorts, recorded, shadow)?;
+                    let wanted = env.sort_of_name(&parameter.sort);
+                    sorts.unify(&found, &wanted).map_err(|_| {
+                        format!(
+                            "{name}'s value parameter {position} `{term}` is {found}, and a value parameter is {wanted}"
+                        )
+                    })?;
+                    term_arguments.push(term);
+                }
+                let element = if quotient.value_params.is_empty() {
+                    if quotient.params.is_empty() {
+                        Sort::Opaque(name.clone())
+                    } else {
+                        Sort::Applied(name.clone(), sort_arguments)
+                    }
                 } else {
-                    Sort::Applied(name.clone(), sort_arguments)
+                    Sort::Indexed(name.clone(), sort_arguments, term_arguments)
                 };
                 return Ok(Sort::Set(Box::new(element)));
             }

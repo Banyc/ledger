@@ -1,0 +1,7 @@
+data BoxV(A, n : Int) = boxv
+relation SameBox(n : Int, a : BoxV(A, n), b : BoxV(A, n)) =
+  | any(n : Int, a : BoxV(A, n), b : BoxV(A, n)): SameBox(n, a, b)
+quotient Q(A, m : Int; X = BoxV(A, n), R = SameBox, q = Q_q)
+  refl: all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by SameBox_any
+  symm: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by SameBox_any
+  trans: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by SameBox_any

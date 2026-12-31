@@ -1270,3 +1270,23 @@ fn a_quotient_sort_with_the_wrong_argument_count_is_refused() {
         "{text}"
     );
 }
+
+/// A quotient value parameter's base must use a bound value parameter at its declared sort.
+#[test]
+fn quotient_value_parameter_refusals_keep_their_messages() {
+    for (name, reason) in [
+        (
+            "quotient_valueparam_unbound",
+            "Q's base BoxV(A, n) writes n: n is not in scope",
+        ),
+        (
+            "quotient_valueparam_sort",
+            "Q's base BoxV(A, n) writes n at Rat, and BoxV's parameter n is written at Int",
+        ),
+    ] {
+        let file = tree(&format!("refusals/{name}.ledger"));
+        let (code, text) = run(&["check", &file]);
+        assert_eq!(code, 1, "{name}: {text}");
+        assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
+    }
+}

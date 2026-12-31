@@ -906,11 +906,17 @@ pub fn import(env: &mut Env, sorts: &mut Sorts, imported: &[&Decl]) -> Result<()
                 predicate: stated.predicate.clone(),
                 exists: stated.exists.lemma.clone(),
                 unique: stated.unique.lemma.clone(),
+                value_params: quotient
+                    .value_params
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect(),
             });
             match env.declare_quotient(
                 &QuotientInfo {
                     name: quotient.name.clone(),
                     params: quotient.params.clone(),
+                    value_params: quotient.value_params.clone(),
                     base: quotient.base.clone(),
                     relation: quotient.relation.clone(),
                     map: quotient.map.clone(),
@@ -1089,10 +1095,28 @@ impl Checker {
                 )));
             }
         }
+        for parameter in &quotient.value_params {
+            if !parameters.insert(parameter.name.clone()) {
+                return Err(refused(format!(
+                    "{} is a parameter twice, and a name is one thing",
+                    parameter.name
+                )));
+            }
+            if parameter.name == quotient.name
+                || parameter.name == quotient.map
+                || parameter.name == quotient.relation
+            {
+                return Err(refused(format!(
+                    "{} is already a name, so it cannot be a value parameter of {}",
+                    parameter.name, quotient.name
+                )));
+            }
+        }
         validate_quotient_base(
             &quotient.name,
             &quotient.base,
             &quotient.params,
+            &quotient.value_params,
             &self.env,
             &mut self.sorts,
         )
@@ -1109,19 +1133,42 @@ impl Checker {
                 quotient.relation, quotient.base
             )));
         }
-        if shape.columns.len() != 2 {
+        let leading = quotient.value_params.len();
+        if shape.columns.len() != 2 + leading {
             return Err(refused(format!(
-                "{} states {} column(s), and a quotient relation is a relation of two columns",
+                "{} states {} column(s), and a quotient relation is a relation of two columns{}",
                 quotient.relation,
-                shape.columns.len()
+                shape.columns.len(),
+                if leading == 0 {
+                    String::new()
+                } else {
+                    format!(" after the {leading} value parameter column(s)")
+                }
             )));
         }
-        for (index, (column, sort)) in shape.columns.iter().enumerate() {
+        for (index, parameter) in quotient.value_params.iter().enumerate() {
+            let (column, sort) = &shape.columns[index];
+            if column != &parameter.name {
+                return Err(refused(format!(
+                    "{}'s column {column} is the value parameter column {}, and the quotient value parameter is {}",
+                    quotient.relation,
+                    index + 1,
+                    parameter.name
+                )));
+            }
+            if *sort != parameter.sort {
+                return Err(refused(format!(
+                    "{}'s column {column} is {sort}, and the quotient value parameter {} is written at {}",
+                    quotient.relation, parameter.name, parameter.sort
+                )));
+            }
+        }
+        for (offset, (column, sort)) in shape.columns[leading..].iter().enumerate() {
             if *sort != quotient.base {
                 return Err(refused(format!(
                     "{}'s column {column} is {sort}, and a quotient relation's column {} is written at {}",
                     quotient.relation,
-                    index + 1,
+                    leading + offset + 1,
                     quotient.base
                 )));
             }
@@ -1131,7 +1178,12 @@ impl Checker {
             ("symm", &quotient.symm),
             ("trans", &quotient.trans),
         ] {
-            let canonical = obligation(kind, &quotient.base, &quotient.relation);
+            let canonical = obligation(
+                kind,
+                &quotient.base,
+                &quotient.value_params,
+                &quotient.relation,
+            );
             self.holds(quotient, kind, held, &canonical)?;
         }
         let mut canon = None;
@@ -1142,14 +1194,20 @@ impl Checker {
                 ("canon_exists", &stated.exists),
                 ("canon_unique", &stated.unique),
             ] {
-                let canonical =
-                    canon_obligation(kind, &quotient.base, &quotient.relation, &predicate);
+                let canonical = canon_obligation(
+                    kind,
+                    &quotient.base,
+                    &quotient.value_params,
+                    &quotient.relation,
+                    &predicate,
+                );
                 self.holds(quotient, kind, held, &canonical)?;
             }
         }
         let info = QuotientInfo {
             name: quotient.name.clone(),
             params: quotient.params.clone(),
+            value_params: quotient.value_params.clone(),
             base: quotient.base.clone(),
             relation: quotient.relation.clone(),
             map: quotient.map.clone(),
@@ -1177,6 +1235,11 @@ impl Checker {
             predicate: stated.predicate.clone(),
             exists: stated.exists.lemma.clone(),
             unique: stated.unique.lemma.clone(),
+            value_params: quotient
+                .value_params
+                .iter()
+                .map(|parameter| parameter.name.clone())
+                .collect(),
         };
         if !self.env.defines(&stated.predicate) {
             return Err(refused(format!(
@@ -1186,6 +1249,12 @@ impl Checker {
         }
         let body = self.env.normalize(&predicate.at_hole()).map_err(&refused)?;
         let mut scope = Scope::default();
+        for parameter in &quotient.value_params {
+            scope.bind(
+                parameter.name.clone(),
+                self.env.sort_of_name(&parameter.sort),
+            );
+        }
         scope.bind(CANON_HOLE.to_owned(), self.env.sort_of_name(&quotient.base));
         let mut recorded = Recorded::default();
         well_sorted(&body, &scope, &self.env, &mut self.sorts, &mut recorded).map_err(
@@ -2805,6 +2874,7 @@ fn validate_quotient_base(
     name: &str,
     base: &SortName,
     params: &[Name],
+    value_params: &[ast::IndexParam],
     env: &Env,
     sorts: &mut Sorts,
 ) -> Result<(), String> {
@@ -2816,6 +2886,10 @@ fn validate_quotient_base(
             ));
         }
     }
+    let mut value_scope = Scope::default();
+    for parameter in value_params {
+        value_scope.bind(parameter.name.clone(), env.sort_of_name(&parameter.sort));
+    }
     fn check(
         name: &str,
         base: &SortName,
@@ -2823,17 +2897,18 @@ fn validate_quotient_base(
         params: &[Name],
         env: &Env,
         sorts: &mut Sorts,
+        value_scope: &Scope,
     ) -> Result<(), String> {
         match sort {
             SortName::Int | SortName::Rat | SortName::Real | SortName::Complex | SortName::Any => {
                 Ok(())
             }
             SortName::Seq(inner) | SortName::Set(inner) => {
-                check(name, base, inner, params, env, sorts)
+                check(name, base, inner, params, env, sorts, value_scope)
             }
             SortName::Product(left, right) => {
-                check(name, base, left, params, env, sorts)?;
-                check(name, base, right, params, env, sorts)
+                check(name, base, left, params, env, sorts, value_scope)?;
+                check(name, base, right, params, env, sorts, value_scope)
             }
             SortName::Opaque(held) => {
                 if params.contains(held) || env.is_carrier(held) || env.datatype(held).is_some() {
@@ -2865,7 +2940,7 @@ fn validate_quotient_base(
                     ));
                 }
                 for argument in arguments {
-                    check(name, base, argument, params, env, sorts)?;
+                    check(name, base, argument, params, env, sorts, value_scope)?;
                 }
                 if let SortName::Indexed(_, _, terms) = sort {
                     if terms.len() != data.term_arity() {
@@ -2881,10 +2956,10 @@ fn validate_quotient_base(
                     let _ = &mut parameters;
                     let mut local = sorts.clone();
                     for (position, term) in terms.iter().enumerate() {
-                        let found = sort_of(term, &Scope::default(), env, &mut local, &mut Quiet)
+                        let found = sort_of(term, value_scope, env, &mut local, &mut Quiet)
                             .map_err(|reason| {
-                            format!("{}'s base {base} writes {term}: {reason}", name)
-                        })?;
+                                format!("{}'s base {base} writes {term}: {reason}", name)
+                            })?;
                         let parameter = data
                             .value_params
                             .get(position)
@@ -2904,7 +2979,7 @@ fn validate_quotient_base(
             }
         }
     }
-    check(name, base, base, params, env, sorts)
+    check(name, base, base, params, env, sorts, &value_scope)
 }
 
 /// Row words inside a quotient obligation: `List2(Int)` and `List2(Z)` name one sort constant.

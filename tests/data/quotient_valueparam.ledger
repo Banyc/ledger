@@ -1,0 +1,85 @@
+data BoxV(A, n : Int) = boxv
+relation SameBox(n : Int, a : BoxV(A, n), b : BoxV(A, n)) =
+  | any(n : Int, a : BoxV(A, n), b : BoxV(A, n)): SameBox(n, a, b)
+lemma SameBox_refl_law:
+  prove: all n in Z: all a in BoxV(A, n): SameBox(n, a, a)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): SameBox(n, a, a) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. SameBox(n, a, a) by SameBox_any(n = n, a = a, b = a)
+        end
+      end
+lemma SameBox_symm_law:
+  prove: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by all_intro
+          6. b in BoxV(A, n) by intro
+          7. SameBox(n, a, b) => SameBox(n, b, a) by imply_intro
+            8. SameBox(n, a, b) by suppose
+            9. SameBox(n, b, a) by SameBox_any(n = n, a = b, b = a)
+            end
+          end
+        end
+      end
+lemma SameBox_trans_law:
+  prove: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+          6. b in BoxV(A, n) by intro
+          7. all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by all_intro
+            8. c in BoxV(A, n) by intro
+            9. SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by imply_intro
+              10. SameBox(n, a, b) && SameBox(n, b, c) by suppose
+              11. SameBox(n, a, c) by SameBox_any(n = n, a = a, b = c)
+              end
+            end
+          end
+        end
+      end
+quotient Q(A, n : Int; X = BoxV(A, n), R = SameBox, q = Q_q)
+  refl: all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by SameBox_refl_law
+  symm: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by SameBox_symm_law
+  trans: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by SameBox_trans_law
+
+lemma Q_box_self(n : Int, a : BoxV(A, n)):
+  prove: Q_q(a) = Q_q(a)
+  proof:
+    1. Q_q(a) = Q_q(a) by eq_refl
+
+lemma Q_rep_self(n : Int, c : Q(A, n)):
+  prove: Q_q(Q_rep(c)) = c
+  proof:
+    1. Q_q(Q_rep(c)) = c by Q_rep_eq(c = c)
+
+lemma SameBox_const_respects(n : Int):
+  prove: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => 0 = 0
+  proof:
+    1. all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => 0 = 0 by all_intro
+      2. a in BoxV(A, n) by intro
+      3. all b in BoxV(A, n): SameBox(n, a, b) => 0 = 0 by all_intro
+        4. b in BoxV(A, n) by intro
+        5. SameBox(n, a, b) => 0 = 0 by imply_intro
+          6. SameBox(n, a, b) by suppose
+          7. 0 = 0 by eq_refl
+          end
+        end
+      end
+
+lemma Q_lifted_const(n : Int):
+  given 1: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => 0 = 0
+  prove: all a in BoxV(A, n): the(y, some x in BoxV(A, n): Q_q(a) = Q_q(x) && y = 0, 0) = 0
+  proof:
+    2. all a in BoxV(A, n): the(y, some x in BoxV(A, n): Q_q(a) = Q_q(x) && y = 0, 0) = 0 by all_intro
+      3. a in BoxV(A, n) by intro
+      4. the(y, some x in BoxV(A, n): Q_q(a) = Q_q(x) && y = 0, 0) = 0 by quotient_lift(1)
+      end

@@ -583,13 +583,36 @@ fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     symbol(input, "(")?;
     let after_open = *input;
     let mut params = Vec::new();
-    if let Ok(held) = comma_list(ident)(input)
-        && !held.is_empty()
-        && symbol(input, ";").is_ok()
-    {
-        params = held;
-    } else {
+    let mut value_params = Vec::new();
+    let mut headed = false;
+    loop {
+        let before = *input;
+        let Ok(name) = ident(input) else {
+            break;
+        };
+        if symbol(input, ":").is_ok() {
+            let Ok(sort) = sort_name(input) else {
+                *input = before;
+                break;
+            };
+            value_params.push(IndexParam { name, sort });
+        } else {
+            params.push(name);
+        }
+        if symbol(input, ",").is_ok() {
+            continue;
+        }
+        if symbol(input, ";").is_ok() {
+            headed = true;
+            break;
+        }
+        *input = before;
+        break;
+    }
+    if !headed {
         *input = after_open;
+        params.clear();
+        value_params.clear();
     }
     keyword(input, "X")?;
     symbol(input, "=")?;
@@ -618,6 +641,7 @@ fn quotient_declaration(input: &mut &str) -> ModalResult<Quotient> {
     Ok(Quotient {
         name,
         params,
+        value_params,
         base,
         relation,
         map,

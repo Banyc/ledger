@@ -3429,3 +3429,69 @@ fn the_quotient_sort_positions_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A quotient with a value parameter emits the value binder on the setoid, quotient sort, class
+/// map, representative, generated laws and `quotient_lift` using that base value.
+#[test]
+fn quotient_value_parameters_emit_their_value_binders() {
+    let scratch = Scratch::new("quotient-valueparam-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/quotient_valueparam.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the quotient value-parameter fixture emits");
+    let module = std::fs::read_to_string(out.join("quotient_valueparam.lean"))
+        .expect("the module is written");
+    for line in [
+        "def Q_setoid {α",
+        ": Setoid (Datatype.BoxV α",
+        " (n)) where",
+        "r := fun a b => Datatype.SameBox n a b",
+        "abbrev Q (α",
+        ": Type) (n : ℤ) : Type := Quot (@Q_setoid α",
+        " n).r",
+        "def Q_q {α",
+        " {n : ℤ} (a : Datatype.BoxV α",
+        " (n)) : Q α",
+        " n := Quot.mk (@Q_setoid α",
+        " n).r a",
+        "theorem Q_q_eq {α",
+        " {n : ℤ} (a b : Datatype.BoxV α",
+        " n) :",
+        "(Q_q a = Q_q b → Datatype.SameBox n a b)",
+        "noncomputable def Q_rep {α",
+        " {n : ℤ} (c : Q α",
+        " n) : Datatype.BoxV α",
+        "theorem Q_rep_eq {α",
+        "theorem Q_box_self",
+        "theorem Q_rep_self",
+        "theorem Q_lifted_const",
+        "Datatype.SameBox n a b",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The quotient value-parameter fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_value_parameter_fixture_builds_in_lean() {
+    let scratch = Scratch::new("quotient-valueparam-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "quotient_valueparam.ledger",
+        "quotient_valueparam",
+    );
+    for line in [
+        "def Q_setoid {α",
+        "abbrev Q (α",
+        "def Q_q {α",
+        "theorem Q_q_eq {α",
+        "theorem Q_box_self",
+        "theorem Q_rep_self",
+        "theorem Q_lifted_const",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

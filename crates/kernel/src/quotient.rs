@@ -2,13 +2,14 @@
 //! `q : X -> Q` with its law `q(a) = q(b) <=> R(a, b)`, and the representative `rep : Q -> X` with
 //! `q(rep(c)) = c`. The three equivalence obligations are checked against proved lemmas.
 
-use ast::{Atom, Bind, Formula, Name, Param, Relation, SortName, Term};
+use ast::{Atom, Bind, Formula, IndexParam, Name, Param, Relation, SortName, Term};
 
 /// The quotient a replay accepted: its sort, base sort, relation, class map and representative.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotientInfo {
     pub name: Name,
     pub params: Vec<Name>,
+    pub value_params: Vec<IndexParam>,
     pub base: SortName,
     pub relation: Name,
     pub map: Name,
@@ -44,17 +45,38 @@ impl QuotientInfo {
 
     /// The sort the class map returns.
     pub fn sort(&self) -> SortName {
-        if self.params.is_empty() {
-            SortName::Opaque(self.name.clone())
+        let arguments: Vec<SortName> = self
+            .params
+            .iter()
+            .map(|param| SortName::Opaque(param.clone()))
+            .collect();
+        if self.value_params.is_empty() {
+            if self.params.is_empty() {
+                SortName::Opaque(self.name.clone())
+            } else {
+                SortName::Applied(self.name.clone(), arguments)
+            }
         } else {
-            SortName::Applied(
+            SortName::Indexed(
                 self.name.clone(),
-                self.params
+                arguments,
+                self.value_params
                     .iter()
-                    .map(|param| SortName::Opaque(param.clone()))
+                    .map(|parameter| Term::Var(parameter.name.clone()))
                     .collect(),
             )
         }
+    }
+
+    fn relation_arguments(&self, first: Term, second: Term) -> Vec<Term> {
+        let mut arguments: Vec<Term> = self
+            .value_params
+            .iter()
+            .map(|parameter| Term::Var(parameter.name.clone()))
+            .collect();
+        arguments.push(first);
+        arguments.push(second);
+        arguments
     }
 
     /// The sort of the base elements.
@@ -67,8 +89,12 @@ impl QuotientInfo {
         let a = Term::Var("a".to_owned());
         let b = Term::Var("b".to_owned());
         let map = |x: Term| Term::Call(self.map.clone(), vec![x]);
-        let relation =
-            |x: Term, y: Term| Formula::Atom(Atom::Call(self.relation.clone(), vec![x, y]));
+        let relation = |x: Term, y: Term| {
+            Formula::Atom(Atom::Call(
+                self.relation.clone(),
+                self.relation_arguments(x, y),
+            ))
+        };
         let equal = Formula::Atom(Atom::Eq(map(a.clone()), map(b.clone())));
         let related = relation(a, b);
         Formula::And(
@@ -155,6 +181,7 @@ pub struct CanonInfo {
     pub predicate: Name,
     pub exists: Name,
     pub unique: Name,
+    pub value_params: Vec<Name>,
 }
 
 /// The variable a canonical-form predicate is read at: the one place the declaration's definition is
@@ -162,27 +189,45 @@ pub struct CanonInfo {
 pub const CANON_HOLE: &str = "x";
 
 impl CanonInfo {
+    fn arguments(&self, term: Term) -> Vec<Term> {
+        let mut arguments: Vec<Term> = self
+            .value_params
+            .iter()
+            .map(|parameter| Term::Var(parameter.clone()))
+            .collect();
+        arguments.push(term);
+        arguments
+    }
+
     /// The predicate at the hole: `P(x)`, which the kernel unfolds to the definition's body.
     pub fn at_hole(&self) -> Formula {
         Formula::Atom(Atom::Call(
             self.predicate.clone(),
-            vec![Term::Var(CANON_HOLE.to_owned())],
+            self.arguments(Term::Var(CANON_HOLE.to_owned())),
         ))
     }
 
     /// The predicate at a term: what a fact states of a base element.
     pub fn at(&self, term: Term) -> Formula {
-        Formula::Atom(Atom::Call(self.predicate.clone(), vec![term]))
+        Formula::Atom(Atom::Call(self.predicate.clone(), self.arguments(term)))
     }
 }
 
 /// The canonical formula of one equivalence obligation, in terms of the relation and base sort.
-pub fn obligation(kind: &str, base: &SortName, relation: &str) -> Formula {
+pub fn obligation(
+    kind: &str,
+    base: &SortName,
+    value_params: &[IndexParam],
+    relation: &str,
+) -> Formula {
     let call = |a: &str, b: &str| {
-        Formula::Atom(Atom::Call(
-            relation.to_owned(),
-            vec![Term::Var(a.to_owned()), Term::Var(b.to_owned())],
-        ))
+        let mut arguments: Vec<Term> = value_params
+            .iter()
+            .map(|parameter| Term::Var(parameter.name.clone()))
+            .collect();
+        arguments.push(Term::Var(a.to_owned()));
+        arguments.push(Term::Var(b.to_owned()));
+        Formula::Atom(Atom::Call(relation.to_owned(), arguments))
     };
     let all = |var: &str, body: Formula| {
         Formula::All(Bind {
@@ -191,7 +236,7 @@ pub fn obligation(kind: &str, base: &SortName, relation: &str) -> Formula {
             body: body.boxed(),
         })
     };
-    match kind {
+    let body = match kind {
         "refl" => all("a", call("a", "a")),
         "symm" => all(
             "a",
@@ -213,18 +258,34 @@ pub fn obligation(kind: &str, base: &SortName, relation: &str) -> Formula {
                 ),
             ),
         ),
-    }
+    };
+    value_params.iter().rev().fold(body, |body, parameter| {
+        Formula::All(Bind {
+            var: parameter.name.clone(),
+            set: base_set(&parameter.sort),
+            body: body.boxed(),
+        })
+    })
 }
 
 /// The canonical formula of one canonical-form obligation, in terms of the relation, the base sort
 /// and the predicate: the existence, that every base element is related to a canonical one, and the
 /// uniqueness, that two related canonical elements are one.
-pub fn canon_obligation(kind: &str, base: &SortName, relation: &str, canon: &CanonInfo) -> Formula {
+pub fn canon_obligation(
+    kind: &str,
+    base: &SortName,
+    value_params: &[IndexParam],
+    relation: &str,
+    canon: &CanonInfo,
+) -> Formula {
     let related = |a: &str, b: &str| {
-        Formula::Atom(Atom::Call(
-            relation.to_owned(),
-            vec![Term::Var(a.to_owned()), Term::Var(b.to_owned())],
-        ))
+        let mut arguments: Vec<Term> = value_params
+            .iter()
+            .map(|parameter| Term::Var(parameter.name.clone()))
+            .collect();
+        arguments.push(Term::Var(a.to_owned()));
+        arguments.push(Term::Var(b.to_owned()));
+        Formula::Atom(Atom::Call(relation.to_owned(), arguments))
     };
     let canonical = |name: &str| canon.at(Term::Var(name.to_owned()));
     let all = |var: &str, body: Formula| {
@@ -241,7 +302,7 @@ pub fn canon_obligation(kind: &str, base: &SortName, relation: &str, canon: &Can
             body: body.boxed(),
         })
     };
-    match kind {
+    let body = match kind {
         "canon_exists" => all(
             "a",
             some(
@@ -267,7 +328,14 @@ pub fn canon_obligation(kind: &str, base: &SortName, relation: &str, canon: &Can
                 ),
             ),
         ),
-    }
+    };
+    value_params.iter().rev().fold(body, |body, parameter| {
+        Formula::All(Bind {
+            var: parameter.name.clone(),
+            set: base_set(&parameter.sort),
+            body: body.boxed(),
+        })
+    })
 }
 
 /// Whether a declared relation has exactly two value columns, both at the declared sort `base`.

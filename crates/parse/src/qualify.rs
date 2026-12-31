@@ -138,6 +138,9 @@ fn names(
                 }
             }
             Decl::Quotient(quotient) => {
+                for parameter in &mut quotient.value_params {
+                    sort_name(&mut parameter.sort, replace)?;
+                }
                 sort_name(&mut quotient.base, replace)?;
                 formula(&mut quotient.refl.statement, replace)?;
                 formula(&mut quotient.symm.statement, replace)?;

@@ -2192,6 +2192,7 @@ impl Display for Function {
 pub struct Quotient {
     pub name: Name,
     pub params: Vec<Name>,
+    pub value_params: Vec<IndexParam>,
     pub base: SortName,
     pub relation: Name,
     pub map: Name,
@@ -2226,14 +2227,18 @@ pub struct QuotientObligation {
 
 impl Display for Quotient {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let mut written = self.params.clone();
+        for parameter in &self.value_params {
+            written.push(format!("{} : {}", parameter.name, parameter.sort));
+        }
         write!(
             f,
             "quotient {}{}X = {}, R = {}, q = {})\n  refl: {} by {}\n  symm: {} by {}\n  trans: {} by {}",
             self.name,
-            if self.params.is_empty() {
+            if written.is_empty() {
                 "(".to_owned()
             } else {
-                format!("({}; ", self.params.join(", "))
+                format!("({}; ", written.join(", "))
             },
             self.base,
             self.relation,
@@ -4452,10 +4457,17 @@ pub fn normalize_indexed(declarations: &mut [Decl]) {
     }
     let mut shape: BTreeMap<Name, (usize, usize)> = BTreeMap::new();
     for declaration in declarations.iter() {
-        if let Decl::Data(data) = declaration
-            && data.parameterised()
-        {
-            shape.insert(data.name.clone(), (data.params.len(), data.term_arity()));
+        match declaration {
+            Decl::Data(data) if data.parameterised() => {
+                shape.insert(data.name.clone(), (data.params.len(), data.term_arity()));
+            }
+            Decl::Quotient(quotient) if !quotient.value_params.is_empty() => {
+                shape.insert(
+                    quotient.name.clone(),
+                    (quotient.params.len(), quotient.value_params.len()),
+                );
+            }
+            _ => {}
         }
     }
     if shape.is_empty() {
@@ -4565,6 +4577,9 @@ fn normalize_declaration(declaration: &mut Decl, shape: &BTreeMap<Name, (usize, 
         }
         Decl::Alias(alias) => normalize_sort(&mut alias.target, shape),
         Decl::Quotient(quotient) => {
+            for parameter in &mut quotient.value_params {
+                normalize_sort(&mut parameter.sort, shape);
+            }
             normalize_sort(&mut quotient.base, shape);
             normalize_formula(&mut quotient.refl.statement, shape);
             normalize_formula(&mut quotient.symm.statement, shape);

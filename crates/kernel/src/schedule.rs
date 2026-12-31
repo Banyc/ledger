@@ -102,11 +102,14 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             _ => {}
         }
     }
-    let quotients: BTreeMap<Name, usize> = declarations
+    let quotients: BTreeMap<Name, (usize, usize)> = declarations
         .iter()
         .chain(external.iter().copied())
         .filter_map(|declaration| match declaration {
-            Decl::Quotient(quotient) => Some((quotient.name.clone(), quotient.params.len())),
+            Decl::Quotient(quotient) => Some((
+                quotient.name.clone(),
+                (quotient.params.len(), quotient.value_params.len()),
+            )),
             _ => None,
         })
         .collect();
@@ -984,7 +987,7 @@ struct Scope<'a> {
     defined: &'a BTreeMap<Name, usize>,
     introduced: &'a BTreeMap<Name, usize>,
     carriers: &'a BTreeSet<Name>,
-    quotients: &'a BTreeMap<Name, usize>,
+    quotients: &'a BTreeMap<Name, (usize, usize)>,
     reached: &'a BTreeMap<Name, Option<&'a Data>>,
     /// Each earlier declaration's refusal, so a field citing a refused sort refuses this one too.
     refused: &'a [Option<String>],
@@ -1132,13 +1135,13 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
                             arguments.len()
                         ));
                     }
-                } else if let Some(arity) = scope.quotients.get(name) {
-                    if arguments.len() != *arity {
+                } else if let Some((sort_arity, _value_arity)) = scope.quotients.get(name) {
+                    if arguments.len() != *sort_arity {
                         return Some(format!(
                             "{}'s value parameter {parameter} is written at {whole} and {name} takes \
                              {} parameter(s), which this value parameter supplies {}",
                             data.name,
-                            arity,
+                            sort_arity,
                             arguments.len()
                         ));
                     }
@@ -1248,15 +1251,15 @@ fn arguments_refusal(
         };
         match sort {
             SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
-                if let Some(arity) = scope.quotients.get(name)
-                    && arguments.len() != *arity
+                if let Some((sort_arity, _)) = scope.quotients.get(name)
+                    && arguments.len() != *sort_arity
                 {
                     return Some(format!(
                         "{}'s field writes {} and {name} takes {} parameter(s), which this field \
                          supplies {}",
                         constructor.name,
                         field.text(),
-                        arity,
+                        sort_arity,
                         arguments.len()
                     ));
                 }
@@ -1422,6 +1425,7 @@ fn quotient_names(quotient: &ast::Quotient) -> Vec<Name> {
     let info = QuotientInfo {
         name: quotient.name.clone(),
         params: quotient.params.clone(),
+        value_params: quotient.value_params.clone(),
         base: quotient.base.clone(),
         relation: quotient.relation.clone(),
         map: quotient.map.clone(),
@@ -1520,7 +1524,12 @@ fn collect_declaration_sorts(declaration: &Decl, into: &mut BTreeSet<Name>) {
                 }
             }
         }
-        Decl::Quotient(quotient) => sort_names(&quotient.base, into),
+        Decl::Quotient(quotient) => {
+            for parameter in &quotient.value_params {
+                sort_names(&parameter.sort, into);
+            }
+            sort_names(&quotient.base, into);
+        }
         Decl::Alias(alias) => sort_names(&alias.target, into),
         Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
     }

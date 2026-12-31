@@ -131,10 +131,17 @@ pub fn quotient_lift(facts: &Facts<'_>, _statement: &Formula) -> Result<(), Stri
     let v = fresh.next("v");
     let at_u = instantiate(&u);
     let at_v = instantiate(&v);
-    let related = Formula::Atom(Atom::Call(
-        quotient.relation.clone(),
-        vec![Term::Var(u.clone()), Term::Var(v.clone())],
-    ));
+    let mut relation_arguments: Vec<Term> = match &actual_base {
+        ast::SortName::Indexed(_, _, terms) => terms.clone(),
+        _ => quotient
+            .value_params
+            .iter()
+            .map(|parameter| Term::Var(parameter.name.clone()))
+            .collect(),
+    };
+    relation_arguments.push(Term::Var(u.clone()));
+    relation_arguments.push(Term::Var(v.clone()));
+    let related = Formula::Atom(Atom::Call(quotient.relation.clone(), relation_arguments));
     let equal = Formula::Atom(Atom::Eq(at_u, at_v));
     let respect = Formula::All(Bind {
         var: u,

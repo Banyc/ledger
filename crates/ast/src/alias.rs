@@ -757,6 +757,9 @@ fn visit_declaration(declaration: &mut Decl, visit: &mut dyn FnMut(&mut SortName
             }
         }
         Decl::Quotient(quotient) => {
+            for parameter in &mut quotient.value_params {
+                visit_sort(&mut parameter.sort, visit);
+            }
             visit_sort(&mut quotient.base, visit);
             visit_formula(&mut quotient.refl.statement, visit);
             visit_formula(&mut quotient.symm.statement, visit);

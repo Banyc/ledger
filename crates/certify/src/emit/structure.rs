@@ -2881,7 +2881,7 @@ impl Walk<'_> {
         let q_a_text = format!("{map_lean} {a}");
         let q_x_text = format!("{map_lean} {x}");
         let q_b_text = format!("{map_lean} b");
-        let class_sort = if info.params.is_empty() {
+        let class_sort = if info.params.is_empty() && info.value_params.is_empty() {
             Sort::Opaque(info.name.clone())
         } else {
             let mut bound = BTreeMap::new();
@@ -2902,7 +2902,21 @@ impl Walk<'_> {
                         .unwrap_or_else(|| Sort::Opaque(parameter.clone()))
                 })
                 .collect();
-            Sort::Applied(info.name.clone(), arguments)
+            if info.value_params.is_empty() {
+                Sort::Applied(info.name.clone(), arguments)
+            } else {
+                let terms = match &base_sort {
+                    Sort::Indexed(_, _, terms) if terms.len() == info.value_params.len() => {
+                        terms.clone()
+                    }
+                    _ => info
+                        .value_params
+                        .iter()
+                        .map(|parameter| Term::Var(parameter.name.clone()))
+                        .collect(),
+                };
+                Sort::Indexed(info.name.clone(), arguments, terms)
+            }
         };
         let (base_type, class_type, out_type, fx_text) = {
             let mut ctx = Ctx::new(self.env, self.sorts, &recorded, &mut self.collected);

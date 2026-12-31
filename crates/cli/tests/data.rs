@@ -1839,3 +1839,27 @@ fn quotient_sorts_work_in_every_first_order_sort_position() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Value parameters on a quotient declaration: `Q(A, n)` carries the base's value parameter through
+/// the obligations, class map, representative, laws and lift.
+#[test]
+fn quotient_value_parameters_bind_the_base_value_parameter() {
+    let file = tree("data/quotient_valueparam.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   BoxV",
+        "ok   rel    SameBox",
+        "ok   lemma SameBox_refl_law",
+        "ok   lemma SameBox_symm_law",
+        "ok   lemma SameBox_trans_law",
+        "ok   quot   Q",
+        "ok   lemma Q_box_self",
+        "ok   lemma Q_rep_self",
+        "ok   lemma SameBox_const_respects",
+        "ok   lemma Q_lifted_const",
+        "10 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

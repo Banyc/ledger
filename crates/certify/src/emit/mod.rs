@@ -1458,6 +1458,7 @@ struct QuotientShape<'a> {
     base_type: &'a str,
     relation: &'a str,
     param_binders: &'a [String],
+    value_binders: &'a [(String, String, bool)],
     binders: &'a [String],
     typed_base: bool,
 }
@@ -1473,6 +1474,7 @@ fn quotient_text(
     let base_type = shape.base_type;
     let relation = shape.relation;
     let param_binders = shape.param_binders;
+    let value_binders = shape.value_binders;
     let binders = shape.binders;
     let typed_base = shape.typed_base;
     let lemma = |name: &str| named.get(name).cloned().unwrap_or_else(|| name.to_owned());
@@ -1490,27 +1492,62 @@ fn quotient_text(
     } else {
         format!(" {{{}}}", binders.join("} {"))
     };
-    let explicit = if param_binders.is_empty() {
+    let value_explicit: String = value_binders
+        .iter()
+        .map(|(held, sort, _)| format!(" ({held} : {sort})"))
+        .collect();
+    let value_implicit: String = value_binders
+        .iter()
+        .map(|(held, sort, _)| format!(" {{{held} : {sort}}}"))
+        .collect();
+    let implicit_all = format!("{implicit}{value_implicit}");
+    let explicit = if param_binders.is_empty() && value_binders.is_empty() {
         String::new()
     } else {
-        format!(
-            " {}",
-            param_binders
-                .iter()
-                .map(|held| format!("({held} : Type)"))
-                .collect::<Vec<_>>()
-                .join(" ")
-        )
+        let mut text = String::new();
+        for held in param_binders {
+            text.push_str(&format!(" ({held} : Type)"));
+        }
+        for (held, sort, _) in value_binders {
+            text.push_str(&format!(" ({held} : {sort})"));
+        }
+        text
     };
-    let type_application = if param_binders.is_empty() {
+    let value_names: Vec<String> = value_binders
+        .iter()
+        .map(|(held, _, _)| held.clone())
+        .collect();
+    let value_prefix = if value_names.is_empty() {
         String::new()
     } else {
-        format!(" {}", param_binders.join(" "))
+        format!(" {}", value_names.join(" "))
     };
-    let setoid_r = if bind_names.is_empty() {
+    let value_member_args: String = value_binders
+        .iter()
+        .map(|(held, _, typed)| {
+            if *typed {
+                format!(" {held}")
+            } else {
+                format!(" {held} (by simp)")
+            }
+        })
+        .collect();
+    let type_application = if param_binders.is_empty() && value_names.is_empty() {
+        String::new()
+    } else {
+        let mut parts: Vec<String> = param_binders.to_vec();
+        parts.extend(value_names.iter().cloned());
+        format!(" {}", parts.join(" "))
+    };
+    let setoid_args: Vec<String> = bind_names
+        .iter()
+        .cloned()
+        .chain(value_names.iter().cloned())
+        .collect();
+    let setoid_r = if setoid_args.is_empty() {
         format!("{name}_setoid.r")
     } else {
-        format!("(@{name}_setoid {}).r", bind_names.join(" "))
+        format!("(@{name}_setoid {}).r", setoid_args.join(" "))
     };
     let member = if typed_base { "" } else { " (by simp)" };
     let base_atom = if base_type.contains(' ') {
@@ -1518,18 +1555,19 @@ fn quotient_text(
     } else {
         base_type.to_owned()
     };
+    let relation_call = format!("{relation}{value_prefix} a b");
     let common = format!(
-        "def {name}_setoid{implicit} : Setoid {base_atom} where\n  \
-         r := fun a b => {relation} a b\n  \
+        "def {name}_setoid{implicit}{value_explicit} : Setoid {base_atom} where\n  \
+         r := fun a b => {relation_call}\n  \
          iseqv := {{\n    \
-         refl := fun a => {refl} a{member}\n    \
-         symm := fun {{a b}} h => {symm} a{member} b{member} h\n    \
-         trans := fun {{a b c}} h1 h2 => {trans} a{member} b{member} c{member} (And.intro h1 h2)\n  \
+         refl := fun a => {refl}{value_member_args} a{member}\n    \
+         symm := fun {{a b}} h => {symm}{value_member_args} a{member} b{member} h\n    \
+         trans := fun {{a b c}} h1 h2 => {trans}{value_member_args} a{member} b{member} c{member} (And.intro h1 h2)\n  \
          }}\n\n\
          abbrev {name}{explicit} : Type := Quot {setoid_r}\n\n\
-         def {q}{implicit} (a : {base_type}) : {name}{type_application} := Quot.mk {setoid_r} a\n\n\
-         theorem {law}{implicit} (a b : {base_type}) :\n    \
-         ({q} a = {q} b → {relation} a b) ∧ ({relation} a b → {q} a = {q} b) :=\n  \
+         def {q}{implicit_all} (a : {base_type}) : {name}{type_application} := Quot.mk {setoid_r} a\n\n\
+         theorem {law}{implicit_all} (a b : {base_type}) :\n    \
+         ({q} a = {q} b → {relation}{value_prefix} a b) ∧ ({relation}{value_prefix} a b → {q} a = {q} b) :=\n  \
          And.intro (fun h => Quotient.exact h) (fun h => Quot.sound h)\n\n",
         law = info.law_name(),
     );
@@ -1538,7 +1576,9 @@ fn quotient_text(
     let canon_name = format!("{name}_canon");
     let predicate_def = match predicate {
         Some(body) => {
-            format!("def {canon_name}{implicit} ({CANON_HOLE} : {base_type}) : Prop := {body}\n\n")
+            format!(
+                "def {canon_name}{implicit_all} ({CANON_HOLE} : {base_type}) : Prop := {body}\n\n"
+            )
         }
         None => String::new(),
     };
@@ -1550,21 +1590,21 @@ fn quotient_text(
             let rep_canon = info.rep_canon_name();
             let canon_rep = info.canon_rep_name();
             format!(
-                "theorem {found}{implicit} (c : {name}{type_application}) : ∃ b, {canon_name} b ∧ {q} b = c := by\n  \
-                 obtain ⟨b, _, hb, hR⟩ := {exist} (Quot.out c){member}\n  \
+                "theorem {found}{implicit_all} (c : {name}{type_application}) : ∃ b, {canon_name} b ∧ {q} b = c := by\n  \
+                 obtain ⟨b, _, hb, hR⟩ := {exist}{value_member_args} (Quot.out c){member}\n  \
                  exact ⟨b, hb, (Quot.sound (r := {setoid_r}) hR).symm.trans (Quot.out_eq c)⟩\n\n\
-                 noncomputable def {rep}{implicit} (c : {name}{type_application}) : {base_type} := Classical.choose ({found} c)\n\n\
-                 theorem {rep_law}{implicit} (c : {name}{type_application}) : {q} ({rep} c) = c :=\n  \
+                 noncomputable def {rep}{implicit_all} (c : {name}{type_application}) : {base_type} := Classical.choose ({found} c)\n\n\
+                 theorem {rep_law}{implicit_all} (c : {name}{type_application}) : {q} ({rep} c) = c :=\n  \
                  (Classical.choose_spec ({found} c)).2\n\n\
-                 theorem {rep_canon}{implicit} (c : {name}{type_application}) : {canon_name} ({rep} c) :=\n  \
+                 theorem {rep_canon}{implicit_all} (c : {name}{type_application}) : {canon_name} ({rep} c) :=\n  \
                  (Classical.choose_spec ({found} c)).1\n\n\
-                 theorem {canon_rep}{implicit} (a : {base_type}) (h : {canon_name} a) : {rep} ({q} a) = a :=\n  \
-                 {unique} ({rep} ({q} a)){member} a{member} (And.intro (And.intro ({rep_canon} ({q} a)) h) (Quotient.exact ({rep_law} ({q} a))))\n\n",
+                 theorem {canon_rep}{implicit_all} (a : {base_type}) (h : {canon_name} a) : {rep} ({q} a) = a :=\n  \
+                 {unique}{value_member_args} ({rep} ({q} a)){member} a{member} (And.intro (And.intro ({rep_canon} ({q} a)) h) (Quotient.exact ({rep_law} ({q} a))))\n\n",
             )
         }
         None => format!(
-            "noncomputable def {rep}{implicit} (c : {name}{type_application}) : {base_type} := Quot.out c\n\n\
-             theorem {rep_law}{implicit} (c : {name}{type_application}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
+            "noncomputable def {rep}{implicit_all} (c : {name}{type_application}) : {base_type} := Quot.out c\n\n\
+             theorem {rep_law}{implicit_all} (c : {name}{type_application}) : {q} ({rep} c) = c := Quot.out_eq c\n\n",
         ),
     };
     format!("{common}{predicate_def}{representative}")
@@ -1582,6 +1622,7 @@ fn quotient_declaration(
     let info = QuotientInfo {
         name: quotient.name.clone(),
         params: quotient.params.clone(),
+        value_params: quotient.value_params.clone(),
         base: quotient.base.clone(),
         relation: quotient.relation.clone(),
         map: quotient.map.clone(),
@@ -1590,6 +1631,11 @@ fn quotient_declaration(
         predicate: stated.predicate.clone(),
         exists: stated.exists.lemma.clone(),
         unique: stated.unique.lemma.clone(),
+        value_params: quotient
+            .value_params
+            .iter()
+            .map(|parameter| parameter.name.clone())
+            .collect(),
     });
     env.declare_quotient(&info, canon.as_ref())?;
     let mut facts = vec![
@@ -1609,12 +1655,19 @@ fn quotient_declaration(
     let typed_base = translate::typed_binder(&env.sort_of_name(&quotient.base));
     let mut collected = Collected::default();
     let mut param_binders = Vec::new();
+    let mut value_binders = Vec::new();
     let empty = Recorded::default();
     let (base_type, relation_name) = {
         let mut ctx = Ctx::new(env, sorts, &empty, &mut collected);
         ctx.qualify(named);
         for parameter in &quotient.params {
             param_binders.push(ctx.sort(&Sort::Opaque(parameter.clone()))?);
+        }
+        for parameter in &quotient.value_params {
+            let sort = env.sort_of_name(&parameter.sort);
+            let text = ctx.sort(&sort)?;
+            let typed = translate::typed_binder(&sort);
+            value_binders.push((parameter.name.clone(), text, typed));
         }
         let base_sort = env.sort_of_name(&quotient.base);
         let base_type = ctx.sort(&base_sort)?;
@@ -1651,6 +1704,7 @@ fn quotient_declaration(
             base_type: &base_type,
             relation: &relation_name,
             param_binders: &param_binders,
+            value_binders: &value_binders,
             binders: &binders,
             typed_base,
         },
