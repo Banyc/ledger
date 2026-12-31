@@ -724,10 +724,11 @@ impl Walk<'_> {
         }
         let mut ctx = Ctx::new(self.env, self.sorts, &self.recorded, &mut self.collected);
         ctx.qualify(self.named);
-        for (name, sort) in self.scope.bindings() {
+        let scope = self.scopes.get(&number).unwrap_or(&self.scope);
+        for (name, sort) in scope.bindings() {
             ctx.note_carrier_binder(sort, name);
         }
-        for name in self.scope.names() {
+        for name in scope.names() {
             ctx.push_local(name.clone(), name);
         }
         ctx.formula(held)

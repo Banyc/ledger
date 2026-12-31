@@ -1,3 +1,5 @@
+# Value parameters on a quotient declaration: `Q(A, n)` carries the base's value parameter through
+# the obligations, class map, representative, canonical form, laws and lift.
 data BoxV(A, n : Int) = boxv
 relation SameBox(n : Int, a : BoxV(A, n), b : BoxV(A, n)) =
   | any(n : Int, a : BoxV(A, n), b : BoxV(A, n)): SameBox(n, a, b)
@@ -46,10 +48,50 @@ lemma SameBox_trans_law:
           end
         end
       end
+def CanonBox(n : Int, a : BoxV(A, n)) = a = BoxV_boxv
+lemma CanonBox_exists:
+  prove: all n in Z: all a in BoxV(A, n): some b in BoxV(A, n): CanonBox(n, b) && SameBox(n, a, b)
+  proof:
+    1. all n in Z: all a in BoxV(A, n): some b in BoxV(A, n): CanonBox(n, b) && SameBox(n, a, b) by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): some b in BoxV(A, n): CanonBox(n, b) && SameBox(n, a, b) by all_intro
+        4. a in BoxV(A, n) by intro
+        5. BoxV_boxv in BoxV(A, n) by z_in
+        6. BoxV_boxv = BoxV_boxv by eq_refl
+        7. CanonBox(n, BoxV_boxv) by hypothesis(6)
+        8. SameBox(n, a, BoxV_boxv) by SameBox_any(n = n, a = a, b = BoxV_boxv)
+        9. CanonBox(n, BoxV_boxv) && SameBox(n, a, BoxV_boxv) by and_intro(7, 8)
+        10. some b in BoxV(A, n): CanonBox(n, b) && SameBox(n, a, b) by some_intro(5, 9) [BoxV_boxv]
+        end
+      end
+lemma CanonBox_unique:
+  prove: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b
+  proof:
+    1. all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b by all_intro
+      2. n in Z by intro
+      3. all a in BoxV(A, n): all b in BoxV(A, n): CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b by all_intro
+        4. a in BoxV(A, n) by intro
+        5. all b in BoxV(A, n): CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b by all_intro
+          6. b in BoxV(A, n) by intro
+          7. CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b by imply_intro
+            8. CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) by suppose
+            9. CanonBox(n, a) && CanonBox(n, b) by and_elim_l(8)
+            10. CanonBox(n, a) by and_elim_l(9)
+            11. CanonBox(n, b) by and_elim_r(9)
+            12. a = BoxV_boxv by hypothesis(10)
+            13. b = BoxV_boxv by hypothesis(11)
+            14. a = b by eq_subst(13, 12)
+            end
+          end
+        end
+      end
 quotient Q(A, n : Int; X = BoxV(A, n), R = SameBox, q = Q_q)
   refl: all n in Z: all a in BoxV(A, n): SameBox(n, a, a) by SameBox_refl_law
   symm: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): SameBox(n, a, b) => SameBox(n, b, a) by SameBox_symm_law
   trans: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): all c in BoxV(A, n): SameBox(n, a, b) && SameBox(n, b, c) => SameBox(n, a, c) by SameBox_trans_law
+  canon: CanonBox
+  canon_exists: all n in Z: all a in BoxV(A, n): some b in BoxV(A, n): CanonBox(n, b) && SameBox(n, a, b) by CanonBox_exists
+  canon_unique: all n in Z: all a in BoxV(A, n): all b in BoxV(A, n): CanonBox(n, a) && CanonBox(n, b) && SameBox(n, a, b) => a = b by CanonBox_unique
 
 lemma Q_box_self(n : Int, a : BoxV(A, n)):
   prove: Q_q(a) = Q_q(a)

@@ -1641,6 +1641,16 @@ impl<'a> Ctx<'a> {
             .enumerate()
             .map(|(component, term)| {
                 let base = data.as_ref().and_then(|data| {
+                    let value = data.value_params.get(component);
+                    if let Some(parameter) = value
+                        && let Some((_, lean)) = self
+                            .locals
+                            .iter()
+                            .rev()
+                            .find(|(held, _)| held == &parameter.name)
+                    {
+                        return Some(close_meta_term(&term, self.sorts, &Term::Var(lean.clone())));
+                    }
                     let index = data.value_params.get(component).or_else(|| {
                         data.indices
                             .get(component.saturating_sub(data.value_params.len()))

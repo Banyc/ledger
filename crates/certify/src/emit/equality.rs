@@ -48,9 +48,11 @@ pub(super) fn eq_subst_goal_forward(equality: &str, subject: &str, list: &str) -
 
 fn close(subject: &str, list: &str) -> String {
     if list.is_empty() {
-        format!("exact {subject}")
+        format!("first | done | exact {subject}")
     } else {
-        format!("first | exact {subject} | (simp only [{list}] at {subject}; exact {subject})")
+        format!(
+            "first | done | exact {subject} | (simp only [{list}] at {subject}; exact {subject})"
+        )
     }
 }
 

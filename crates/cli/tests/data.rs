@@ -1853,12 +1853,15 @@ fn quotient_value_parameters_bind_the_base_value_parameter() {
         "ok   lemma SameBox_refl_law",
         "ok   lemma SameBox_symm_law",
         "ok   lemma SameBox_trans_law",
+        "ok   def   CanonBox",
+        "ok   lemma CanonBox_exists",
+        "ok   lemma CanonBox_unique",
         "ok   quot   Q",
         "ok   lemma Q_box_self",
         "ok   lemma Q_rep_self",
         "ok   lemma SameBox_const_respects",
         "ok   lemma Q_lifted_const",
-        "10 checked, 0 refused",
+        "13 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

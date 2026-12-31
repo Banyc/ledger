@@ -3466,6 +3466,10 @@ fn quotient_value_parameters_emit_their_value_binders() {
         "theorem Q_rep_self",
         "theorem Q_lifted_const",
         "Datatype.SameBox n a b",
+        "def Q_canon",
+        "theorem Q_rep_class_canon",
+        "theorem Q_rep_canon",
+        "theorem Q_canon_rep",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -3490,6 +3494,10 @@ fn the_quotient_value_parameter_fixture_builds_in_lean() {
         "theorem Q_box_self",
         "theorem Q_rep_self",
         "theorem Q_lifted_const",
+        "def Q_canon",
+        "theorem Q_rep_class_canon",
+        "theorem Q_rep_canon",
+        "theorem Q_canon_rep",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
