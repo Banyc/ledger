@@ -1335,3 +1335,18 @@ fn partial_value_parameter_sort_applications_are_refused() {
         }
     }
 }
+
+/// A mutual data block whose members state different parameter lists is refused with the pinned
+/// message.
+#[test]
+fn mutual_data_parameters_are_refused() {
+    let file = tree("refusals/mutual_data_parameters.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "Even and Odd state different parameter lists, and a mutual data block states one parameter list"
+        ),
+        "{text}"
+    );
+}

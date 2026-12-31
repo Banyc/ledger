@@ -87,6 +87,38 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     }
     resolve_arm_patterns(&mut declarations, &declared_data);
     let data_groups = mutual_data_groups(&declarations);
+    let mut data_parameter_refusals: BTreeMap<usize, String> = BTreeMap::new();
+    for group in &data_groups {
+        if group.len() < 2 {
+            continue;
+        }
+        let Decl::Data(first) = &declarations[group[0]] else {
+            continue;
+        };
+        for &other_position in &group[1..] {
+            let Decl::Data(other) = &declarations[other_position] else {
+                continue;
+            };
+            let same = first.params == other.params
+                && first.value_params.len() == other.value_params.len()
+                && first
+                    .value_params
+                    .iter()
+                    .zip(&other.value_params)
+                    .all(|(left, right)| left.name == right.name && left.sort == right.sort);
+            if !same {
+                let reason = format!(
+                    "{} and {} state different parameter lists, and a mutual data block states one \
+                     parameter list",
+                    first.name, other.name
+                );
+                for member in group {
+                    data_parameter_refusals.insert(*member, reason.clone());
+                }
+                break;
+            }
+        }
+    }
     let mut carriers: BTreeSet<Name> = BTreeSet::new();
     for declaration in declarations.iter().chain(external.iter().copied()) {
         match declaration {
@@ -126,6 +158,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             refused.push(
                 alias_error
                     .or(numeral)
+                    .or_else(|| data_parameter_refusals.get(&position).cloned())
                     .or_else(|| data.refusal_with(&declared_data, &carriers).err())
                     .or_else(|| data_quotient_index_refusal(data, &quotients)),
             );
