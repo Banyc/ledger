@@ -453,25 +453,6 @@ pub fn declare_block(
     env: &crate::env::Env,
     sorts: &mut Sorts,
 ) -> Result<Vec<Declared>, String> {
-    let first = &relations[0];
-    let first_name = first.name.as_str();
-    let first_predicates: Vec<(Name, usize)> = first
-        .predicates()
-        .map(|(name, arity)| (name.clone(), arity))
-        .collect();
-    for relation in &relations[1..] {
-        let predicates: Vec<(Name, usize)> = relation
-            .predicates()
-            .map(|(name, arity)| (name.clone(), arity))
-            .collect();
-        if predicates != first_predicates {
-            return Err(format!(
-                "{first_name} and {} state different relation parameters, and a mutual block states \
-                 one relation parameter list",
-                relation.name
-            ));
-        }
-    }
     let mut block: BTreeMap<Name, Registered> = BTreeMap::new();
     for relation in relations {
         let name = relation.name.as_str();

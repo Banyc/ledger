@@ -1,7 +1,6 @@
-# A quotient over any first-order base sort: the class map, representative and laws emit Lean's
-# `Quot`/`Setoid` at built-ins, set, sequence, product, applied declared sorts and a value-parameterized
-# sort at concrete arguments. `Q(A; X = Seq A, ...)` carries its base's sort parameter onto the
-# quotient sort, and `quotient_lift` computes descriptions over a concrete and a parameterized base.
+# A quotient sort in every first-order sort position: bare and applied quotient sorts in `all` and
+# `some` binders, `z_in` membership, comprehension binders, data fields and value parameters, sort
+# aliases and symbol/predicate signatures, with the quotient's own type as the set constant.
 data List2(A) = nil | cons(A, List2(A))
 data BoxV(A, x : Int) = boxv
 

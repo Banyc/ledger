@@ -3532,6 +3532,55 @@ fn heterogeneous_mutual_relations_emit_their_own_telescopes() {
     assert!(!module.contains("sorry"), "{module}");
 }
 
+/// A mutual relation block whose members list different relation parameters emits every member's
+/// predicate parameters as leading indices in one `mutual inductive` block.
+#[test]
+fn heterogeneous_mutual_relation_parameters_emit_as_indices() {
+    let scratch = Scratch::new("mutual-relation-parameters-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/mutual_relation_parameters.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the heterogeneous mutual relation parameter fixture emits");
+    let module = std::fs::read_to_string(out.join("mutual_relation_parameters.lean"))
+        .expect("the module is written");
+    for line in [
+        "mutual\n",
+        "inductive Even : (P : Datatype.Nat → Prop) → Datatype.Nat → Prop where",
+        "| even_zero : ∀ {P : Datatype.Nat → Prop}, Datatype.Even P Datatype.Nat.zero",
+        "| even_succ : ∀ {P : Datatype.Nat → Prop} (k : Datatype.Nat), P k → Datatype.Odd k → Datatype.Even P (Datatype.Nat.succ k)",
+        "inductive Odd : Datatype.Nat → Prop where",
+        "| odd_succ : ∀ (k : Datatype.Nat), Datatype.Even Same1 k → Datatype.Odd (Datatype.Nat.succ k)",
+        "theorem Even_even_zero (P : Datatype.Nat → Prop) : Datatype.Even P Datatype.Nat.zero",
+        "theorem Even_even_succ (P : Datatype.Nat → Prop) (k : Datatype.Nat)",
+        "theorem Odd_odd_succ (k : Datatype.Nat) : Datatype.Even Same1 k",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The heterogeneous mutual relation parameter fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_heterogeneous_mutual_relation_parameter_fixture_builds_in_lean() {
+    let scratch = Scratch::new("mutual-relation-parameters-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "mutual_relation_parameters.ledger",
+        "mutual_relation_parameters",
+    );
+    for line in [
+        "mutual\n",
+        "inductive Even : (P : Datatype.Nat → Prop) → Datatype.Nat → Prop where",
+        "inductive Odd : Datatype.Nat → Prop where",
+        "theorem Even_even_succ",
+        "theorem Odd_odd_succ",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
 /// The heterogeneous mutual relation fixture builds under the pin.
 #[test]
 #[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]

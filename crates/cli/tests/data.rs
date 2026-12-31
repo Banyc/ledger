@@ -1867,6 +1867,24 @@ fn quotient_value_parameters_bind_the_base_value_parameter() {
     }
 }
 
+/// A mutual relation block need not share one relation parameter list: `Even(P/1, n)` and `Odd(n)`
+/// check as one SCC, with `Odd`'s clause applying the parameterized peer at `Same1`.
+#[test]
+fn heterogeneous_mutual_relation_parameters_check_in_one_block() {
+    let file = tree("data/mutual_relation_parameters.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   rel    Same1",
+        "ok   rel    Even",
+        "ok   rel    Odd",
+        "4 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A mutual relation block need not share one column shape: `Even` (one column) and `Odd` (two
 /// columns) check as one SCC and eliminate through one `relation_induction` with one conjunct each.
 #[test]

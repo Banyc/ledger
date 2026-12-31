@@ -305,6 +305,7 @@ struct PreparedRelation {
     name: String,
     clauses: Vec<Clause>,
     parameters: Vec<String>,
+    parameter_types: Vec<(String, String)>,
     codomain: String,
 }
 
@@ -386,6 +387,7 @@ fn prepare_relation(
         );
     }
     let mut parameters: Vec<String> = Vec::new();
+    let mut parameter_types: Vec<(String, String)> = Vec::new();
     for (predicate, arity) in relation.predicates() {
         let held = collected
             .parameter_sorts(predicate)
@@ -403,14 +405,13 @@ fn prepare_relation(
                 None => types.push(ctx.fresh_sort()?),
             }
         }
-        parameters.push(format!(
-            "({predicate} : {})",
-            if arity == 0 {
-                "Prop".to_owned()
-            } else {
-                format!("{} → Prop", types.join(" → "))
-            }
-        ));
+        let held_type = if arity == 0 {
+            "Prop".to_owned()
+        } else {
+            format!("{} → Prop", types.join(" → "))
+        };
+        parameters.push(format!("({predicate} : {held_type})"));
+        parameter_types.push((predicate.to_string(), held_type));
     }
     let mut codomain = String::new();
     for (position, (column, sort)) in columns.iter().enumerate() {
@@ -435,6 +436,7 @@ fn prepare_relation(
         name,
         clauses,
         parameters,
+        parameter_types,
         codomain,
     })
 }
@@ -448,6 +450,16 @@ pub(super) fn mutual_relation_text(
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     env.declare_relation_group(relations, sorts)?;
+    let block_signatures: Vec<Vec<(Name, usize)>> = relations
+        .iter()
+        .map(|relation| {
+            relation
+                .predicates()
+                .map(|(name, arity)| (name.clone(), arity))
+                .collect()
+        })
+        .collect();
+    let indexed_predicates = block_signatures.windows(2).any(|pair| pair[0] != pair[1]);
     let mut parameters = Vec::new();
     for relation in relations {
         parameters.extend(
@@ -485,18 +497,31 @@ pub(super) fn mutual_relation_text(
             for held in &types {
                 text.push_str(&format!(" {held}"));
             }
-            for parameter in &relation.parameters {
-                text.push_str(&format!(" {parameter}"));
+            if !indexed_predicates {
+                for parameter in &relation.parameters {
+                    text.push_str(&format!(" {parameter}"));
+                }
             }
-            text.push_str(&format!(" : {} where\n", relation.codomain));
+            let mut codomain = String::new();
+            if indexed_predicates {
+                for (name, held_type) in &relation.parameter_types {
+                    codomain.push_str(&format!("({name} : {held_type}) → "));
+                }
+            }
+            codomain.push_str(&relation.codomain);
+            text.push_str(&format!(" : {codomain} where\n"));
             for clause in &relation.clauses {
                 text.push_str(&format!("  | {} : ", clause.name));
-                if !clause.binders.is_empty() {
-                    let written: Vec<String> = clause
-                        .binders
-                        .iter()
-                        .map(|(var, sort)| format!("({var} : {sort})"))
-                        .collect();
+                let mut written: Vec<String> = Vec::new();
+                if indexed_predicates {
+                    for (name, held_type) in &relation.parameter_types {
+                        written.push(format!("{{{name} : {held_type}}}"));
+                    }
+                }
+                for (var, sort) in &clause.binders {
+                    written.push(format!("({var} : {sort})"));
+                }
+                if !written.is_empty() {
                     text.push_str(&format!("∀ {}, ", written.join(" ")));
                 }
                 for field in &clause.fields {

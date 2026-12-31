@@ -1225,10 +1225,6 @@ fn mutual_relation_refusals_keep_their_messages() {
             "mutual_relation_peer_arity",
             "Even's clause even_succ applies it to 1 argument(s), and its tuple is 2",
         ),
-        (
-            "mutual_relation_parameters",
-            "Even and Odd state different relation parameters, and a mutual block states one relation parameter list",
-        ),
     ] {
         let file = tree(&format!("refusals/{name}.ledger"));
         let (code, text) = run(&["check", &file]);

@@ -2564,6 +2564,16 @@ impl Walk<'_> {
                 refs.len()
             ));
         }
+        let signatures: Vec<Vec<(Name, usize)>> = block
+            .iter()
+            .map(|name| {
+                self.env
+                    .relation(name)
+                    .map(|shape| shape.predicates.to_vec())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let indexed_predicates = signatures.windows(2).any(|pair| pair[0] != pair[1]);
         let motives: Vec<String> = block
             .iter()
             .enumerate()
@@ -2571,7 +2581,11 @@ impl Walk<'_> {
                 let part = by_name
                     .get(relation)
                     .expect("every block relation has a conjunct");
-                let names: Vec<String> = part.columns.iter().map(|(var, _)| var.clone()).collect();
+                let mut names: Vec<String> = Vec::new();
+                if indexed_predicates {
+                    names.extend(std::iter::repeat_n("_".to_owned(), signatures[at].len()));
+                }
+                names.extend(part.columns.iter().map(|(var, _)| var.clone()));
                 format!(
                     "(motive_{} := fun {} _ => {})",
                     at + 1,
@@ -2603,6 +2617,16 @@ impl Walk<'_> {
                     .ok_or_else(|| format!("{relation} declares no clause {index}"))?
                     .to_vec();
                 let mut binds = Vec::new();
+                if indexed_predicates {
+                    let predicates = self
+                        .env
+                        .relation(relation)
+                        .map(|shape| shape.predicates.len())
+                        .unwrap_or(0);
+                    for _ in 0..predicates {
+                        binds.push("{_}".to_owned());
+                    }
+                }
                 for (var, _) in &variables {
                     binds.push(var.clone());
                 }

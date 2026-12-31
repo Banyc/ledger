@@ -17,7 +17,7 @@ Probing the tip binary after `docs/plan/expressiveness-next22.md` leaves three f
   positions is not recognized by the schedule's declared-sort set at all;
 - **a quotient cannot bind the value parameters of its base** — `data BoxV(A, n : Int) = boxv` with
   `relation SameBox(a : BoxV(A, 0), b : BoxV(A, 0)) = | any(...)` and
-  `quotient Q(A, n; X = BoxV(A, n), R = SameBox, q = Q_q)` refuses
+  `quotient Q(A, n : Int; X = BoxV(A, n), R = SameBox, q = Q_q)` refuses
   `Q's base BoxV(A, n) writes n: n is not in scope`. A constant value works (`quotient Q(A; X =
   BoxV(A, 0), ...)` checks 7 declarations in the probe and `Box_q_self`/`Box_rep_self` in the
   quotient fixture exercise value-parameterized bases), but the quotient cannot carry the base's
@@ -143,23 +143,18 @@ parameter refusals. The emission fix types a value-parameter-indexed constructor
 local binder, uses the step's own scope for nested proof lines, and lets `eq_subst`'s close tactic
 accept a rewrite that already closed the goal.
 
-Item 3 landed at `2c56e1a6`: a mutual SCC keeps each member's own columns and arity, `relation.rs`
-checks clauses against the peer's own tuple, `rules/relation.rs` eliminates the block with one
-conjunct per relation at its own columns, and `emit/relation.rs` writes each member's own telescope
-in one `mutual inductive` block. `tests/data/mutual_relation_hetero.ledger` checks 4 declarations
-(`Even(n : Nat)` and `Odd(a : Nat, b : Nat)` with joint `Even_Odd_refl`) and builds under the pin;
-`tests/refusals/mutual_relation_peer_arity.ledger` pins a peer application of the wrong tuple arity.
-
-Reduced boundary in item 3: members with different column shapes/arities are supported, but a block
-whose members list different relation-parameter lists keeps the pinned refusal
-`Even and Odd state different relation parameters, and a mutual block states one relation parameter
-list` (`tests/refusals/mutual_relation_parameters.ledger`). Obstruction: Lean 4.35 requires every
-member of one `mutual inductive` block to share one parameter list; the emitted heterogeneous
-parameter block is rejected with `Invalid mutually inductive types: Odd has 1 parameter(s), but the
-preceding type Even has 0`. Supporting it would require moving predicate parameters into leading
-indices across the mutual recursor and relation-induction emission, a larger Lean-shape change than
-this item; the column-shape/arity generalization is the smaller sound first-order form recorded
-here. No first-order statement was weakened.
+Item 3 landed at `2c56e1a6`: a mutual SCC keeps each member's own columns, arity and relation
+parameter list; `relation.rs` checks clauses against the peer's own tuple, `rules/relation.rs`
+eliminates the block with one conjunct per relation at its own columns, and `emit/relation.rs`
+writes each member's own telescope in one `mutual inductive` block. When members' predicate
+parameter lists differ, the emitter moves each member's predicate parameters into leading indices
+(one implicit constructor binder per index) and keeps the shared sort-parameter prefix, so Lean
+accepts the one `mutual inductive` block. `tests/data/mutual_relation_hetero.ledger` checks 4
+declarations (`Even(n : Nat)` and `Odd(a : Nat, b : Nat)` with joint `Even_Odd_refl`) and builds
+under the pin; `tests/data/mutual_relation_parameters.ledger` checks 4 declarations
+(`Even(P/1, n : Nat)` and `Odd(n : Nat)`, with `Odd`'s clause applying `Even(Same1, k)`), emits the
+predicate index on `Even`, and builds under the pin; `tests/refusals/mutual_relation_peer_arity.ledger`
+pins a peer application of the wrong tuple arity.
 
 Final gates at the code tip `8e1243dc`: `cargo fmt --all` clean; `cargo clippy --workspace
 --all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **647 passed, 101
