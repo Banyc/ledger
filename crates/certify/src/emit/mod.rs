@@ -2156,6 +2156,23 @@ fn seq_helper_inductive_text(
     } else {
         format!("{helper} {args}{at_indices}")
     };
+    if let Some((container, occurrence)) = declared_field_occurrence(data, containers)
+        && container_helper_depth(data, containers) == 1
+    {
+        return declared_helper_inductive_text(
+            data,
+            name,
+            container,
+            occurrence,
+            &helper,
+            &binders,
+            &arrows,
+            &index_types,
+            &cs,
+            containers,
+            named,
+        );
+    }
     format!(
         "inductive {helper}{binders} : {arrows}Type where\n  \
          | nil : {index_binders}{container}\n  \
@@ -2256,6 +2273,21 @@ fn seq_helper_defs_text(
          {helper}.cons x ({helper}_filter p xs) := by\n  \
          simp [{helper}_filter, h]\n\n"
     );
+    if let Some((container, occurrence)) = declared_field_occurrence(data, containers)
+        && container_helper_depth(data, containers) == 1
+    {
+        return declared_helper_defs_text(
+            data,
+            name,
+            container,
+            occurrence,
+            &helper,
+            &index_types,
+            &cs,
+            containers,
+            named,
+        );
+    }
     format!("{fold_def}{filter_def}{filter_nil}{filter_cons}")
 }
 
@@ -3228,59 +3260,89 @@ fn inductive_text(
                 .collect();
             let mut declarations = String::new();
             let mut definitions = String::new();
-            for level in 1..=depth {
-                let helper = format!("{name}{}", helper_suffix(level));
-                let payload = if level == 1 {
-                    family.clone()
-                } else {
-                    let previous = format!("{name}{}", helper_suffix(level - 1));
-                    if args.is_empty() {
-                        format!("{previous}{at_indices}")
+            if depth == 1
+                && let Some((container, occurrence)) = declared_field_occurrence(data, containers)
+            {
+                let helper = format!("{name}_Seq");
+                declarations.push_str(&declared_helper_inductive_text(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    &helper,
+                    &binders,
+                    &arrows,
+                    &index_types,
+                    &cs,
+                    containers,
+                    named,
+                ));
+                definitions.push_str(&declared_helper_defs_text(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    &helper,
+                    &index_types,
+                    &cs,
+                    containers,
+                    named,
+                ));
+            } else {
+                for level in 1..=depth {
+                    let helper = format!("{name}{}", helper_suffix(level));
+                    let payload = if level == 1 {
+                        family.clone()
                     } else {
-                        format!("{previous} {args}{at_indices}")
-                    }
-                };
-                let container = if args.is_empty() {
-                    format!("{helper}{at_indices}")
-                } else {
-                    format!("{helper} {args}{at_indices}")
-                };
-                declarations.push_str(&format!(
-                    "inductive {helper}{binders} : {arrows}Type where\n  \
+                        let previous = format!("{name}{}", helper_suffix(level - 1));
+                        if args.is_empty() {
+                            format!("{previous}{at_indices}")
+                        } else {
+                            format!("{previous} {args}{at_indices}")
+                        }
+                    };
+                    let container = if args.is_empty() {
+                        format!("{helper}{at_indices}")
+                    } else {
+                        format!("{helper} {args}{at_indices}")
+                    };
+                    declarations.push_str(&format!(
+                        "inductive {helper}{binders} : {arrows}Type where\n  \
                      | nil : {index_binders}{container}\n  \
                      | cons : {index_binders}{payload} → {container} → {container}\n"
-                ));
-                let fold_call = if cs.is_empty() {
-                    format!("{helper}_fold e f xs")
-                } else {
-                    format!("f {cs_pattern} x ({helper}_fold e f xs)")
-                };
-                definitions.push_str(&format!(
-                    "def {helper}_fold {def_params}{{R : Type}} (e : R) \
+                    ));
+                    let fold_call = if cs.is_empty() {
+                        format!("{helper}_fold e f xs")
+                    } else {
+                        format!("f {cs_pattern} x ({helper}_fold e f xs)")
+                    };
+                    definitions.push_str(&format!(
+                        "def {helper}_fold {def_params}{{R : Type}} (e : R) \
                      (f : {f_binders}{payload} → R → R) : \
                      {index_binders}{container} → R\n  \
                      | _, {helper}.nil => e\n  \
                      | {cs_pattern}, {helper}.cons x xs => {fold_call}\n\n"
-                ));
-                definitions.push_str(&format!(
-                    "noncomputable def {helper}_filter {def_params}{index_params} \
+                    ));
+                    definitions.push_str(&format!(
+                        "noncomputable def {helper}_filter {def_params}{index_params} \
                      (p : {payload} → Prop) : {container} → {container}\n  \
                      | {helper}.nil => {helper}.nil\n  \
                      | {helper}.cons x xs => if p x then {helper}.cons x ({helper}_filter p xs) \
                      else {helper}_filter p xs\n\n"
-                ));
-                definitions.push_str(&format!(
-                    "theorem {helper}_filter_nil {def_params}{cs_typed} \
+                    ));
+                    definitions.push_str(&format!(
+                        "theorem {helper}_filter_nil {def_params}{cs_typed} \
                      (p : {payload} → Prop) : \
                      {helper}_filter p ({helper}.nil : {container}) = {helper}.nil := rfl\n\n"
-                ));
-                definitions.push_str(&format!(
-                    "theorem {helper}_filter_cons_of_pos {def_params}{cs_typed} \
+                    ));
+                    definitions.push_str(&format!(
+                        "theorem {helper}_filter_cons_of_pos {def_params}{cs_typed} \
                      (p : {payload} → Prop) (x : {payload}) (xs : {container}) (h : p x) : \
                      {helper}_filter p ({helper}.cons x xs) = \
                      {helper}.cons x ({helper}_filter p xs) := by\n  \
                      simp [{helper}_filter, h]\n\n"
-                ));
+                    ));
+                }
             }
             text.push_str(&declarations);
             text.push_str("end\n");
@@ -3417,7 +3479,7 @@ fn indexed_seq_terms<'a>(
 }
 
 /// The innermost indexed leaf of a sort, and whether it sits under a container.
-fn wrapped_indexed_leaf<'a>(
+pub(crate) fn wrapped_indexed_leaf<'a>(
     sort: &'a ast::SortName,
     _containers: &BTreeMap<Name, ast::Data>,
 ) -> Option<(&'a Name, &'a [ast::Term], usize)> {
@@ -3441,6 +3503,394 @@ fn wrapped_indexed_leaf<'a>(
 
 fn helper_suffix(depth: usize) -> String {
     "_Seq".repeat(depth)
+}
+
+pub(crate) fn declared_container_occurrence<'a>(
+    sort: &'a ast::SortName,
+    target: &Name,
+    containers: &'a BTreeMap<Name, ast::Data>,
+) -> Option<(&'a ast::Data, &'a [ast::SortName])> {
+    let ast::SortName::Applied(name, arguments) = sort else {
+        return None;
+    };
+    let container = containers.get(name)?;
+    if arguments.iter().any(|argument| {
+        wrapped_indexed_leaf(argument, containers).is_some_and(|(leaf, _, _)| leaf == target)
+    }) {
+        Some((container, arguments.as_slice()))
+    } else {
+        None
+    }
+}
+
+fn declared_field_occurrence<'a>(
+    data: &'a ast::Data,
+    containers: &'a BTreeMap<Name, ast::Data>,
+) -> Option<(&'a ast::Data, &'a [ast::SortName])> {
+    containers
+        .values()
+        .flat_map(|owner| owner.constructors.iter())
+        .flat_map(|constructor| constructor.fields.iter())
+        .find_map(|field| declared_container_occurrence(&field.sort, &data.name, containers))
+}
+
+fn helper_family_at(data: &ast::Data, head: &str, index_names: &[String]) -> String {
+    let mut applied = if data.params.is_empty() {
+        head.to_owned()
+    } else {
+        format!("{head} {}", data.params.join(" "))
+    };
+    for parameter in &data.value_params {
+        applied.push(' ');
+        applied.push_str(&parameter.name);
+    }
+    for index_name in index_names {
+        applied.push(' ');
+        applied.push_str(&index_argument(index_name));
+    }
+    applied
+}
+
+#[allow(clippy::too_many_arguments)]
+fn container_arg_text(
+    data: &ast::Data,
+    name: &str,
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    index_names: &[String],
+    sort: &ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    use ast::SortName;
+    match sort {
+        SortName::Opaque(parameter) => {
+            if let Some(position) = container.params.iter().position(|held| held == parameter) {
+                let argument = occurrence.get(position);
+                if let Some(argument) = argument {
+                    if let Some((leaf, _, _)) = wrapped_indexed_leaf(argument, containers)
+                        && leaf == &data.name
+                    {
+                        return helper_family_at(data, name, index_names);
+                    }
+                    return nested_type(data, name, argument, containers, named);
+                }
+            }
+            nested_type(data, name, sort, containers, named)
+        }
+        SortName::Applied(held, arguments) if held == &container.name => {
+            helper_family_at(data, helper, index_names)
+        }
+        SortName::Seq(inner) => {
+            let inner = container_arg_text(
+                data,
+                name,
+                container,
+                occurrence,
+                helper,
+                index_names,
+                inner,
+                containers,
+                named,
+            );
+            if inner.contains(' ') {
+                format!("_root_.List ({inner})")
+            } else {
+                format!("_root_.List {inner}")
+            }
+        }
+        SortName::Set(inner) => {
+            let inner = container_arg_text(
+                data,
+                name,
+                container,
+                occurrence,
+                helper,
+                index_names,
+                inner,
+                containers,
+                named,
+            );
+            if inner.contains(' ') {
+                format!("_root_.Set ({inner})")
+            } else {
+                format!("_root_.Set {inner}")
+            }
+        }
+        SortName::Product(left, right) => {
+            let left = container_arg_text(
+                data,
+                name,
+                container,
+                occurrence,
+                helper,
+                index_names,
+                left,
+                containers,
+                named,
+            );
+            let right = container_arg_text(
+                data,
+                name,
+                container,
+                occurrence,
+                helper,
+                index_names,
+                right,
+                containers,
+                named,
+            );
+            format!("{left} × {right}")
+        }
+        SortName::Applied(held, arguments) => {
+            let head = type_head(held, containers, named);
+            let mut text = head;
+            for argument in arguments {
+                let rendered = container_arg_text(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    helper,
+                    index_names,
+                    argument,
+                    containers,
+                    named,
+                );
+                text.push(' ');
+                text.push_str(&index_argument(&rendered));
+            }
+            text
+        }
+        other => nested_type(data, name, other, containers, named),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn container_field_type(
+    data: &ast::Data,
+    name: &str,
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    index_names: &[String],
+    field: &ast::Field,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    if field.recurs(container) {
+        return helper_family_at(data, helper, index_names);
+    }
+    container_arg_text(
+        data,
+        name,
+        container,
+        occurrence,
+        helper,
+        index_names,
+        &field.sort,
+        containers,
+        named,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn declared_helper_inductive_text(
+    data: &ast::Data,
+    name: &str,
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    binders: &str,
+    arrows: &str,
+    index_types: &[String],
+    index_names: &[String],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let index_binders: String = index_names
+        .iter()
+        .zip(index_types)
+        .map(|(c, index_type)| format!("{{{c} : {index_type}}} → "))
+        .collect();
+    let applied = helper_family_at(data, helper, index_names);
+    let mut text = format!("inductive {helper}{binders} : {arrows}Type where\n");
+    for constructor in &container.constructors {
+        let mut fields: Vec<String> = constructor
+            .fields
+            .iter()
+            .map(|field| {
+                container_field_type(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    helper,
+                    index_names,
+                    field,
+                    containers,
+                    named,
+                )
+            })
+            .collect();
+        fields.push(applied.clone());
+        text.push_str(&format!(
+            "  | {} : {index_binders}{}\n",
+            constructor.name,
+            fields.join(" → ")
+        ));
+    }
+    text
+}
+
+#[allow(clippy::too_many_arguments)]
+fn declared_helper_defs_text(
+    data: &ast::Data,
+    name: &str,
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    index_types: &[String],
+    index_names: &[String],
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let cs = index_names.to_vec();
+    let at_indices = if cs.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", cs.join(" "))
+    };
+    let family = helper_family_at(data, name, index_names);
+    let container_at = helper_family_at(data, helper, index_names);
+    let index_binders: String = cs
+        .iter()
+        .zip(index_types)
+        .map(|(c, index_type)| format!("{{{c} : {index_type}}} → "))
+        .collect();
+    let def_params = indexed_type_params(data, containers, named);
+    let cs_typed: String = cs
+        .iter()
+        .zip(index_types)
+        .map(|(c, index_type)| format!("({c} : {index_type})"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let f_binders: String = cs
+        .iter()
+        .zip(index_types)
+        .map(|(c, index_type)| format!("({c} : {index_type}) → "))
+        .collect();
+    let cs_pattern = if cs.is_empty() {
+        "_".to_owned()
+    } else {
+        cs.join(" ")
+    };
+    let index_params: String = cs
+        .iter()
+        .zip(index_types)
+        .map(|(c, index_type)| format!("{{{c} : {index_type}}} "))
+        .collect();
+    let mut definitions = String::new();
+    if let Some(shape) = container.fold_shape() {
+        let base = &container.constructors[shape.base];
+        let step = &container.constructors[shape.step];
+        let names: Vec<String> = (0..step.fields.len())
+            .map(|position| format!("x{position}"))
+            .collect();
+        let payload = &names[shape.payload];
+        let recursive = &names[shape.recursive];
+        let base_pattern = if base.fields.is_empty() {
+            format!("{helper}.{}", base.name)
+        } else {
+            let wilds: Vec<&str> = base.fields.iter().map(|_| "_").collect();
+            format!("{helper}.{} {}", base.name, wilds.join(" "))
+        };
+        let step_pattern = format!("{helper}.{} {}", step.name, names.join(" "));
+        definitions.push_str(&format!(
+            "def {helper}_fold {def_params}{{R : Type}} (e : R) \
+             (f : {f_binders}{family} → R → R) : \
+             {index_binders}{container_at} → R\n  \
+             | _, {base_pattern} => e\n  \
+             | {cs_pattern}, {step_pattern} => \
+             f {cs_pattern} {payload} ({helper}_fold e f {recursive})\n\n"
+        ));
+        let mut filtered_args = names.clone();
+        filtered_args[shape.recursive] = format!("({helper}_filter p {recursive})");
+        let filtered_step = format!("{helper}.{} {}", step.name, filtered_args.join(" "));
+        definitions.push_str(&format!(
+            "noncomputable def {helper}_filter {def_params}{index_params} \
+             (p : {family} → Prop) : {container_at} → {container_at}\n  \
+             | {base_pattern} => {base_pattern}\n  \
+             | {step_pattern} => if p {payload} then {filtered_step} \
+             else {helper}_filter p {recursive}\n\n"
+        ));
+    } else {
+        definitions.push_str(&format!(
+            "noncomputable def {helper}_filter {def_params}{index_params} \
+             (p : {family} → Prop) : {container_at} → {container_at}\n  \
+             | v => v\n\n"
+        ));
+    }
+    let _ = cs_typed;
+    let _ = (container, occurrence, at_indices, cs_typed, containers);
+    definitions
+}
+
+fn declared_helper_cases(
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    index_types: &[String],
+    index_names: &[String],
+    prove_filter: bool,
+) -> Vec<String> {
+    let mut cases = Vec::new();
+    let implicit: Vec<String> = index_names
+        .iter()
+        .zip(index_types)
+        .map(|(name, sort)| format!("{{{name} : {sort}}}"))
+        .collect();
+    for constructor in &container.constructors {
+        let mut params = implicit.clone();
+        let field_names: Vec<String> = (0..constructor.fields.len())
+            .map(|position| format!("a{position}"))
+            .collect();
+        params.extend(field_names.iter().cloned());
+        let mut recursive = Vec::new();
+        for (position, field) in constructor.fields.iter().enumerate() {
+            if field.recurs(container) {
+                recursive.push(position);
+                continue;
+            }
+            if let ast::SortName::Opaque(parameter) = &field.sort
+                && let Some(position) = container.params.iter().position(|held| held == parameter)
+                && let Some(argument) = occurrence.get(position)
+                && !matches!(argument, ast::SortName::Opaque(_))
+            {
+                recursive.push(position);
+            }
+        }
+        let ihs: Vec<String> = (0..recursive.len())
+            .map(|index| format!("ih{index}"))
+            .collect();
+        params.extend(ihs.iter().cloned());
+        let body = if prove_filter {
+            if ihs.is_empty() {
+                format!("by simp [{helper}_filter]")
+            } else {
+                format!("by simp [{helper}_filter, {}]", ihs.join(", "))
+            }
+        } else {
+            "True.intro".to_owned()
+        };
+        cases.push(if params.is_empty() {
+            body
+        } else {
+            format!("(fun {} => {body})", params.join(" "))
+        });
+    }
+    cases
 }
 
 fn container_helper_depth(data: &ast::Data, containers: &BTreeMap<Name, ast::Data>) -> usize {
@@ -5466,6 +5916,7 @@ fn indexed_principle_text(
             .collect();
         let cons_binders: String = cs.iter().map(|c| format!("{{{c}}} ")).collect();
         let mut motives = vec!["(motive_1 := P)".to_owned()];
+        let declared = declared_field_occurrence(data, containers);
         let mut helper_cases = Vec::new();
         for level in 1..=depth {
             let helper = format!("{name}{}", helper_suffix(level));
@@ -5482,13 +5933,26 @@ fn indexed_principle_text(
                 "(motive_{} := fun {binder_text}(v : {helper_at}) => {equality})",
                 level + 1
             ));
-            let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
-            let cons_minor = format!(
-                "(fun {cons_binders}head tail ih_head ih_tail => by\n      \
-                 simp [{filter}, ih_head, ih_tail])"
-            );
-            helper_cases.push(nil_minor);
-            helper_cases.push(cons_minor);
+            if depth == 1
+                && let Some((container, occurrence)) = declared
+            {
+                helper_cases.extend(declared_helper_cases(
+                    container,
+                    occurrence,
+                    &helper,
+                    &index_types,
+                    &cs,
+                    true,
+                ));
+            } else {
+                let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
+                let cons_minor = format!(
+                    "(fun {cons_binders}head tail ih_head ih_tail => by\n      \
+                     simp [{filter}, ih_head, ih_tail])"
+                );
+                helper_cases.push(nil_minor);
+                helper_cases.push(cons_minor);
+            }
         }
         let recursor = format!(
             "{name}.rec {} {} {} u",
@@ -5688,6 +6152,38 @@ fn function_head_pattern(
     }
 }
 
+fn declared_target_in_env(env: &Env, sort: &ast::SortName) -> Option<Name> {
+    let ast::SortName::Applied(container, arguments) = sort else {
+        return None;
+    };
+    env.datatype(container)?;
+    fn leaf(sort: &ast::SortName, depth: usize) -> Option<(&Name, usize)> {
+        match sort {
+            ast::SortName::Indexed(name, _, _) => Some((name, depth)),
+            ast::SortName::Seq(inner) => leaf(inner, depth + 1),
+            ast::SortName::Applied(_, arguments) => {
+                for argument in arguments {
+                    if let Some(found) = leaf(argument, depth + 1) {
+                        return Some(found);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+    for argument in arguments {
+        if let Some((target, 0)) = leaf(argument, 0)
+            && env
+                .datatype(target)
+                .is_some_and(|data| data.seq_contained_in(env.datatypes().all()))
+        {
+            return Some(target.clone());
+        }
+    }
+    None
+}
+
 fn function_field_pattern(
     env: &Env,
     named: &BTreeMap<Name, String>,
@@ -5724,7 +6220,23 @@ fn function_field_pattern(
                 };
                 parts.push(text);
             }
-            function_head_pattern(named, &clauses, name, parts)
+            if let Some(target) = declared_target_in_env(env, sort)
+                && let Some(data) = env.datatype(&target)
+            {
+                let base = format!(
+                    "{}.{}{}",
+                    datatype_block(named, &target),
+                    data.emitted_name(),
+                    "_Seq"
+                );
+                if parts.is_empty() {
+                    Ok(format!("{base}.{name}"))
+                } else {
+                    Ok(format!("{base}.{name} {}", parts.join(" ")))
+                }
+            } else {
+                function_head_pattern(named, &clauses, name, parts)
+            }
         }
     }
 }

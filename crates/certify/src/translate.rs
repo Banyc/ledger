@@ -247,7 +247,17 @@ impl<'a> Ctx<'a> {
                     };
                     parts.push(text);
                 }
-                self.pattern_head(&clauses, name, parts)
+                if let Some(target) = self.declared_wrapper_ast_target(sort)
+                    && let Some(head) = self.declared_helper_head(&target)
+                {
+                    if parts.is_empty() {
+                        Ok(format!("{head}.{name}"))
+                    } else {
+                        Ok(format!("{head}.{name} {}", parts.join(" ")))
+                    }
+                } else {
+                    self.pattern_head(&clauses, name, parts)
+                }
             }
         }
     }
@@ -1297,7 +1307,99 @@ impl<'a> Ctx<'a> {
                     Sort::Opaque(ref name)
                     | Sort::Applied(ref name, _)
                     | Sort::Indexed(ref name, _, _) => {
+                        if let Some((container_name, target_name, _, _)) =
+                            self.declared_wrapper(&container)
+                        {
+                            let container_data =
+                                self.env.datatype(&container_name).cloned().ok_or_else(|| {
+                                    format!("fold reads {container}, which is no declaration")
+                                })?;
+                            let target_data =
+                                self.env.datatype(&target_name).cloned().ok_or_else(|| {
+                                    format!("fold reads {container}, which is no declaration")
+                                })?;
+                            let shape = container_data.fold_shape().ok_or_else(|| {
+                                format!(
+                                    "fold reads {container}, and {container} is no declared container"
+                                )
+                            })?;
+                            let full_head =
+                                self.declared_helper_head(&target_name).ok_or_else(|| {
+                                    format!(
+                                        "fold reads {container}, and its helper is no declaration"
+                                    )
+                                })?;
+                            let tag = self.collected.next_fold();
+                            let k_names: Vec<String> = (0..target_data.indices.len())
+                                .map(|component| format!("«fold.{tag}.k{component}»"))
+                                .collect();
+                            let index_types: Vec<String> = target_data
+                                .indices
+                                .iter()
+                                .map(|index| {
+                                    let sort = sort_name(&index.sort)?;
+                                    self.sort(&sort)
+                                })
+                                .collect::<Result<_, _>>()?;
+                            let implicit_binders: String = k_names
+                                .iter()
+                                .zip(&index_types)
+                                .map(|(k, sort)| format!("{{{k} : {sort}}} "))
+                                .collect();
+                            let mut helper_type = full_head.clone();
+                            for parameter in &target_data.params {
+                                let index = self.collected.opaque_type(self.sorts, parameter);
+                                helper_type.push_str(&format!(" α{index}"));
+                            }
+                            for k in &k_names {
+                                helper_type.push(' ');
+                                helper_type.push_str(k);
+                            }
+                            let base_name = &container_data.constructors[shape.base].name;
+                            let step = &container_data.constructors[shape.step];
+                            let names: Vec<String> = (0..step.fields.len())
+                                .map(|position| format!("«fold.{tag}.f{position}»"))
+                                .collect();
+                            let payload = &names[shape.payload];
+                            let recursive = &names[shape.recursive];
+                            let step_pattern = if names.is_empty() {
+                                format!("{full_head}.{}", step.name)
+                            } else {
+                                format!("{full_head}.{} {}", step.name, names.join(" "))
+                            };
+                            let base_pattern = format!("{full_head}.{base_name}");
+                            let result = self.sort(&at)?;
+                            if self.in_function {
+                                let go = format!("«fold.{tag}.go»");
+                                self.locals.push((bind.entry.clone(), payload.clone()));
+                                self.locals
+                                    .push((bind.acc.clone(), format!("({go} {recursive})")));
+                                let body = self.term(&bind.body, &at);
+                                self.locals.pop();
+                                self.locals.pop();
+                                let body = body?;
+                                let sequence = self.term(sequence, &container)?;
+                                return Ok(format!(
+                                    "(let rec {go} {implicit_binders}(v : {helper_type}) : {result} := \
+                                     match v with | {base_pattern} => {identity} \
+                                     | {step_pattern} => {body}; {go} {sequence})"
+                                ));
+                            }
+                            let entry = format!("«fold.{tag}.entry»");
+                            let acc = format!("«fold.{tag}.acc»");
+                            self.locals.push((bind.entry.clone(), entry.clone()));
+                            self.locals.push((bind.acc.clone(), acc.clone()));
+                            let body = self.term(&bind.body, &at);
+                            self.locals.pop();
+                            self.locals.pop();
+                            let body = body?;
+                            let sequence = self.term(sequence, &container)?;
+                            return Ok(format!(
+                                "({full_head}_fold {identity} (fun {implicit_binders}{entry} {acc} => {body}) {sequence})"
+                            ));
+                        }
                         let indexed = matches!(container, Sort::Indexed(..));
+
                         let data = self.env.datatype(name).cloned().ok_or_else(|| {
                             format!("fold reads {container}, which is no declaration")
                         })?;
@@ -1774,6 +1876,85 @@ impl<'a> Ctx<'a> {
 
     /// The mutual auxiliary Lean inductive an indexed family's `Seq` container field emits, when
     /// the element sort is that family: its head name and its type at the element's index tuple.
+    fn indexed_leaf_in_sort(
+        sorts: &mut kernel::sort::Sorts,
+        sort: &Sort,
+        depth: usize,
+    ) -> Option<(Name, Vec<Sort>, Vec<Term>, usize)> {
+        match sorts.find(sort) {
+            Sort::Indexed(name, arguments, terms) => Some((name, arguments, terms, depth)),
+            Sort::Seq(inner) => Ctx::indexed_leaf_in_sort(sorts, &inner, depth + 1),
+            Sort::Applied(_, arguments) => {
+                for argument in arguments {
+                    if let Some(found) = Ctx::indexed_leaf_in_sort(sorts, &argument, depth + 1) {
+                        return Some(found);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn declared_wrapper_ast_target(&self, sort: &ast::SortName) -> Option<Name> {
+        let ast::SortName::Applied(container, arguments) = sort else {
+            return None;
+        };
+        self.env.datatype(container)?;
+        fn leaf(sort: &ast::SortName, depth: usize) -> Option<(&Name, usize)> {
+            match sort {
+                ast::SortName::Indexed(name, _, _) => Some((name, depth)),
+                ast::SortName::Seq(inner) => leaf(inner, depth + 1),
+                ast::SortName::Applied(_, arguments) => {
+                    for argument in arguments {
+                        if let Some(found) = leaf(argument, depth + 1) {
+                            return Some(found);
+                        }
+                    }
+                    None
+                }
+                _ => None,
+            }
+        }
+        for argument in arguments {
+            if let Some((target, 0)) = leaf(argument, 0) {
+                let data = self.env.datatype(target)?;
+                if data.seq_contained_in(self.env.datatypes().all()) {
+                    return Some(target.clone());
+                }
+            }
+        }
+        None
+    }
+
+    fn declared_helper_head(&self, target: &Name) -> Option<String> {
+        let data = self.env.datatype(target)?;
+        Some(format!(
+            "{}.{}{}",
+            self.datatypes(target),
+            data.emitted_name(),
+            "_Seq"
+        ))
+    }
+
+    fn declared_wrapper(&mut self, sort: &Sort) -> Option<(Name, Name, Vec<Sort>, Vec<Term>)> {
+        let Sort::Applied(container, arguments) = self.sorts.find(sort) else {
+            return None;
+        };
+        self.env.datatype(&container)?;
+        for argument in arguments {
+            if let Some((target, target_args, target_terms, 0)) =
+                Ctx::indexed_leaf_in_sort(self.sorts, &argument, 0)
+            {
+                let data = self.env.datatype(&target)?;
+                if data.seq_contained_in(self.env.datatypes().all()) {
+                    return Some((container, target, target_args, target_terms));
+                }
+            }
+        }
+        None
+    }
+
     fn seq_helper(&mut self, element: &Sort) -> Result<Option<(String, String)>, String> {
         self.seq_helper_with(element, 1)
     }

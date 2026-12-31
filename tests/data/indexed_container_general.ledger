@@ -28,3 +28,38 @@ lemma TreeSeqSeq_self(k : Nat, c : Seq(Seq(TreeSeqSeq(A, k)))):
   prove: TreeSeqSeq_node(c) = TreeSeqSeq_node(c)
   proof:
     1. TreeSeqSeq_node(c) = TreeSeqSeq_node(c) by eq_refl
+
+data Two(A, B) = two(A, B)
+
+data TreeTwo(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Two(TreeTwo(A, k), A)) at n = Nat_succ(k)
+
+def CountBag(t : TreeBag(A, n)) : Int =
+  match t with
+  | leaf => 0
+  | node(c) => 1 + fold(c, 0, x, acc, CountBag(x) + acc)
+
+lemma CountBag_node(c : Bag(TreeBag(A, k))):
+  prove: CountBag(TreeBag_node(c)) = 1 + fold(c, 0, x, acc, CountBag(x) + acc)
+  proof:
+    1. CountBag(TreeBag_node(c)) = 1 + fold(c, 0, x, acc, CountBag(x) + acc) by eq_refl
+
+def CountEvenBag(t : EvenBag(A, n)) : Int =
+  match t with
+  | ezero => 0
+  | esucc(c) => 1 + fold(c, 0, x, acc, CountOddBag(x) + acc)
+
+def CountOddBag(t : OddBag(A, n)) : Int =
+  match t with
+  | osucc(c) => 1 + fold(c, 0, x, acc, CountEvenBag(x) + acc)
+
+lemma CountEvenBag_esucc(c : Bag(OddBag(A, k))):
+  prove: CountEvenBag(EvenBag_esucc(c)) = 1 + fold(c, 0, x, acc, CountOddBag(x) + acc)
+  proof:
+    1. CountEvenBag(EvenBag_esucc(c)) = 1 + fold(c, 0, x, acc, CountOddBag(x) + acc) by eq_refl
+
+def CountTwo(t : TreeTwo(A, n)) : Int =
+  match t with
+  | leaf => 0
+  | node(two(ts, a)) => 1 + CountTwo(ts)

@@ -1942,7 +1942,15 @@ fn indexed_containers_beyond_one_sequence_step_check() {
         "ok   data   OddBag",
         "ok   lemma TreeBag_self",
         "ok   lemma TreeSeqSeq_self",
-        "8 checked, 0 refused",
+        "ok   data   Two",
+        "ok   data   TreeTwo",
+        "ok   fun    CountBag",
+        "ok   lemma CountBag_node",
+        "ok   fun    CountEvenBag",
+        "ok   fun    CountOddBag",
+        "ok   lemma CountEvenBag_esucc",
+        "ok   fun    CountTwo",
+        "16 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

@@ -3677,6 +3677,10 @@ fn indexed_containers_beyond_one_sequence_step_emit_helpers() {
         "theorem TreeBag_principle",
         "theorem TreeSeqSeq_principle",
         "theorem EvenBag_OddBag_principle",
+        "bempty",
+        "badd",
+        "def CountBag",
+        "def CountTwo",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
@@ -3715,6 +3719,10 @@ fn the_indexed_container_general_fixture_builds_in_lean() {
         "TreeBag_Seq A k",
         "TreeSeqSeq_Seq_Seq A k",
         "OddBag_Seq A k",
+        "def CountBag",
+        "def CountEvenBag",
+        "def CountOddBag",
+        "def CountTwo",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
