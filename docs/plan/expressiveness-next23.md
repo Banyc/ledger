@@ -121,3 +121,52 @@ reconcile every count in `README.md`, `docs/`, `docs/shape.md`,
 `docs/analysis/lean-minimality.md`, `docs/plan/{finite,expressiveness}.md` and
 `crates/cli/tests/tree.rs` with the binary, rebuild the pin if `crates/certify/lean/Ledger.lean`
 moves, and report `certify: run`.
+
+## 5. Landed record
+
+Item 1 landed at `5e32396e`: `kernel/src/env.rs` reads a quotient `Call` as a set constant and
+accepts quotient sorts in term positions, `kernel/src/schedule.rs` counts quotients as carriers and
+checks their total arity in fields/value parameters and declarations, and `certify/src/translate.rs`
+emits `(Set.univ : Set (Q ℤ))` / `(Set.univ : Set Q)`. `tests/data/quotient_sort_positions.ledger`
+checks 57 declarations; `tests/refusals/quotient_sort_arity.ledger` pins
+`IntMod is applied to 1 argument(s), and it takes 0`; CLI, certify emission and ignored Lean-build
+tests cover the fixture.
+
+Item 2 landed at `29f5bbc7`, with the canonical-form emission fix at `8e1243dc`:
+`ast::Quotient` carries `value_params`, the parser accepts `Q(A, n : Sort; ...)`, the kernel binds
+those parameters through the quotient base, relation columns, class map, representative, obligations
+and canonical laws, and `certify/src/emit/mod.rs` emits the value binders on `Q`/`Q_setoid`/`Q_q`/
+`Q_rep`/laws/canonical forms. `tests/data/quotient_valueparam.ledger` checks 13 declarations
+(including `CanonBox` and its two obligations) and builds under the pin;
+`tests/refusals/quotient_valueparam_{unbound,sort}.ledger` pin the unbound and wrong-sort value
+parameter refusals. The emission fix types a value-parameter-indexed constructor from the enclosing
+local binder, uses the step's own scope for nested proof lines, and lets `eq_subst`'s close tactic
+accept a rewrite that already closed the goal.
+
+Item 3 landed at `2c56e1a6`: a mutual SCC keeps each member's own columns and arity, `relation.rs`
+checks clauses against the peer's own tuple, `rules/relation.rs` eliminates the block with one
+conjunct per relation at its own columns, and `emit/relation.rs` writes each member's own telescope
+in one `mutual inductive` block. `tests/data/mutual_relation_hetero.ledger` checks 4 declarations
+(`Even(n : Nat)` and `Odd(a : Nat, b : Nat)` with joint `Even_Odd_refl`) and builds under the pin;
+`tests/refusals/mutual_relation_peer_arity.ledger` pins a peer application of the wrong tuple arity.
+
+Reduced boundary in item 3: members with different column shapes/arities are supported, but a block
+whose members list different relation-parameter lists keeps the pinned refusal
+`Even and Odd state different relation parameters, and a mutual block states one relation parameter
+list` (`tests/refusals/mutual_relation_parameters.ledger`). Obstruction: Lean 4.35 requires every
+member of one `mutual inductive` block to share one parameter list; the emitted heterogeneous
+parameter block is rejected with `Invalid mutually inductive types: Odd has 1 parameter(s), but the
+preceding type Even has 0`. Supporting it would require moving predicate parameters into leading
+indices across the mutual recursor and relation-induction emission, a larger Lean-shape change than
+this item; the column-shape/arity generalization is the smaller sound first-order form recorded
+here. No first-order statement was weakened.
+
+Final gates at the code tip `8e1243dc`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **647 passed, 101
+skipped, 0 failed, wall 197.767 s**; `ax comments .` **0 over budget**; `ax gate` **0 findings**.
+`crates/certify/lean/Ledger.lean` did not move, so the pin needed no rebuild. Tree counts stay
+**63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
+unbacked**. The full certify profile at this code tip ran **101 tests: 101 passed, 647 skipped,
+0 failed, wall 3401.387 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
+/var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
+`certify: run`.
