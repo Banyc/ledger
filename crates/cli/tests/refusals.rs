@@ -1349,4 +1349,12 @@ fn mutual_data_parameters_are_refused() {
         ),
         "{text}"
     );
+    let (code, text) = run(&["certify", &file]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains(
+            "Even and Odd state different parameter lists, and a mutual data block states one parameter list"
+        ),
+        "{text}"
+    );
 }

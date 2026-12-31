@@ -1219,9 +1219,7 @@ the computed `Seq(Tree(A, Nat_succ(k)))` / `Seq(TreeI(A, k + 1))` sorts, `nil`/`
 (`Tree_Seq_filter (fun e0 => P (Nat.succ k) e0) x0 = x0`) and discharges `Tree.rec` at that
 auxiliary motive. The recursive `Count` folds through a local `let rec` over `Tree_Seq` in the
 definition (so Lean's termination checker accepts the entry call) and through `Tree_Seq_fold` in
-statements. **Reduced:** the landed container form is `Seq` at one step before a declared container;
-a declared container over an indexed occurrence (`Bag(Tree(A, k))`) and nested `Seq` steps over an
-indexed occurrence are not emitted and stay outside this item.
+statements. An indexed occurrence under a declared foldable container (`Bag(TreeBag(A, k))`), under nested `Seq` steps (`Seq(Seq(TreeSeqSeq(A, k)))`) and under a mutual peer container (`Bag(OddBag(A, k))`) emits the same typed auxiliary indexed helper chain, so `tests/data/indexed_container_general.ledger` checks `6 checked, 0 refused` and builds under the pin.
 
 A description `the(v, R(…))` at a fibre sorts at the fibre's indexed sort (`the(v, v = Vec_vnil, Vec_vnil)` at
 `Vec(A, 0)`) and emits the explicit fallback `Vec_vnil` at that fibre's index. `fold` over an indexed family whose
@@ -1297,7 +1295,7 @@ succ(Even)` is one block while a one-way forward field reference (`data A = a0 |
 = c0`) stays refused with the forward-field message. `tests/data/mutual_even_odd.ledger` is the
 fixture: both sorts check with their constructor terms, `data_inj` and `data_disjoint` per sort, and
 `data_induction` per sort (a field of the other sort is bound without a premise, since the sort's own
-motive is all the principle states). The emitter writes one Lean `mutual inductive Even … inductive
+motive is all the principle states). Members of one mutual data block state one parameter list: a block whose members differ in sort or value parameters is refused with `<first> and <second> state different parameter lists, and a mutual data block states one parameter list` (`tests/refusals/mutual_data_parameters.ledger`), while `tests/data/mutual_indexed.ledger` and `tests/data/mutual_indexed_container.ledger` keep the indexed blocks unchanged. The emitter writes one Lean `mutual inductive Even … inductive
 Odd … end`, each sort's injectivity, apartness and cases laws, each sort's `X_principle` at its own
 motive with the other block sorts' motives constant at `True`, and the **joint principle**
 `Even_Odd_principle {P0 : Even → Prop} {P1 : Odd → Prop} … : (∀ u, P0 u) ∧ (∀ u, P1 u)`, whose two
@@ -1369,8 +1367,7 @@ checks `16 checked, 0 refused`, pinned by
 `crates/cli/tests/data.rs::a_mutual_indexed_container_block_checks_with_its_laws_and_mutual_folding`
 and with emission and the Lean build by
 `crates/certify/tests/data.rs::a_mutual_indexed_container_block_emits_its_helpers_laws_and_joint_principle`
-and `the_mutual_indexed_container_families_build_in_lean`. **Reduced:** the peer container is one
-`Seq` step; a declared container or nested `Seq` over the peer occurrence is not emitted.
+and `the_mutual_indexed_container_families_build_in_lean`. A declared container or nested `Seq` over the peer occurrence emits its typed auxiliary indexed helper as well (`tests/data/indexed_container_general.ledger`).
 
 A definition over the sort reads it at the fields the declaration types: `def Crown(r : Rose(A)) : A`
 is the payload of either clause. A definition over the container of the declared sort matches the
@@ -1487,12 +1484,7 @@ whose set constant is the domain of quantifiers and whose value parameters are p
 Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid` instance whose `r` is `Rel` and whose three
 `iseqv` fields are the obligation theorems; `map` is `Quot.mk Rel_setoid.r`, `Q_q_eq` uses
 `Quot.sound` and `Quotient.exact`, `Q_rep` is `Quot.out`, and `Q_rep_eq` is `Quot.out_eq`. A base of
-`Set T`, `Seq T`, a product, a declared sort at concrete arguments or `Q(A)` keeps its Lean type
-parameter or parentheses, and a `Seq T` base omits the membership proof the emitter otherwise passes
-to a `all` binder's lemma. `tests/data/quotient_bases.ledger` is the fixture, pinned with its Lean
-build; `tests/data/quotient_valueparam_positions.ledger` covers the value-parameterized quotient
-`Q(A, n)` in set-constant and data-field positions; `tests/refusals/quotient_base_{column,malformed,parameter}.ledger`
-pin the three base refusals.
+`Set T`, `Seq T`, a product, a declared sort at concrete arguments, a quotient sort (`Q(A, n)` as well as a bare quotient) or `Q(A)` keeps its Lean type parameter or parentheses, and a `Seq T` base omits the membership proof the emitter otherwise passes to a `all` binder's lemma. A quotient sort is also a declared index sort (`data Ind(a : Q(A, 3)) = ind at a = x`); `tests/data/quotient_base_index.ledger` covers a quotient over `Q(A, n)` with its laws, representative and lift beside the indexed family at `Q(A, 3)`, and `tests/data/quotient_bases.ledger` and `tests/data/quotient_valueparam_positions.ledger` keep their fixtures, pinned with their Lean builds; `tests/refusals/quotient_base_{column,malformed,parameter}.ledger` pin the three base refusals.
 
 A representative's law is the strongest one a relation's three obligations state. `Q_rep_eq` says
 `Q_rep(c)` lies in the class `c`, and `Q_q_eq` at `Q_rep(c)` turns it into
@@ -2903,6 +2895,8 @@ Each of these is a refusal with a message, not a silent pass:
 | a value-parameter value checked where another value of the parameter is required (`data_value_parameter_sort`) | `definition <f> argument <i> has sort <S>[<v>], and its signature says <S>[<w>]` |
 | a leading value parameter followed by an index some constructor omits (`data_value_parameter_index_undetermined`, `data_multi_index_undetermined`) | `<c> writes no constraint for component <m>, so its result index component <m> is undetermined` |
 | a value parameter whose sort expression names no sort or applies a declared sort at the wrong arity | `<X>'s value parameter <p> is written at <sort> and no sort is declared by <name>: a value parameter writes a sort`, or `<X>'s value parameter <p> is written at <sort> and <name> takes <n> parameter(s), which this value parameter supplies <m>` |
+| a partial value-parameterized data or quotient sort application in a declaration position (`partial_valueparam_sorts`, `partial_quotient_sorts`) | `<name> is applied to <n> argument(s), and it takes <m>`, or `<c>'s field writes <sort> and <name> takes <n> parameter(s), which this field supplies <m>`, or `<data>'s value parameter <p> is written at <sort> and <name> takes <n> parameter(s), which this value parameter supplies <m>` |
+| a mutual data block whose members state different parameter lists (`mutual_data_parameters`) | `<first> and <second> state different parameter lists, and a mutual data block states one parameter list` |
 | a dependent field's index expression naming a variable no local index variable or declaration parameter binds (`data_telescope_unbound`, `data_telescope_computed_unbound`) | `<c>'s field writes <sort> and <v> is neither a local index variable of the constructor nor a declaration parameter, so <F>'s term component <i> is out of scope` |
 | a dependent field's index expression at another sort than the target component (`data_telescope_sort`, `data_telescope_computed_sort`) | `<c>'s field writes <sort> and its term <v> has sort <S>, and <F>'s term component <i> is <T>` |
 | a dependent field's index expression that is no term at the target component's index sort (`data_telescope_computed`, e.g. a constructor application of the wrong arity) | `<c>'s field writes <sort> and its term `<t>` is no term at <T>, <F>'s term component <i>` |

@@ -116,3 +116,63 @@ record the exact run/pass/skip tally, wall time and exit, reconcile every count 
 `certify: run`. The rule list remains 38 and primitives 5; no first-order boundary fixture becomes
 writable, and the recorded boundary `relation_induction` over parameter-heterogeneous mutual
 blocks stays refused and documented.
+
+## 5. Landed record
+
+Item 1 landed at `634b20fa`: `schedule.rs` checks full sort+value parameter arity in data fields,
+data value parameters and mutual fields, and a declaration-position walk refuses partial
+applications in relations, aliases, signatures, definitions and quotient value parameters; `check.rs`
+and `schedule.rs` also enforce full arity in quotient bases and quotient-index data declarations.
+`tests/refusals/partial_valueparam_sorts.ledger` and
+`tests/refusals/partial_quotient_sorts.ledger` pin the field, value-parameter, relation, alias,
+signature, quotient-base and mutual-field refusals; CLI refusal tests assert every message.
+
+Item 2 landed at `5a503ce5`: `ast::wrapped_indexed_terms` walks declared foldable-container and nested
+`Seq` wrappers to the indexed occurrence, `ast::Data::seq_contained_in` and `mutual_siblings` see
+through those wrappers, and the emitter writes the same typed auxiliary indexed helper chain for
+declared-container, nested-sequence and mutual-peer occurrences. `tests/data/indexed_container_general.ledger`
+checks `6 checked, 0 refused` (`Bag(TreeBag(A, k))`, `Seq(Seq(TreeSeqSeq(A, k)))`, and
+`Bag(OddBag(A, k))`); CLI emission and ignored Lean-build tests cover the helper inductives
+(`TreeBag_Seq`, `TreeSeqSeq_Seq`, `EvenBag_Seq`, `OddBag_Seq`) and the existing one-`Seq` fixture
+`tests/data/indexed_container.ledger` stays byte-compatible in its emitted helper shape.
+
+Item 3 landed at `9bc16600`: `validate_quotient_base` accepts a quotient sort (including its value
+parameters), `Data::carrier_sort`/`schedule::data_quotient_index_refusal` accept a declared quotient
+as an index sort while requiring its full value-parameter application, and `check.rs` reserves
+quotient carriers before datatype materialization. `tests/data/quotient_base_index.ledger` checks
+`15 checked, 0 refused` — `Q2(A, n; X = Q(A, n), ...)` with `Q2_lifted_const` and
+`data Ind(A, a : Q(A, 3)) = ind at a = x` with `Ind_self` — emits `Setoid (Q α (n))`,
+`Q2`/`Q2_q`/`Q2_rep`, and `inductive Ind (A : Type) : Q A 3 → Type`, and builds under the pin; existing
+malformed quotient base refusals stay pinned.
+
+Item 4 landed at `a998ece8` as a pinned refusal inside the stated boundary. `schedule.rs` refuses a
+mutual data block whose members disagree on sort or value parameter lists with `Even and Odd state
+different parameter lists, and a mutual data block states one parameter list`
+(`tests/refusals/mutual_data_parameters.ledger`; CLI test checks both `check` and `certify`). The
+obstruction is Lean 4.35's one-parameter-list requirement for a mutual inductive block: before this
+refusal, `data Even(A, n : Int) = evenz(A) | evens(Odd(A))` beside `data Odd(A) = oddz | odds(Even(A,
+0))` checked as one block but Lean rejected the emitted block with `Invalid mutually inductive types:
+Odd has 1 parameter(s), but the preceding type Even has 2`. Emitting differing value parameters as
+indices requires a general mutual-data index encoding across constructors, recurors and fold paths;
+the smaller sound form keeps the block refused, and the exact measurement is pinned above.
+
+### Closure conformance matrix
+
+The finite matrix for every touched form is:
+
+| form | check fixture/test | emit test | Lean build test |
+| --- | --- | --- | --- |
+| `Q(A, n)` sort positions and value parameters | `quotient_valueparam_positions.ledger` (`quotient_value_parameters_occupy_every_sort_position`) | `quotient_value_parameters_emit_in_set_constants_and_fields` | `the_quotient_value_parameter_positions_fixture_builds_in_lean` |
+| declared/nested/mutual indexed containers | `indexed_container_general.ledger` (`indexed_containers_beyond_one_sequence_step_check`) | `indexed_containers_beyond_one_sequence_step_emit_helpers` | `the_indexed_container_general_fixture_builds_in_lean` |
+| quotient base over quotient and quotient index | `quotient_base_index.ledger` (`quotient_bases_and_quotient_indices_check`) | `quotient_bases_and_quotient_indices_emit_their_lean_types` | `the_quotient_base_and_index_fixture_builds_in_lean` |
+| partial value-parameter sort applications | `partial_valueparam_sorts.ledger`, `partial_quotient_sorts.ledger` (`partial_value_parameter_sort_applications_are_refused`) | refusal (no emission) | refusal |
+| differing mutual-data parameters | `mutual_data_parameters.ledger` (`mutual_data_parameters_are_refused`, check + certify) | refusal | refusal |
+
+Final gates at the code tip `TIP_PENDING`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **FAST_PENDING**;
+`ax comments .` **0 over budget**; `ax gate` **0 findings**. `crates/certify/lean/Ledger.lean` did
+not move, so the pin needed no rebuild. Tree counts stay **63 files, 1404 declarations / 0 refused,
+1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**. The full certify profile at this
+code tip ran **CERT_PENDING** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
+/var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
+`certify: run`.
