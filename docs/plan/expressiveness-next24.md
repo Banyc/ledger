@@ -127,7 +127,7 @@ and `schedule.rs` also enforce full arity in quotient bases and quotient-index d
 `tests/refusals/partial_quotient_sorts.ledger` pin the field, value-parameter, relation, alias,
 signature, quotient-base and mutual-field refusals; CLI refusal tests assert every message.
 
-Item 2 landed at `5a503ce5` and completed at `52ef4dc5`: `ast::wrapped_indexed_terms` walks declared containers and nested `Seq` wrappers to the indexed occurrence, `ast::Data::seq_contained_in` and `mutual_siblings` see through those wrappers, `env::bind_container_walk` binds declared-container field occurrences at their actual parameter positions, and the emitter and translator build a helper chain for the whole container path (`TreeSeqSeq_Seq` beside `TreeSeqSeq_Seq_Seq` for a two-`Seq` path) with matching filters, folds, motives and fibre hypotheses. `tests/data/indexed_container_general.ledger` checks `8 checked, 0 refused` — `Bag(TreeBag(A, k))`, `Seq(Seq(TreeSeqSeq(A, k)))`, `Bag(OddBag(A, k))`, plus term uses `TreeBag_self` and `TreeSeqSeq_self` — and builds under the pin; the existing one-`Seq` fixture `tests/data/indexed_container.ledger` stays unchanged in its emitted helper shape.
+Item 2 landed at `5a503ce5` and completed at `fe97b1e2`: `ast::wrapped_indexed_terms` walks declared containers and nested `Seq` wrappers to the indexed occurrence, `ast::Data::seq_contained_in` and `mutual_siblings` see through those wrappers, `env::bind_container_walk` binds declared-container field occurrences at their actual parameter positions, and the emitter and translator build a helper chain over the whole container path. A `Seq` path emits list-style helpers (`TreeSeqSeq_Seq` beside `TreeSeqSeq_Seq_Seq` for a two-`Seq` path); a declared container occurrence emits a helper family mirroring that container's own constructors (`TreeBag_Seq` has `bempty`/`badd`, `Tree_Seq` has `two`), fold, and filter definitions, including multi-parameter containers (`Two(TreeTwo(A, k), A)`). Structural `fold` terms, nested container patterns, mutual definitions and `fold` statements translate through the helper namespace. `tests/data/indexed_container_general.ledger` checks `16 checked, 0 refused` — `Bag(TreeBag(A, k))`, `Seq(Seq(TreeSeqSeq(A, k)))`, `Bag(OddBag(A, k))`, `Two(TreeTwo(A, k), A)`, term uses `TreeBag_self`/`TreeSeqSeq_self`, `CountBag` with `CountBag_node`, `CountEvenBag`/`CountOddBag` with `CountEvenBag_esucc`, and `CountTwo` — and builds under the pin; the existing one-`Seq` fixture `tests/data/indexed_container.ledger` stays unchanged in its emitted helper shape.
 
 Item 3 landed at `9bc16600`: `validate_quotient_base` accepts a quotient sort (including its value
 parameters), `Data::carrier_sort`/`schedule::data_quotient_index_refusal` accept a declared quotient
@@ -147,18 +147,18 @@ The finite matrix for every touched form is:
 | form | check fixture/test | emit test | Lean build test |
 | --- | --- | --- | --- |
 | `Q(A, n)` sort positions and value parameters | `quotient_valueparam_positions.ledger` (`quotient_value_parameters_occupy_every_sort_position`) | `quotient_value_parameters_emit_in_set_constants_and_fields` | `the_quotient_value_parameter_positions_fixture_builds_in_lean` |
-| declared/nested/mutual indexed containers | `indexed_container_general.ledger` (`indexed_containers_beyond_one_sequence_step_check`, 8 checked including term uses) | `indexed_containers_beyond_one_sequence_step_emit_helpers` | `the_indexed_container_general_fixture_builds_in_lean` |
+| declared/nested/mutual indexed containers | `indexed_container_general.ledger` (`indexed_containers_beyond_one_sequence_step_check`, 16 checked including container fold/pattern/mutual/multi-parameter terms) | `indexed_containers_beyond_one_sequence_step_emit_helpers` | `the_indexed_container_general_fixture_builds_in_lean` |
 | differing mutual-data value-parameter lists | `mutual_data_parameters.ledger` (`mutual_data_parameters_check`, 10 checked) | `mutual_data_differing_value_parameters_emit_indexed_block` | `the_mutual_data_parameters_fixture_builds_in_lean` |
 | differing mutual-data sort-parameter lists | `mutual_data_sort_parameters.ledger` (`mutual_data_sort_parameters_are_refused`, check + certify) | refusal (no emission) | refusal |
 | quotient base over quotient and quotient index | `quotient_base_index.ledger` (`quotient_bases_and_quotient_indices_check`) | `quotient_bases_and_quotient_indices_emit_their_lean_types` | `the_quotient_base_and_index_fixture_builds_in_lean` |
 | partial value-parameter sort applications | `partial_valueparam_sorts.ledger`, `partial_quotient_sorts.ledger` (`partial_value_parameter_sort_applications_are_refused`) | refusal (no emission) | refusal |
 
-Final gates at the code tip `52ef4dc5`: `cargo fmt --all --check` clean; `cargo clippy
+Final gates at the code tip `fe97b1e2`: `cargo fmt --all --check` clean; `cargo clippy
 --workspace --all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **659
-passed, 106 skipped, 0 failed, wall 200.561 s**; `ax comments .` **0 over budget**; `ax gate` **0
+passed, 106 skipped, 0 failed, wall 196.182 s**; `ax comments .` **0 over budget**; `ax gate` **0
 findings**. `crates/certify/lean/Ledger.lean` did not move, so the pin needed no rebuild. Tree
 counts stay **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5
 primitives, 0 unbacked**. The full certify profile at this code tip ran **106 tests: 106 passed,
-659 skipped, 0 failed, wall 3328.004 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean"
+659 skipped, 0 failed, wall 3198.141 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean"
 CARGO_TARGET_DIR=/var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored
 only`); report `certify: run`.
