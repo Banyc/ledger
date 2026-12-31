@@ -1,0 +1,118 @@
+# Closing the remaining first-order surface holes
+
+The rule list stays **38** and primitives **5**: these are declaration-position, index and emitter
+generalizations, not new rules or axioms. At the baseline `5e791ea3` (code `ad658160`) the tree
+holds **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives,
+0 unbacked**; the full certify profile passed **103 run / 103 passed / 651 skipped** (exit 0).
+
+Probing the binary around the `next23` landed forms found four first-order holes where either
+`check` accepts a declaration whose Lean emission is ill-typed, or a first-order sort position stays
+refused after the sort itself became first-class:
+
+- **a value-parameterized sort may be partially applied in declaration positions** — with
+  `data BoxV(A, n : Int) = boxv`, `data Wrap(A) = wrap(BoxV(A))` checks (`2 checked, 0 refused`) but
+  certifying emits `BoxV A` and Lean rejects it (`type expected, got (BoxV A : ℤ → Type)`); with a
+  value-parameterized quotient `Q(A, n : Int; ...)`, `data Wrap(A, n : Int) = wrap(Q(A))` checks
+  and emits `Q A`, rejected with `type expected, got (Q A : ℤ → Type)`. `symbol F : BoxV(A) -> Int`
+  and `predicate P : BoxV(A)` also check and emit ill-typed signatures. A statement binding already
+  refuses the same application: `BoxV is applied to 1 argument(s), and it takes 2`. The schedule's
+  declaration-sort arity check reads only `params.len()` and misses `value_params.len()`;
+- **an indexed recursive occurrence under a declared container or nested `Seq` is emitted as a raw
+  nested inductive** — `data Tree(A, n : Nat) = leaf at n = Nat_zero | node(Bag(Tree(A, k))) at
+  n = Nat_succ(k)` with `data Bag(A) = bempty | badd(A, Bag(A))` checks (`3 checked, 0 refused`)
+  and so does `node(Seq(Seq(Tree(A, k))))` (`2 checked, 0 refused`), but Lean rejects the emitted
+  block with `invalid nested inductive datatype 'Bag'` / `'List'`: `nested inductive datatypes
+  parameters cannot contain local variables`. The same failure occurs for a mutual indexed peer
+  under a declared container (`Bag(Odd(A, k))`; `4 checked, 0 refused`, Lean also reports
+  `Function expected at Odd A`). The landed helper emission handles one `Seq` over a self or peer
+  occurrence only, as `docs/shape.md` currently records as a reduced boundary;
+- **quotient sorts still miss two declared-sort positions** — a quotient over a quotient sort,
+  `quotient Q2(A, n : Int; X = Q(A, n), R = SameQ, q = Q2_q)` with `Q(A, n)` and relation `SameQ`
+  over `Q(A, n)`, refuses `Q2's base Q(A, n) applies Q, and Q is no declared sort`; and an indexed
+  family at a quotient index, `data Ind(a : Q(A, 3)) = i at a = x`, refuses `Ind's index a is
+  written at Q(A, 3), and an indexed family's index is an Int: a sort index (a family indexed by
+  types) stays out of scope`. Relation columns at quotient sorts already check, and `Q(A, n)` is a
+  set constant and declaration sort elsewhere;
+- **a mutual `data` block may not agree on member parameter lists** — `data Even(A, n : Int) =
+  evenz(A) | evens(Odd(A))` beside `data Odd(A) = oddz | odds(Even(A, 0))` checks (`2 checked, 0
+  refused`) but Lean rejects the emitted mutual block with `Invalid mutually inductive types: Odd
+  has 1 parameter(s), but the preceding type Even has 2`; two members both listing `(A, k : Int)`
+  whose fields cross-apply at a different value (`Odd(A)` from `Even`, `Even(A, k)` from `Odd`)
+  checks and Lean rejects with `type expected, got (Odd A : ℤ → Sort)`.
+
+The common subject is that a sort or mutual block is accepted by the kernel without a Lean emission
+that certifies the same declaration shape. The next plan closes each hole in the general mechanism,
+not by a per-declaration name branch.
+
+## 1. Require complete value-parameter application in every declaration sort position
+
+Make every declaration-position read of a declared sort require the full `sort params + value
+params` application, the same count the statement reader already checks:
+- fields, value parameters, relation columns, quotient bases, sort aliases, symbol/predicate
+  signatures, and mutual field sorts all go through the schedule/declaration sort arity check with
+  `params.len() + value_params.len()`; `BoxV(A)`, `Q(A, n)`'s missing value argument and the same
+  partial application in an alias or signature refuse with `BoxV is applied to 1 argument(s), and it
+  takes 2` (or the matching declared-sort message);
+- full applications stay accepted, including `BoxV(Int, 3)`, `Q(A, n)`, and value parameters whose
+  sort is itself a fully applied value-parameterized sort; statement positions keep their existing
+  refusal;
+- a refusal fixture pins partial application in a data field, a value parameter, a relation column,
+  an alias and a symbol signature; the existing full-application fixtures remain unchanged.
+
+## 2. General indexed container helpers over declared containers and nested container paths
+
+Replace the one-`Seq`-step helper emission with a general recursive container-path emitter for
+indexed recursive fields, both self and mutual:
+- derive the helper chain for an indexed occurrence under any declared container (one-parameter
+  `Bag`, multi-parameter declared containers at their recursive occurrence) and any depth of `Seq`,
+  carrying each container's index argument through the auxiliary indexed inductive and its
+  `_filter`/`_fold` definitions;
+- apply the same helper chain to a peer relation in a mutual indexed block, so
+  `Bag(Odd(A, k))` and `Seq(Seq(Odd(A, k)))` emit indexed helper families rather than a raw nested
+  occurrence; preserve the existing single-`Seq` emission as the one-step instance;
+- emit the recursor motives, fibre/container hypotheses and structural fold entries for the whole
+  chain, with `inductive.autoPromoteIndices false` and the existing joint principles;
+- fixtures extend the indexed-container and mutual-indexed-container families to a declared
+  container and nested `Seq` occurrence, with a Lean build under the pin; the existing reduced
+  boundary in `docs/shape.md` is removed when both pass.
+
+## 3. Quotient sorts as quotient bases and index sorts
+
+Complete the declared-sort positions next23 did not reach:
+- allow a quotient base to name any declared first-order carrier including a quotient sort and its
+  value-parameterized application (`Q(A, n)`), with the base's own parameters passed through the
+  outer quotient's parameter list and the relation columns checked at the instantiated base; the
+  emitted `Setoid`/`Quot` uses the inner quotient type as its carrier, and `quotient_lift`,
+  representative and canonical laws instantiate at the same base;
+- accept a quotient sort as an index sort where a carrier is accepted today: a fresh index variable
+  at the quotient sort, no numeral/arithmetic reading, and the same constructor/constraint checks
+  as a carrier index; equality in an `absurd` arm is read only through the quotient's declared
+  relation/class equality, never guessed;
+- fixtures cover `quotient Q2(A, n : Int; X = Q(A, n), ...)` with its laws and lift, and an indexed
+  family over a quotient index at a concrete value; refusals keep malformed bases and unbound
+  parameters pinned.
+
+## 4. Mutually recursive `data` blocks with differing member parameters
+
+Make the mutual-data scheduler and emitter agree on the block's parameter list:
+- when every member has the same parameter list, keep the existing emission; when value parameters
+  differ, emit the varying value parameters as leading indices on that member (and adjust field
+  references, constructor constraints, induction motives and `fold` paths accordingly), so
+  `data Even(A, n : Int)` and `data Odd(A)` cross-reference without a Lean parameter mismatch;
+- sort parameters shared by the block stay shared Lean parameters; a block whose members disagree
+  on sort-parameter lists is either emitted by the same index encoding when first-order or refused
+  with a pinned block-parameter message if it cannot be first-order;
+- fixture `tests/data/mutual_data_parameters.ledger` covers the differing value-parameter block
+  with constructors, `data_induction` and structural definitions and builds under the pin; the
+  uniform mutual-data fixture stays unchanged.
+
+## 5. Record
+
+Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run
+--test-threads 50`, `ax comments .`, `ax gate`; run the full certify profile at the final code tip,
+record the exact run/pass/skip tally, wall time and exit, reconcile every count in `README.md`,
+`docs/`, `docs/shape.md`, `docs/analysis/lean-minimality.md`,
+`docs/plan/{finite,expressiveness}.md` and `crates/cli/tests/tree.rs` with the binary, and report
+`certify: run`. The rule list remains 38 and primitives 5; no first-order boundary fixture becomes
+writable, and the recorded boundary `relation_induction` over parameter-heterogeneous mutual
+blocks stays refused and documented.
