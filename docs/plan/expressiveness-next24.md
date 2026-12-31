@@ -168,11 +168,12 @@ The finite matrix for every touched form is:
 | partial value-parameter sort applications | `partial_valueparam_sorts.ledger`, `partial_quotient_sorts.ledger` (`partial_value_parameter_sort_applications_are_refused`) | refusal (no emission) | refusal |
 | differing mutual-data parameters | `mutual_data_parameters.ledger` (`mutual_data_parameters_are_refused`, check + certify) | refusal | refusal |
 
-Final gates at the code tip `TIP_PENDING`: `cargo fmt --all` clean; `cargo clippy --workspace
---all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **FAST_PENDING**;
+Final gates at the code tip `3c8ac33a`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **657 passed, 105
+skipped, 0 failed, wall 198.665 s**;
 `ax comments .` **0 over budget**; `ax gate` **0 findings**. `crates/certify/lean/Ledger.lean` did
 not move, so the pin needed no rebuild. Tree counts stay **63 files, 1404 declarations / 0 refused,
 1168 proved / 0 attributed, 38 rules, 5 primitives, 0 unbacked**. The full certify profile at this
-code tip ran **CERT_PENDING** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
-/var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
-`certify: run`.
+code tip ran **105 tests: 105 passed, 657 skipped, 0 failed, wall 3126.923 s, exit 0**
+(`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=/var/tmp/ledger-y4-target cargo nextest
+run --profile certify --run-ignored only`); report `certify: run`.
