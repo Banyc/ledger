@@ -1,0 +1,20 @@
+# Indexed recursive fields under declared containers, nested sequence containers and mutual
+# containers: `Bag(TreeBag(A, k))`, `Seq(Seq(TreeSeqSeq(A, k)))` and `Bag(OddBag(A, k))`.
+data Nat = zero | succ(Nat)
+
+data Bag(A) = bempty | badd(A, Bag(A))
+
+data TreeBag(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Bag(TreeBag(A, k))) at n = Nat_succ(k)
+
+data TreeSeqSeq(A, n : Nat) =
+  leaf at n = Nat_zero |
+  node(Seq(Seq(TreeSeqSeq(A, k)))) at n = Nat_succ(k)
+
+data EvenBag(A, n : Nat) =
+  ezero at n = Nat_zero |
+  esucc(Bag(OddBag(A, k))) at n = Nat_succ(k)
+
+data OddBag(A, n : Nat) =
+  osucc(Bag(EvenBag(A, k))) at n = Nat_succ(k)

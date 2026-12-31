@@ -300,6 +300,36 @@ pub struct FoldShape {
     pub recursive: usize,
 }
 
+/// The index terms of a recursive occurrence of `target` under one or more containers: a `Seq` step or a
+/// declared foldable container whose parameter carries the occurrence.
+pub fn wrapped_indexed_terms<'a>(
+    sort: &'a SortName,
+    target: &Name,
+    containers: &BTreeMap<Name, Data>,
+) -> Option<&'a [Term]> {
+    fn walk<'a>(
+        sort: &'a SortName,
+        target: &Name,
+        containers: &BTreeMap<Name, Data>,
+        wrapped: bool,
+    ) -> Option<(&'a [Term], bool)> {
+        match sort {
+            SortName::Indexed(name, _, terms) if name == target => {
+                Some((terms.as_slice(), wrapped))
+            }
+            SortName::Seq(inner) => walk(inner, target, containers, true),
+            SortName::Applied(name, arguments)
+                if arguments.len() == 1
+                    && containers.get(name).and_then(Data::fold_shape).is_some() =>
+            {
+                walk(&arguments[0], target, containers, true)
+            }
+            _ => None,
+        }
+    }
+    walk(sort, target, containers, false).and_then(|(terms, wrapped)| wrapped.then_some(terms))
+}
+
 impl Data {
     /// The fold shape of a declared container, when the declaration has one: one parameter, one
     /// constructor with no fields, and one constructor with a payload field at that parameter and a
@@ -583,9 +613,17 @@ impl Data {
     pub fn mutual_siblings(&self, containers: &BTreeMap<Name, Data>) -> BTreeSet<Name> {
         fn walk(sort: &SortName, containers: &BTreeMap<Name, Data>, into: &mut BTreeSet<Name>) {
             match sort {
-                SortName::Opaque(name) | SortName::Applied(name, _) => {
+                SortName::Opaque(name) => {
                     if containers.contains_key(name) {
                         into.insert(name.clone());
+                    }
+                }
+                SortName::Applied(name, arguments) => {
+                    if containers.contains_key(name) {
+                        into.insert(name.clone());
+                    }
+                    for argument in arguments {
+                        walk(argument, containers, into);
                     }
                 }
                 SortName::Indexed(name, _, _) => {
@@ -4257,8 +4295,7 @@ impl Data {
         owners.iter().any(|owner| {
             owner.constructors.iter().any(|constructor| {
                 constructor.fields.iter().any(|field| {
-                    matches!(&field.sort, SortName::Seq(inner)
-                        if matches!(inner.as_ref(), SortName::Indexed(name, _, _) if name == &self.name))
+                    wrapped_indexed_terms(&field.sort, &self.name, containers).is_some()
                 })
             })
         })

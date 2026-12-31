@@ -2258,24 +2258,44 @@ fn indexed_field_target(
     field: &ast::Field,
     sort_names: &[Name],
     helpers: &[usize],
+    containers: &BTreeMap<Name, ast::Data>,
 ) -> Option<(usize, bool)> {
-    match &field.sort {
-        SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
-            sort_names
+    fn walk(
+        sort: &SortName,
+        sort_names: &[Name],
+        containers: &BTreeMap<Name, ast::Data>,
+    ) -> Option<(usize, bool)> {
+        match sort {
+            SortName::Opaque(name) | SortName::Indexed(name, _, _) => sort_names
                 .iter()
                 .position(|held| held == name)
-                .map(|index| (index, false))
-        }
-        SortName::Seq(inner) => {
-            if let SortName::Indexed(name, _, _) = inner.as_ref() {
-                let index = sort_names.iter().position(|held| held == name)?;
-                if helpers.contains(&index) {
-                    return Some((index, true));
-                }
+                .map(|index| (index, false)),
+            SortName::Seq(inner) => {
+                walk(inner, sort_names, containers).map(|(index, _)| (index, true))
             }
-            None
+            SortName::Applied(name, arguments) => {
+                if let Some(index) = sort_names.iter().position(|held| held == name) {
+                    return Some((index, false));
+                }
+                if arguments.len() == 1
+                    && containers
+                        .get(name)
+                        .and_then(ast::Data::fold_shape)
+                        .is_some()
+                {
+                    return walk(&arguments[0], sort_names, containers)
+                        .map(|(index, _)| (index, true));
+                }
+                None
+            }
+            _ => None,
         }
-        _ => None,
+    }
+    let (index, container) = walk(&field.sort, sort_names, containers)?;
+    if container {
+        helpers.contains(&index).then_some((index, true))
+    } else {
+        Some((index, false))
     }
 }
 
@@ -2285,11 +2305,14 @@ fn mutual_indexed_ihs(
     constructor: &ast::Constructor,
     sort_names: &[Name],
     helpers: &[usize],
+    containers: &BTreeMap<Name, ast::Data>,
 ) -> Vec<(usize, usize, bool, String)> {
     let mut out = Vec::new();
     let mut at = 0usize;
     for (position, field) in constructor.fields.iter().enumerate() {
-        if let Some((other, container)) = indexed_field_target(field, sort_names, helpers) {
+        if let Some((other, container)) =
+            indexed_field_target(field, sort_names, helpers, containers)
+        {
             out.push((position, other, container, format!("ih{at}")));
             at += 1;
         }
@@ -2430,7 +2453,9 @@ fn mutual_indexed_sort_principle(
             )
         ));
         for (position, field) in constructor.fields.iter().enumerate().rev() {
-            if indexed_field_target(field, sort_names, helpers) == Some((target_index, false)) {
+            if indexed_field_target(field, sort_names, helpers, containers)
+                == Some((target_index, false))
+            {
                 let mut premise = "P".to_owned();
                 for component in 0..target.indices.len() {
                     let rendered = rendered_field_index_at(
@@ -2469,7 +2494,7 @@ fn mutual_indexed_sort_principle(
         for constructor in &data.constructors {
             let var_types = constructor_index_var_types(data, constructor, containers, named);
             let built = indexed_arguments(data, name, constructor, "x", containers, named);
-            let ihs = mutual_indexed_ihs(constructor, sort_names, helpers);
+            let ihs = mutual_indexed_ihs(constructor, sort_names, helpers, containers);
             let mut params: Vec<String> = var_types
                 .iter()
                 .map(|(variable, index_type)| format!("{{{variable} : {index_type}}}"))
@@ -2601,15 +2626,16 @@ fn mutual_indexed_joint_principle(
                 indexed_applied_text_with_prefix(data, name, constructor, "x", containers, named)
             ));
             for (position, field) in constructor.fields.iter().enumerate().rev() {
-                if let Some((other, container)) = indexed_field_target(field, sort_names, helpers) {
+                if let Some((other, container)) =
+                    indexed_field_target(field, sort_names, helpers, containers)
+                {
                     let target_data = &datas[other];
                     if container {
-                        let SortName::Seq(inner) = &field.sort else {
+                        let Some(terms) = indexed_seq_terms(&field.sort, target_data, containers)
+                        else {
                             continue;
                         };
-                        let SortName::Indexed(_, _, terms) = inner.as_ref() else {
-                            continue;
-                        };
+                        let terms = terms.to_vec();
                         let leading = target_data.value_params.len();
                         let mut premise = format!("P{other}");
                         for component in 0..target_data.indices.len() {
@@ -2699,7 +2725,7 @@ fn mutual_indexed_joint_principle(
         for constructor in &data.constructors {
             let var_types = constructor_index_var_types(data, constructor, containers, named);
             let built = indexed_arguments(data, name, constructor, "x", containers, named);
-            let ihs = mutual_indexed_ihs(constructor, sort_names, helpers);
+            let ihs = mutual_indexed_ihs(constructor, sort_names, helpers, containers);
             let mut params: Vec<String> = var_types
                 .iter()
                 .map(|(variable, index_type)| format!("{{{variable} : {index_type}}}"))
@@ -3334,14 +3360,37 @@ fn index_sort_text_for(
     index_sort_text_at(data, 0, containers, named)
 }
 
-/// The terms of a `Seq` container field's occurrence of the declared index family, when the field
-/// is `Seq (Family (…, index))` at one sequence step.
-fn indexed_seq_terms<'a>(sort: &'a ast::SortName, data: &ast::Data) -> Option<&'a [ast::Term]> {
-    let ast::SortName::Seq(inner) = sort else {
-        return None;
-    };
-    match inner.as_ref() {
-        ast::SortName::Indexed(name, _, terms) if name == &data.name => Some(terms),
+/// The terms of a container field's occurrence of the declared index family, under any
+/// sequence or declared foldable-container path.
+fn indexed_seq_terms<'a>(
+    sort: &'a ast::SortName,
+    data: &ast::Data,
+    containers: &BTreeMap<Name, ast::Data>,
+) -> Option<&'a [ast::Term]> {
+    ast::decl::wrapped_indexed_terms(sort, &data.name, containers)
+}
+
+/// The innermost indexed leaf of a sort, and whether it sits under a container.
+fn wrapped_indexed_leaf<'a>(
+    sort: &'a ast::SortName,
+    containers: &BTreeMap<Name, ast::Data>,
+) -> Option<(&'a Name, &'a [ast::Term], bool)> {
+    match sort {
+        ast::SortName::Indexed(name, _, terms) => Some((name, terms.as_slice(), false)),
+        ast::SortName::Seq(inner) => {
+            let (name, terms, _) = wrapped_indexed_leaf(inner, containers)?;
+            Some((name, terms, true))
+        }
+        ast::SortName::Applied(name, arguments)
+            if arguments.len() == 1
+                && containers
+                    .get(name)
+                    .and_then(ast::Data::fold_shape)
+                    .is_some() =>
+        {
+            let (name, terms, _) = wrapped_indexed_leaf(&arguments[0], containers)?;
+            Some((name, terms, true))
+        }
         _ => None,
     }
 }
@@ -3854,6 +3903,39 @@ fn nested_type(
             format!("_root_.List {inner}")
         }
     };
+    if let Some((held, terms, true)) = wrapped_indexed_leaf(sort, containers) {
+        let target = if held == &data.name {
+            Some(data)
+        } else {
+            containers.get(held)
+        };
+        if let Some(target) = target
+            && target.seq_contained_in(containers)
+        {
+            let target_name = if held == &data.name {
+                name.to_owned()
+            } else {
+                type_head(held, containers, named)
+            };
+            let mut args: Vec<String> = target.params.clone();
+            args.extend(
+                target
+                    .value_params
+                    .iter()
+                    .map(|parameter| parameter.name.clone()),
+            );
+            let leading = target.value_params.len();
+            for (component, term) in terms.iter().enumerate().skip(leading) {
+                let text = term_text_at(target, component, term, containers, named);
+                args.push(index_argument(&text));
+            }
+            return if args.is_empty() {
+                format!("{target_name}_Seq")
+            } else {
+                format!("{target_name}_Seq {}", args.join(" "))
+            };
+        }
+    }
     match sort {
         SortName::Seq(inner) => {
             if let SortName::Indexed(held, _, terms) = inner.as_ref()
@@ -5114,7 +5196,7 @@ fn indexed_principle_text(
                 }
                 premise.push_str(&format!(" {}", built.names[position]));
                 conclusion = format!("{premise} → {conclusion}");
-            } else if let Some(terms) = indexed_seq_terms(&field.sort, data) {
+            } else if let Some(terms) = indexed_seq_terms(&field.sort, data, containers) {
                 let mut field_indexes = Vec::new();
                 let leading = data.value_params.len();
                 for component in 0..data.indices.len() {
@@ -5215,10 +5297,9 @@ fn indexed_principle_text(
     }
     p_args.push_str(" u");
     let recursive = data.constructors.iter().any(|constructor| {
-        constructor
-            .fields
-            .iter()
-            .any(|field| field.recurs(data) || indexed_seq_terms(&field.sort, data).is_some())
+        constructor.fields.iter().any(|field| {
+            field.recurs(data) || indexed_seq_terms(&field.sort, data, containers).is_some()
+        })
     });
     let mut proof_lines = format!("  intro {} u\n", index_names.join(" "));
     if !recursive {

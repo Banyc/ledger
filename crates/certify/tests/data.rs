@@ -3656,3 +3656,65 @@ fn the_quotient_value_parameter_positions_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// Declared containers, nested sequence containers and mutual peer containers over indexed
+/// families emit typed auxiliary indexed helpers instead of raw Lean nested inductives.
+#[test]
+fn indexed_containers_beyond_one_sequence_step_emit_helpers() {
+    let scratch = Scratch::new("indexed-container-general-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/indexed_container_general.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the indexed container fixtures emit");
+    let module = std::fs::read_to_string(out.join("indexed_container_general.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive TreeBag_Seq",
+        "inductive TreeSeqSeq_Seq",
+        "inductive EvenBag_Seq",
+        "inductive OddBag_Seq",
+        "theorem TreeBag_principle",
+        "theorem TreeSeqSeq_principle",
+        "theorem EvenBag_OddBag_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    // The emitted inductive fields are the typed helpers, never raw nested occurrences.
+    assert!(
+        module.contains("TreeBag_Seq A k"),
+        "the declared-container field is not a helper: {module}"
+    );
+    assert!(
+        module.contains("TreeSeqSeq_Seq A k"),
+        "the nested-sequence field is not a helper: {module}"
+    );
+    assert!(
+        module.contains("OddBag_Seq A k"),
+        "the mutual peer container field is not a helper: {module}"
+    );
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The general indexed container fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_indexed_container_general_fixture_builds_in_lean() {
+    let scratch = Scratch::new("indexed-container-general-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "indexed_container_general.ledger",
+        "indexed_container_general",
+    );
+    for line in [
+        "inductive TreeBag_Seq",
+        "inductive TreeSeqSeq_Seq",
+        "inductive EvenBag_Seq",
+        "inductive OddBag_Seq",
+        "TreeBag_Seq A k",
+        "TreeSeqSeq_Seq A k",
+        "OddBag_Seq A k",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

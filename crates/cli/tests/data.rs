@@ -1926,3 +1926,22 @@ fn heterogeneous_mutual_relations_check_with_joint_elimination() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Indexed recursive occurrences under a declared container, nested sequence steps and a mutual
+/// peer container check and emit via their auxiliary indexed helpers.
+#[test]
+fn indexed_containers_beyond_one_sequence_step_check() {
+    let file = tree("data/indexed_container_general.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Bag",
+        "ok   data   TreeBag",
+        "ok   data   TreeSeqSeq",
+        "ok   data   EvenBag",
+        "ok   data   OddBag",
+        "6 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
