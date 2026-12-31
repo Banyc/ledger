@@ -761,21 +761,27 @@ impl<'a> Ctx<'a> {
                     .quotient(name)
                     .expect("the quotient sort is declared")
                     .clone();
-                if fields.len() != quotient.params.len() {
+                let total = quotient.params.len() + quotient.value_params.len();
+                if fields.len() != total {
                     return Err(format!(
                         "{name} is applied to {} argument(s), and it takes {}",
                         fields.len(),
-                        quotient.params.len()
+                        total
                     ));
                 }
-                let sort_args: Vec<Sort> = fields
+                let leading = quotient.params.len();
+                let sort_args: Vec<Sort> = fields[..leading]
                     .iter()
                     .map(|argument| self.term_sort_argument(argument))
                     .collect::<Result<_, _>>()?;
-                let element = if quotient.params.is_empty() {
-                    Sort::Opaque(name.clone())
+                let element = if quotient.value_params.is_empty() {
+                    if quotient.params.is_empty() {
+                        Sort::Opaque(name.clone())
+                    } else {
+                        Sort::Applied(name.clone(), sort_args)
+                    }
                 } else {
-                    Sort::Applied(name.clone(), sort_args)
+                    Sort::Indexed(name.clone(), sort_args, fields[leading..].to_vec())
                 };
                 let element = self.sort_argument(&element)?;
                 format!("(Set.univ : Set {element})")
@@ -1821,17 +1827,23 @@ impl<'a> Ctx<'a> {
             Term::Seq(sort) => Sort::Seq(Box::new(sort_name(sort)?)),
             Term::Call(name, args) => {
                 if let Some(quotient) = self.env.quotient(name) {
-                    if args.len() != quotient.params.len() {
+                    let total = quotient.params.len() + quotient.value_params.len();
+                    if args.len() != total {
                         return Err(format!("`{term}` is no sort argument"));
                     }
-                    let sort_args: Vec<Sort> = args
+                    let leading = quotient.params.len();
+                    let sort_args: Vec<Sort> = args[..leading]
                         .iter()
                         .map(|argument| self.term_sort_argument(argument))
                         .collect::<Result<_, _>>()?;
-                    return Ok(if quotient.params.is_empty() {
-                        Sort::Opaque(name.clone())
+                    return Ok(if quotient.value_params.is_empty() {
+                        if quotient.params.is_empty() {
+                            Sort::Opaque(name.clone())
+                        } else {
+                            Sort::Applied(name.clone(), sort_args)
+                        }
                     } else {
-                        Sort::Applied(name.clone(), sort_args)
+                        Sort::Indexed(name.clone(), sort_args, args[leading..].to_vec())
                     });
                 }
                 let Some(data) = self.env.datatype(name) else {

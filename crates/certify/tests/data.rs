@@ -3601,3 +3601,58 @@ fn the_heterogeneous_mutual_relation_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A value-parameterized quotient sort is emitted as a Lean set constant and at its value parameter
+/// in a data field: `(Set.univ : Set (Q α n))` and `Q A n`.
+#[test]
+fn quotient_value_parameters_emit_in_set_constants_and_fields() {
+    let scratch = Scratch::new("quotient-valueparam-positions-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/quotient_valueparam_positions.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the quotient value-parameter positions fixture emits");
+    let module = std::fs::read_to_string(out.join("quotient_valueparam_positions.lean"))
+        .expect("the module is written");
+    for line in [
+        "theorem Q_all {α",
+        "(Set.univ : Set (Q α",
+        "(n)))",
+        "theorem Q_mem {α",
+        "theorem Q_const3 {α",
+        "(3)))",
+        "theorem Q_comp {α",
+        "inductive WrapQV (A : Type) (n : ℤ) where",
+        "| wrapqv : Q A n → WrapQV A n",
+        "inductive BoxQV (A : Type) (n : ℤ) (k : Q A n) where",
+        "axiom ClassifyQV : Q α",
+        "(3) → ℤ",
+        "axiom HasQV : Q α",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The value-parameterized quotient positions fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_value_parameter_positions_fixture_builds_in_lean() {
+    let scratch = Scratch::new("quotient-valueparam-positions-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "quotient_valueparam_positions.ledger",
+        "quotient_valueparam_positions",
+    );
+    for line in [
+        "theorem Q_all {α",
+        "theorem Q_mem {α",
+        "theorem Q_const3 {α",
+        "theorem Q_comp {α",
+        "inductive WrapQV (A : Type) (n : ℤ) where",
+        "| wrapqv : Q A n → WrapQV A n",
+        "axiom ClassifyQV : Q α",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

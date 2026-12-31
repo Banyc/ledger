@@ -1490,8 +1490,9 @@ Lean is Lean's own `Quot Rel_setoid.r`, with a `Setoid` instance whose `r` is `R
 `Set T`, `Seq T`, a product, a declared sort at concrete arguments or `Q(A)` keeps its Lean type
 parameter or parentheses, and a `Seq T` base omits the membership proof the emitter otherwise passes
 to a `all` binder's lemma. `tests/data/quotient_bases.ledger` is the fixture, pinned with its Lean
-build; `tests/refusals/quotient_base_{column,malformed,parameter}.ledger` pin the three base
-refusals.
+build; `tests/data/quotient_valueparam_positions.ledger` covers the value-parameterized quotient
+`Q(A, n)` in set-constant and data-field positions; `tests/refusals/quotient_base_{column,malformed,parameter}.ledger`
+pin the three base refusals.
 
 A representative's law is the strongest one a relation's three obligations state. `Q_rep_eq` says
 `Q_rep(c)` lies in the class `c`, and `Q_q_eq` at `Q_rep(c)` turns it into

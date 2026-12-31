@@ -3922,22 +3922,15 @@ fn nested_type(
             if held == &data.name && args.is_empty() && !data.params.is_empty() {
                 args = data.params.clone();
             }
-            if let Some(family) = containers.get(held) {
-                let value_count = containers
-                    .get(held)
-                    .map(|data| data.value_params.len())
-                    .unwrap_or(0);
-                let _ = value_count;
-                if let Some(data) = containers.get(held) {
-                    for (component, term) in terms.iter().enumerate() {
-                        let text = term_text_at(data, component, term, containers, named);
-                        args.push(index_argument(&text));
-                    }
-                } else {
-                    args.extend(terms.iter().map(|term| {
-                        let text = index_term_text(family, term, containers, named);
-                        index_argument(&text)
-                    }));
+            if let Some(data) = containers.get(held) {
+                for (component, term) in terms.iter().enumerate() {
+                    let text = term_text_at(data, component, term, containers, named);
+                    args.push(index_argument(&text));
+                }
+            } else {
+                for term in terms {
+                    let text = render_term_at(term, containers, named, None);
+                    args.push(index_argument(&text));
                 }
             }
             if args.is_empty() {

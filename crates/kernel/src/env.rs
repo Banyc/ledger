@@ -1706,9 +1706,9 @@ impl Env {
             Term::Call(name, args) => {
                 self.datatype(name)
                     .is_some_and(|data| args.len() == data.params.len() + data.term_arity())
-                    || self
-                        .quotient(name)
-                        .is_some_and(|info| args.len() == info.params.len())
+                    || self.quotient(name).is_some_and(|info| {
+                        args.len() == info.params.len() + info.value_params.len()
+                    })
             }
             _ => false,
         }

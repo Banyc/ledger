@@ -1867,6 +1867,30 @@ fn quotient_value_parameters_bind_the_base_value_parameter() {
     }
 }
 
+/// A value-parameterized quotient sort `Q(A, n)` is a set constant and declaration sort in quantifier,
+/// membership, comprehension, data-field, data-value-parameter, sort-alias and signature positions.
+#[test]
+fn quotient_value_parameters_occupy_every_sort_position() {
+    let file = tree("data/quotient_valueparam_positions.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   quot   Q",
+        "ok   lemma Q_all",
+        "ok   lemma Q_mem",
+        "ok   lemma Q_const3",
+        "ok   lemma Q_comp",
+        "ok   data   WrapQV",
+        "ok   data   BoxQV",
+        "ok   sort   QV",
+        "ok   symbol ClassifyQV",
+        "ok   symbol HasQV",
+        "15 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
 /// A mutual relation block need not share one relation parameter list: `Even(P/1, n)` and `Odd(n)`
 /// check as one SCC, with `Odd`'s clause applying the parameterized peer at `Same1`.
 #[test]
