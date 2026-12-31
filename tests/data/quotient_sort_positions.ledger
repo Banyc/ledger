@@ -1,0 +1,427 @@
+# A quotient over any first-order base sort: the class map, representative and laws emit Lean's
+# `Quot`/`Setoid` at built-ins, set, sequence, product, applied declared sorts and a value-parameterized
+# sort at concrete arguments. `Q(A; X = Seq A, ...)` carries its base's sort parameter onto the
+# quotient sort, and `quotient_lift` computes descriptions over a concrete and a parameterized base.
+data List2(A) = nil | cons(A, List2(A))
+data BoxV(A, x : Int) = boxv
+
+relation SameInt(a : Int, b : Int) =
+  | any(a : Int, b : Int): SameInt(a, b)
+
+lemma SameInt_refl_law:
+  prove: all a in Z: SameInt(a, a)
+  proof:
+    1. all a in Z: SameInt(a, a) by all_intro
+      2. a in Z by intro
+      3. SameInt(a, a) by SameInt_any(a = a, b = a)
+      end
+
+lemma SameInt_symm_law:
+  prove: all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a)
+  proof:
+    1. all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a) by all_intro
+      2. a in Z by intro
+      3. all b in Z: SameInt(a, b) => SameInt(b, a) by all_intro
+        4. b in Z by intro
+        5. SameInt(a, b) => SameInt(b, a) by imply_intro
+          6. SameInt(a, b) by suppose
+          7. SameInt(b, a) by SameInt_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameInt_trans_law:
+  prove: all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c)
+  proof:
+    1. all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+      2. a in Z by intro
+      3. all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+        4. b in Z by intro
+        5. all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+          6. c in Z by intro
+          7. SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by imply_intro
+            8. SameInt(a, b) && SameInt(b, c) by suppose
+            9. SameInt(a, c) by SameInt_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient IntMod(X = Int, R = SameInt, q = Int_q)
+  refl: all a in Z: SameInt(a, a) by SameInt_refl_law
+  symm: all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a) by SameInt_symm_law
+  trans: all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by SameInt_trans_law
+
+relation SameSet(a : Set Int, b : Set Int) =
+  | any(a : Set Int, b : Set Int): SameSet(a, b)
+
+lemma SameSet_refl_law:
+  prove: all a in power_set(Z): SameSet(a, a)
+  proof:
+    1. all a in power_set(Z): SameSet(a, a) by all_intro
+      2. a in power_set(Z) by intro
+      3. SameSet(a, a) by SameSet_any(a = a, b = a)
+      end
+
+lemma SameSet_symm_law:
+  prove: all a in power_set(Z): all b in power_set(Z): SameSet(a, b) => SameSet(b, a)
+  proof:
+    1. all a in power_set(Z): all b in power_set(Z): SameSet(a, b) => SameSet(b, a) by all_intro
+      2. a in power_set(Z) by intro
+      3. all b in power_set(Z): SameSet(a, b) => SameSet(b, a) by all_intro
+        4. b in power_set(Z) by intro
+        5. SameSet(a, b) => SameSet(b, a) by imply_intro
+          6. SameSet(a, b) by suppose
+          7. SameSet(b, a) by SameSet_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameSet_trans_law:
+  prove: all a in power_set(Z): all b in power_set(Z): all c in power_set(Z): SameSet(a, b) && SameSet(b, c) => SameSet(a, c)
+  proof:
+    1. all a in power_set(Z): all b in power_set(Z): all c in power_set(Z): SameSet(a, b) && SameSet(b, c) => SameSet(a, c) by all_intro
+      2. a in power_set(Z) by intro
+      3. all b in power_set(Z): all c in power_set(Z): SameSet(a, b) && SameSet(b, c) => SameSet(a, c) by all_intro
+        4. b in power_set(Z) by intro
+        5. all c in power_set(Z): SameSet(a, b) && SameSet(b, c) => SameSet(a, c) by all_intro
+          6. c in power_set(Z) by intro
+          7. SameSet(a, b) && SameSet(b, c) => SameSet(a, c) by imply_intro
+            8. SameSet(a, b) && SameSet(b, c) by suppose
+            9. SameSet(a, c) by SameSet_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient SetMod(X = Set Int, R = SameSet, q = Set_q)
+  refl: all a in power_set(Z): SameSet(a, a) by SameSet_refl_law
+  symm: all a in power_set(Z): all b in power_set(Z): SameSet(a, b) => SameSet(b, a) by SameSet_symm_law
+  trans: all a in power_set(Z): all b in power_set(Z): all c in power_set(Z): SameSet(a, b) && SameSet(b, c) => SameSet(a, c) by SameSet_trans_law
+
+relation SameSeq(a : Seq Int, b : Seq Int) =
+  | any(a : Seq Int, b : Seq Int): SameSeq(a, b)
+
+lemma SameSeq_refl_law:
+  prove: all a in Seq Int: SameSeq(a, a)
+  proof:
+    1. all a in Seq Int: SameSeq(a, a) by all_intro
+      2. a in Seq Int by intro
+      3. SameSeq(a, a) by SameSeq_any(a = a, b = a)
+      end
+
+lemma SameSeq_symm_law:
+  prove: all a in Seq Int: all b in Seq Int: SameSeq(a, b) => SameSeq(b, a)
+  proof:
+    1. all a in Seq Int: all b in Seq Int: SameSeq(a, b) => SameSeq(b, a) by all_intro
+      2. a in Seq Int by intro
+      3. all b in Seq Int: SameSeq(a, b) => SameSeq(b, a) by all_intro
+        4. b in Seq Int by intro
+        5. SameSeq(a, b) => SameSeq(b, a) by imply_intro
+          6. SameSeq(a, b) by suppose
+          7. SameSeq(b, a) by SameSeq_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameSeq_trans_law:
+  prove: all a in Seq Int: all b in Seq Int: all c in Seq Int: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c)
+  proof:
+    1. all a in Seq Int: all b in Seq Int: all c in Seq Int: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by all_intro
+      2. a in Seq Int by intro
+      3. all b in Seq Int: all c in Seq Int: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by all_intro
+        4. b in Seq Int by intro
+        5. all c in Seq Int: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by all_intro
+          6. c in Seq Int by intro
+          7. SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by imply_intro
+            8. SameSeq(a, b) && SameSeq(b, c) by suppose
+            9. SameSeq(a, c) by SameSeq_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient SeqMod(X = Seq Int, R = SameSeq, q = Seq_q)
+  refl: all a in Seq Int: SameSeq(a, a) by SameSeq_refl_law
+  symm: all a in Seq Int: all b in Seq Int: SameSeq(a, b) => SameSeq(b, a) by SameSeq_symm_law
+  trans: all a in Seq Int: all b in Seq Int: all c in Seq Int: SameSeq(a, b) && SameSeq(b, c) => SameSeq(a, c) by SameSeq_trans_law
+
+relation SameProd(a : Int * Rat, b : Int * Rat) =
+  | any(a : Int * Rat, b : Int * Rat): SameProd(a, b)
+
+lemma SameProd_refl_law:
+  prove: all a in pair_set(Z, Rat): SameProd(a, a)
+  proof:
+    1. all a in pair_set(Z, Rat): SameProd(a, a) by all_intro
+      2. a in pair_set(Z, Rat) by intro
+      3. SameProd(a, a) by SameProd_any(a = a, b = a)
+      end
+
+lemma SameProd_symm_law:
+  prove: all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): SameProd(a, b) => SameProd(b, a)
+  proof:
+    1. all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): SameProd(a, b) => SameProd(b, a) by all_intro
+      2. a in pair_set(Z, Rat) by intro
+      3. all b in pair_set(Z, Rat): SameProd(a, b) => SameProd(b, a) by all_intro
+        4. b in pair_set(Z, Rat) by intro
+        5. SameProd(a, b) => SameProd(b, a) by imply_intro
+          6. SameProd(a, b) by suppose
+          7. SameProd(b, a) by SameProd_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameProd_trans_law:
+  prove: all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): all c in pair_set(Z, Rat): SameProd(a, b) && SameProd(b, c) => SameProd(a, c)
+  proof:
+    1. all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): all c in pair_set(Z, Rat): SameProd(a, b) && SameProd(b, c) => SameProd(a, c) by all_intro
+      2. a in pair_set(Z, Rat) by intro
+      3. all b in pair_set(Z, Rat): all c in pair_set(Z, Rat): SameProd(a, b) && SameProd(b, c) => SameProd(a, c) by all_intro
+        4. b in pair_set(Z, Rat) by intro
+        5. all c in pair_set(Z, Rat): SameProd(a, b) && SameProd(b, c) => SameProd(a, c) by all_intro
+          6. c in pair_set(Z, Rat) by intro
+          7. SameProd(a, b) && SameProd(b, c) => SameProd(a, c) by imply_intro
+            8. SameProd(a, b) && SameProd(b, c) by suppose
+            9. SameProd(a, c) by SameProd_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient ProdMod(X = Int * Rat, R = SameProd, q = Prod_q)
+  refl: all a in pair_set(Z, Rat): SameProd(a, a) by SameProd_refl_law
+  symm: all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): SameProd(a, b) => SameProd(b, a) by SameProd_symm_law
+  trans: all a in pair_set(Z, Rat): all b in pair_set(Z, Rat): all c in pair_set(Z, Rat): SameProd(a, b) && SameProd(b, c) => SameProd(a, c) by SameProd_trans_law
+
+relation SameList(a : List2(Int), b : List2(Int)) =
+  | any(a : List2(Int), b : List2(Int)): SameList(a, b)
+
+lemma SameList_refl_law:
+  prove: all a in List2(Int): SameList(a, a)
+  proof:
+    1. all a in List2(Int): SameList(a, a) by all_intro
+      2. a in List2(Int) by intro
+      3. SameList(a, a) by SameList_any(a = a, b = a)
+      end
+
+lemma SameList_symm_law:
+  prove: all a in List2(Int): all b in List2(Int): SameList(a, b) => SameList(b, a)
+  proof:
+    1. all a in List2(Int): all b in List2(Int): SameList(a, b) => SameList(b, a) by all_intro
+      2. a in List2(Int) by intro
+      3. all b in List2(Int): SameList(a, b) => SameList(b, a) by all_intro
+        4. b in List2(Int) by intro
+        5. SameList(a, b) => SameList(b, a) by imply_intro
+          6. SameList(a, b) by suppose
+          7. SameList(b, a) by SameList_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameList_trans_law:
+  prove: all a in List2(Int): all b in List2(Int): all c in List2(Int): SameList(a, b) && SameList(b, c) => SameList(a, c)
+  proof:
+    1. all a in List2(Int): all b in List2(Int): all c in List2(Int): SameList(a, b) && SameList(b, c) => SameList(a, c) by all_intro
+      2. a in List2(Int) by intro
+      3. all b in List2(Int): all c in List2(Int): SameList(a, b) && SameList(b, c) => SameList(a, c) by all_intro
+        4. b in List2(Int) by intro
+        5. all c in List2(Int): SameList(a, b) && SameList(b, c) => SameList(a, c) by all_intro
+          6. c in List2(Int) by intro
+          7. SameList(a, b) && SameList(b, c) => SameList(a, c) by imply_intro
+            8. SameList(a, b) && SameList(b, c) by suppose
+            9. SameList(a, c) by SameList_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient ListMod(X = List2(Int), R = SameList, q = List_q)
+  refl: all a in List2(Int): SameList(a, a) by SameList_refl_law
+  symm: all a in List2(Int): all b in List2(Int): SameList(a, b) => SameList(b, a) by SameList_symm_law
+  trans: all a in List2(Int): all b in List2(Int): all c in List2(Int): SameList(a, b) && SameList(b, c) => SameList(a, c) by SameList_trans_law
+
+relation SameBox(a : BoxV(Int, 3), b : BoxV(Int, 3)) =
+  | any(a : BoxV(Int, 3), b : BoxV(Int, 3)): SameBox(a, b)
+
+lemma SameBox_refl_law:
+  prove: all a in BoxV(Int, 3): SameBox(a, a)
+  proof:
+    1. all a in BoxV(Int, 3): SameBox(a, a) by all_intro
+      2. a in BoxV(Int, 3) by intro
+      3. SameBox(a, a) by SameBox_any(a = a, b = a)
+      end
+
+lemma SameBox_symm_law:
+  prove: all a in BoxV(Int, 3): all b in BoxV(Int, 3): SameBox(a, b) => SameBox(b, a)
+  proof:
+    1. all a in BoxV(Int, 3): all b in BoxV(Int, 3): SameBox(a, b) => SameBox(b, a) by all_intro
+      2. a in BoxV(Int, 3) by intro
+      3. all b in BoxV(Int, 3): SameBox(a, b) => SameBox(b, a) by all_intro
+        4. b in BoxV(Int, 3) by intro
+        5. SameBox(a, b) => SameBox(b, a) by imply_intro
+          6. SameBox(a, b) by suppose
+          7. SameBox(b, a) by SameBox_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameBox_trans_law:
+  prove: all a in BoxV(Int, 3): all b in BoxV(Int, 3): all c in BoxV(Int, 3): SameBox(a, b) && SameBox(b, c) => SameBox(a, c)
+  proof:
+    1. all a in BoxV(Int, 3): all b in BoxV(Int, 3): all c in BoxV(Int, 3): SameBox(a, b) && SameBox(b, c) => SameBox(a, c) by all_intro
+      2. a in BoxV(Int, 3) by intro
+      3. all b in BoxV(Int, 3): all c in BoxV(Int, 3): SameBox(a, b) && SameBox(b, c) => SameBox(a, c) by all_intro
+        4. b in BoxV(Int, 3) by intro
+        5. all c in BoxV(Int, 3): SameBox(a, b) && SameBox(b, c) => SameBox(a, c) by all_intro
+          6. c in BoxV(Int, 3) by intro
+          7. SameBox(a, b) && SameBox(b, c) => SameBox(a, c) by imply_intro
+            8. SameBox(a, b) && SameBox(b, c) by suppose
+            9. SameBox(a, c) by SameBox_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient BoxMod(X = BoxV(Int, 3), R = SameBox, q = Box_q)
+  refl: all a in BoxV(Int, 3): SameBox(a, a) by SameBox_refl_law
+  symm: all a in BoxV(Int, 3): all b in BoxV(Int, 3): SameBox(a, b) => SameBox(b, a) by SameBox_symm_law
+  trans: all a in BoxV(Int, 3): all b in BoxV(Int, 3): all c in BoxV(Int, 3): SameBox(a, b) && SameBox(b, c) => SameBox(a, c) by SameBox_trans_law
+
+
+relation SeqEq(a : Seq A, b : Seq A) =
+  | any(a : Seq A, b : Seq A): SeqEq(a, b)
+
+lemma SeqEq_refl_law:
+  prove: all a in Seq A: SeqEq(a, a)
+  proof:
+    1. all a in Seq A: SeqEq(a, a) by all_intro
+      2. a in Seq A by intro
+      3. SeqEq(a, a) by SeqEq_any(a = a, b = a)
+      end
+
+lemma SeqEq_symm_law:
+  prove: all a in Seq A: all b in Seq A: SeqEq(a, b) => SeqEq(b, a)
+  proof:
+    1. all a in Seq A: all b in Seq A: SeqEq(a, b) => SeqEq(b, a) by all_intro
+      2. a in Seq A by intro
+      3. all b in Seq A: SeqEq(a, b) => SeqEq(b, a) by all_intro
+        4. b in Seq A by intro
+        5. SeqEq(a, b) => SeqEq(b, a) by imply_intro
+          6. SeqEq(a, b) by suppose
+          7. SeqEq(b, a) by SeqEq_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SeqEq_trans_law:
+  prove: all a in Seq A: all b in Seq A: all c in Seq A: SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c)
+  proof:
+    1. all a in Seq A: all b in Seq A: all c in Seq A: SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c) by all_intro
+      2. a in Seq A by intro
+      3. all b in Seq A: all c in Seq A: SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c) by all_intro
+        4. b in Seq A by intro
+        5. all c in Seq A: SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c) by all_intro
+          6. c in Seq A by intro
+          7. SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c) by imply_intro
+            8. SeqEq(a, b) && SeqEq(b, c) by suppose
+            9. SeqEq(a, c) by SeqEq_any(a = a, b = c)
+            end
+          end
+        end
+      end
+
+quotient Q(A; X = Seq A, R = SeqEq, q = Gen_q)
+  refl: all a in Seq A: SeqEq(a, a) by SeqEq_refl_law
+  symm: all a in Seq A: all b in Seq A: SeqEq(a, b) => SeqEq(b, a) by SeqEq_symm_law
+  trans: all a in Seq A: all b in Seq A: all c in Seq A: SeqEq(a, b) && SeqEq(b, c) => SeqEq(a, c) by SeqEq_trans_law
+
+lemma Gen_q_self(xs : Seq Int):
+  prove: Gen_q(xs) = Gen_q(xs)
+  proof:
+    1. Gen_q(xs) = Gen_q(xs) by eq_refl
+
+lemma Seq_rep_self(xs : Seq Int):
+  prove: Gen_q(Q_rep(Gen_q(xs))) = Gen_q(xs)
+  proof:
+    1. Gen_q(Q_rep(Gen_q(xs))) = Gen_q(xs) by Q_rep_eq(c = Gen_q(xs))
+
+lemma SameList_const_respects:
+  prove: all a in List2(Int): all b in List2(Int): SameList(a, b) => 0 = 0
+  proof:
+    1. all a in List2(Int): all b in List2(Int): SameList(a, b) => 0 = 0 by all_intro
+      2. a in List2(Int) by intro
+      3. all b in List2(Int): SameList(a, b) => 0 = 0 by all_intro
+        4. b in List2(Int) by intro
+        5. SameList(a, b) => 0 = 0 by imply_intro
+          6. SameList(a, b) by suppose
+          7. 0 = 0 by eq_refl
+          end
+        end
+      end
+
+lemma Lifted_const:
+  given 1: all a in List2(Int): all b in List2(Int): SameList(a, b) => 0 = 0
+  prove: all a in List2(Int): the(y, some x in List2(Int): List_q(a) = List_q(x) && y = 0, 0) = 0
+  proof:
+    2. all a in List2(Int): the(y, some x in List2(Int): List_q(a) = List_q(x) && y = 0, 0) = 0 by all_intro
+      3. a in List2(Int) by intro
+      4. the(y, some x in List2(Int): List_q(a) = List_q(x) && y = 0, 0) = 0 by quotient_lift(1)
+      end
+
+lemma Box_q_self:
+  prove: Box_q(BoxV_boxv) = Box_q(BoxV_boxv)
+  proof:
+    1. Box_q(BoxV_boxv) = Box_q(BoxV_boxv) by eq_refl
+
+lemma Box_rep_self:
+  prove: Box_q(BoxMod_rep(Box_q(BoxV_boxv))) = Box_q(BoxV_boxv)
+  proof:
+    1. Box_q(BoxMod_rep(Box_q(BoxV_boxv))) = Box_q(BoxV_boxv) by BoxMod_rep_eq(c = Box_q(BoxV_boxv))
+
+lemma IntMod_all(c : IntMod):
+  prove: all d in IntMod: d = d
+  proof:
+    1. all d in IntMod: d = d by all_intro
+      2. d in IntMod by intro
+      3. d = d by eq_refl
+      end
+
+lemma IntMod_mem(c : IntMod):
+  prove: c in IntMod
+  proof:
+    1. c in IntMod by z_in
+
+data WrapIM = wrapim(IntMod)
+data BoxIM(k : IntMod) = boxim
+
+lemma Q_int_all(c : Q(Int)):
+  prove: all d in Q(Int): d = d
+  proof:
+    1. all d in Q(Int): d = d by all_intro
+      2. d in Q(Int) by intro
+      3. d = d by eq_refl
+      end
+
+lemma Q_int_mem(c : Q(Int)):
+  prove: c in Q(Int)
+  proof:
+    1. c in Q(Int) by z_in
+
+lemma Q_gen_all(c : Q(A)):
+  prove: all d in Q(A): d = d
+  proof:
+    1. all d in Q(A): d = d by all_intro
+      2. d in Q(A) by intro
+      3. d = d by eq_refl
+      end
+
+data WrapQI = wrapqi(Q(Int))
+data BoxQI(k : Q(Int)) = boxqi
+sort QI = Q(Int)
+symbol Classify : Q(Int) -> Int
+predicate HasQI : Q(Int)
+def QI_set : Set (Q(Int)) = {x in Q(Int): x = x}
+lemma QI_mem(c : Q(Int)):
+  prove: c in Q(Int)
+  proof:
+    1. c in Q(Int) by z_in

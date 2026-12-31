@@ -1258,3 +1258,15 @@ fn quotient_base_refusals_keep_their_messages() {
         assert!(text.contains(reason), "{name} must say `{reason}`: {text}");
     }
 }
+
+/// A quotient sort applied to an argument at the wrong arity keeps its pinned refusal.
+#[test]
+fn a_quotient_sort_with_the_wrong_argument_count_is_refused() {
+    let file = tree("refusals/quotient_sort_arity.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("IntMod is applied to 1 argument(s), and it takes 0"),
+        "{text}"
+    );
+}

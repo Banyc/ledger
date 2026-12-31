@@ -755,6 +755,31 @@ impl<'a> Ctx<'a> {
                 let element = self.sort_argument(&element)?;
                 format!("(Set.univ : Set {element})")
             }
+            Term::Call(name, fields) if self.env.quotient(name).is_some() => {
+                let quotient = self
+                    .env
+                    .quotient(name)
+                    .expect("the quotient sort is declared")
+                    .clone();
+                if fields.len() != quotient.params.len() {
+                    return Err(format!(
+                        "{name} is applied to {} argument(s), and it takes {}",
+                        fields.len(),
+                        quotient.params.len()
+                    ));
+                }
+                let sort_args: Vec<Sort> = fields
+                    .iter()
+                    .map(|argument| self.term_sort_argument(argument))
+                    .collect::<Result<_, _>>()?;
+                let element = if quotient.params.is_empty() {
+                    Sort::Opaque(name.clone())
+                } else {
+                    Sort::Applied(name.clone(), sort_args)
+                };
+                let element = self.sort_argument(&element)?;
+                format!("(Set.univ : Set {element})")
+            }
             Term::Call(name, _) => {
                 return Err(format!("`{name}` is a macro and was not unfolded"));
             }
@@ -1785,6 +1810,20 @@ impl<'a> Ctx<'a> {
             }
             Term::Seq(sort) => Sort::Seq(Box::new(sort_name(sort)?)),
             Term::Call(name, args) => {
+                if let Some(quotient) = self.env.quotient(name) {
+                    if args.len() != quotient.params.len() {
+                        return Err(format!("`{term}` is no sort argument"));
+                    }
+                    let sort_args: Vec<Sort> = args
+                        .iter()
+                        .map(|argument| self.term_sort_argument(argument))
+                        .collect::<Result<_, _>>()?;
+                    return Ok(if quotient.params.is_empty() {
+                        Sort::Opaque(name.clone())
+                    } else {
+                        Sort::Applied(name.clone(), sort_args)
+                    });
+                }
                 let Some(data) = self.env.datatype(name) else {
                     return Err(format!("`{term}` is no sort argument"));
                 };

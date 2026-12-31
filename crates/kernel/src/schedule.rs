@@ -96,9 +96,20 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             Decl::Carrier(carrier) => {
                 carriers.insert(carrier.name.clone());
             }
+            Decl::Quotient(quotient) => {
+                carriers.insert(quotient.name.clone());
+            }
             _ => {}
         }
     }
+    let quotients: BTreeMap<Name, usize> = declarations
+        .iter()
+        .chain(external.iter().copied())
+        .filter_map(|declaration| match declaration {
+            Decl::Quotient(quotient) => Some((quotient.name.clone(), quotient.params.len())),
+            _ => None,
+        })
+        .collect();
     let mut refused: Vec<Option<String>> = Vec::new();
     let mut datatypes: Vec<Data> = Vec::new();
     let mut introduced: BTreeMap<Name, usize> = BTreeMap::new();
@@ -166,6 +177,7 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
                 defined: &defined,
                 introduced: &introduced,
                 carriers: &carriers,
+                quotients: &quotients,
                 reached: &reached,
                 refused: &refused,
                 data_group: &data_group_of,
@@ -201,11 +213,29 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
     for (position, name) in names.iter().enumerate() {
         known.entry(name.clone()).or_insert(position);
     }
+    let quotient_declarations: BTreeMap<Name, usize> = declarations
+        .iter()
+        .enumerate()
+        .filter_map(|(position, declaration)| match declaration {
+            Decl::Quotient(quotient) => Some((quotient.name.clone(), position)),
+            _ => None,
+        })
+        .collect();
     let uses: Vec<BTreeSet<usize>> = declarations
         .iter()
-        .map(|declaration| {
+        .enumerate()
+        .map(|(position, declaration)| {
             let mut named = BTreeSet::new();
             collect_names(declaration, &mut named);
+            let mut sorts = BTreeSet::new();
+            collect_declaration_sorts(declaration, &mut sorts);
+            for sort in sorts {
+                if let Some(at) = quotient_declarations.get(&sort)
+                    && *at != position
+                {
+                    named.insert(sort);
+                }
+            }
             named
                 .iter()
                 .filter_map(|name| known.get(name).copied())
@@ -954,6 +984,7 @@ struct Scope<'a> {
     defined: &'a BTreeMap<Name, usize>,
     introduced: &'a BTreeMap<Name, usize>,
     carriers: &'a BTreeSet<Name>,
+    quotients: &'a BTreeMap<Name, usize>,
     reached: &'a BTreeMap<Name, Option<&'a Data>>,
     /// Each earlier declaration's refusal, so a field citing a refused sort refuses this one too.
     refused: &'a [Option<String>],
@@ -1101,6 +1132,19 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
                             arguments.len()
                         ));
                     }
+                } else if let Some(arity) = scope.quotients.get(name) {
+                    if arguments.len() != *arity {
+                        return Some(format!(
+                            "{}'s value parameter {parameter} is written at {whole} and {name} takes \
+                             {} parameter(s), which this value parameter supplies {}",
+                            data.name,
+                            arity,
+                            arguments.len()
+                        ));
+                    }
+                    return arguments
+                        .iter()
+                        .find_map(|argument| check(data, parameter, argument, whole, scope));
                 } else if !data.params.contains(name)
                     && !scope.carriers.contains(name)
                     && !scope.reached.contains_key(name)
@@ -1204,6 +1248,18 @@ fn arguments_refusal(
         };
         match sort {
             SortName::Applied(name, arguments) | SortName::Indexed(name, arguments, _) => {
+                if let Some(arity) = scope.quotients.get(name)
+                    && arguments.len() != *arity
+                {
+                    return Some(format!(
+                        "{}'s field writes {} and {name} takes {} parameter(s), which this field \
+                         supplies {}",
+                        constructor.name,
+                        field.text(),
+                        arity,
+                        arguments.len()
+                    ));
+                }
                 if let Some(target) = target(name)
                     && arguments.len() != target.params.len()
                 {
@@ -1403,6 +1459,73 @@ fn declaration_name(declaration: &Decl) -> String {
 }
 
 /// Every name a declaration mentions, so the order can put a definition before its use.
+fn collect_parameter_sorts(params: &[Param], into: &mut BTreeSet<Name>) {
+    for param in params {
+        if let Param::Value {
+            sort: Some(sort), ..
+        } = param
+        {
+            sort_names(sort, into);
+        }
+    }
+}
+
+fn collect_declaration_sorts(declaration: &Decl, into: &mut BTreeSet<Name>) {
+    match declaration {
+        Decl::Def(def) => {
+            collect_parameter_sorts(&def.params, into);
+            if let Some(sort) = &def.result {
+                sort_names(sort, into);
+            }
+        }
+        Decl::Lemma(lemma) => collect_parameter_sorts(&lemma.params, into),
+        Decl::Symbol(symbol) => {
+            for sort in symbol
+                .arguments
+                .iter()
+                .chain(std::iter::once(&symbol.result))
+            {
+                sort_names(sort, into);
+            }
+        }
+        Decl::Predicate(predicate) => {
+            for sort in &predicate.arguments {
+                sort_names(sort, into);
+            }
+        }
+        Decl::Data(data) => {
+            for param in data.value_params.iter().chain(&data.indices) {
+                sort_names(&param.sort, into);
+            }
+            for constructor in &data.constructors {
+                for field in &constructor.fields {
+                    sort_names(&field.sort_name(), into);
+                    for argument in &field.arguments {
+                        into.insert(argument.clone());
+                    }
+                }
+            }
+        }
+        Decl::Function(function) => {
+            collect_parameter_sorts(&function.params, into);
+            if let Some(sort) = &function.result {
+                sort_names(sort, into);
+            }
+        }
+        Decl::Relation(relation) => {
+            collect_parameter_sorts(&relation.params, into);
+            for clause in &relation.clauses {
+                for (_, sort) in &clause.binders {
+                    sort_names(sort, into);
+                }
+            }
+        }
+        Decl::Quotient(quotient) => sort_names(&quotient.base, into),
+        Decl::Alias(alias) => sort_names(&alias.target, into),
+        Decl::Opaque(_) | Decl::Carrier(_) | Decl::Module(_) | Decl::Use(_) => {}
+    }
+}
+
 fn collect_names(declaration: &Decl, named: &mut BTreeSet<Name>) {
     match declaration {
         Decl::Def(def) => match &def.body {

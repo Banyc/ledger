@@ -337,7 +337,7 @@ fn infer_sort_arguments(
 
 /// A term written as a sort argument: `Z` is `Int`, `A` its carrier, and a declared sort call its
 /// application.
-fn sort_of_term_argument(term: &Term, datatypes: &Datatypes) -> Option<Sort> {
+fn sort_of_term_argument(term: &Term, env: &Env) -> Option<Sort> {
     match term {
         Term::Ints => Some(Sort::Int),
         Term::Rats => Some(Sort::Rat),
@@ -346,28 +346,38 @@ fn sort_of_term_argument(term: &Term, datatypes: &Datatypes) -> Option<Sort> {
         Term::Any => Some(Sort::Any),
         Term::Var(name) | Term::Opaque(name) => {
             if let Some(row) = ast::sort::named(name) {
-                Some(sort_of_name_with(&row.sort, Some(datatypes)))
+                Some(sort_of_name_with(&row.sort, Some(env.datatypes())))
             } else {
                 Some(Sort::Opaque(name.clone()))
             }
         }
-        Term::Power(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(
-            inner, datatypes,
-        )?))),
+        Term::Power(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(inner, env)?))),
         Term::Seq(sort) => Some(Sort::Seq(Box::new(sort_of_name_with(
             sort,
-            Some(datatypes),
+            Some(env.datatypes()),
         )))),
-        Term::Universe(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(
-            inner, datatypes,
-        )?))),
+        Term::Universe(inner) => Some(Sort::Set(Box::new(sort_of_term_argument(inner, env)?))),
         Term::Call(name, args) => {
-            let data = datatypes.sort(name)?;
+            if let Some(quotient) = env.quotient(name) {
+                if args.len() != quotient.params.len() {
+                    return None;
+                }
+                let sort_args: Vec<Sort> = args
+                    .iter()
+                    .map(|argument| sort_of_term_argument(argument, env))
+                    .collect::<Option<_>>()?;
+                return Some(if quotient.params.is_empty() {
+                    Sort::Opaque(name.clone())
+                } else {
+                    Sort::Applied(name.clone(), sort_args)
+                });
+            }
+            let data = env.datatypes().sort(name)?;
             let leading = data.params.len();
             let sort_args: Vec<Sort> = args
                 .get(..leading)?
                 .iter()
-                .map(|argument| sort_of_term_argument(argument, datatypes))
+                .map(|argument| sort_of_term_argument(argument, env))
                 .collect::<Option<_>>()?;
             if data.indexed() {
                 Some(Sort::Indexed(
@@ -1174,9 +1184,13 @@ impl Env {
             }
             Term::Seq(_) => true,
             Term::Power(inner) | Term::Universe(inner) => self.applied_sort_argument(inner),
-            Term::Call(name, args) => self
-                .datatype(name)
-                .is_some_and(|data| args.len() == data.params.len() + data.term_arity()),
+            Term::Call(name, args) => {
+                self.datatype(name)
+                    .is_some_and(|data| args.len() == data.params.len() + data.term_arity())
+                    || self
+                        .quotient(name)
+                        .is_some_and(|info| args.len() == info.params.len())
+            }
             _ => false,
         }
     }
@@ -1673,9 +1687,13 @@ impl Env {
             | Term::Any
             | Term::Opaque(_)
             | Term::Seq(_) => true,
-            Term::Call(name, args) => self
-                .datatype(name)
-                .is_some_and(|data| args.len() == data.params.len() + data.term_arity()),
+            Term::Call(name, args) => {
+                self.datatype(name)
+                    .is_some_and(|data| args.len() == data.params.len() + data.term_arity())
+                    || self
+                        .quotient(name)
+                        .is_some_and(|info| args.len() == info.params.len())
+            }
             _ => false,
         }
     }
@@ -1733,6 +1751,21 @@ impl Env {
                     return Ok(Term::Call(name.clone(), unfolded));
                 }
                 if self.quotient_of_map(name).is_some() || self.quotient_of_rep(name).is_some() {
+                    return Ok(Term::Call(
+                        name.clone(),
+                        args.iter()
+                            .map(|arg| self.unfold_term(arg))
+                            .collect::<Result<_, _>>()?,
+                    ));
+                }
+                if let Some(quotient) = self.quotient(name) {
+                    if args.len() != quotient.params.len() {
+                        return Err(format!(
+                            "{name} is applied to {} argument(s), and it takes {}",
+                            args.len(),
+                            quotient.params.len()
+                        ));
+                    }
                     return Ok(Term::Call(
                         name.clone(),
                         args.iter()
@@ -3025,6 +3058,30 @@ fn sort_of_unrecorded(
                     &quotient.params,
                 ));
             }
+            if let Some(quotient) = env.quotient(name) {
+                if args.len() != quotient.params.len() {
+                    return Err(format!(
+                        "{name} is applied to {} argument(s), and it takes {}",
+                        args.len(),
+                        quotient.params.len()
+                    ));
+                }
+                let mut sort_arguments = Vec::with_capacity(quotient.params.len());
+                for (position, argument) in args.iter().enumerate() {
+                    let Some(found) = sort_of_term_argument(argument, env) else {
+                        return Err(format!(
+                            "{name}'s sort argument {position} `{argument}` is no sort"
+                        ));
+                    };
+                    sort_arguments.push(found);
+                }
+                let element = if quotient.params.is_empty() {
+                    Sort::Opaque(name.clone())
+                } else {
+                    Sort::Applied(name.clone(), sort_arguments)
+                };
+                return Ok(Sort::Set(Box::new(element)));
+            }
             if let Some(data) = env.datatype(name) {
                 if args.len() != data.params.len() + data.term_arity() {
                     return Err(format!(
@@ -3035,7 +3092,7 @@ fn sort_of_unrecorded(
                 }
                 let mut sort_arguments = Vec::with_capacity(data.params.len());
                 for (position, argument) in args[..data.params.len()].iter().enumerate() {
-                    let Some(found) = sort_of_term_argument(argument, env.datatypes()) else {
+                    let Some(found) = sort_of_term_argument(argument, env) else {
                         return Err(format!(
                             "{name}'s sort argument {position} `{argument}` is no sort"
                         ));

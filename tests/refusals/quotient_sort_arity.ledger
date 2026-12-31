@@ -1,0 +1,53 @@
+relation SameInt(a : Int, b : Int) =
+  | any(a : Int, b : Int): SameInt(a, b)
+
+lemma SameInt_refl_law:
+  prove: all a in Z: SameInt(a, a)
+  proof:
+    1. all a in Z: SameInt(a, a) by all_intro
+      2. a in Z by intro
+      3. SameInt(a, a) by SameInt_any(a = a, b = a)
+      end
+
+lemma SameInt_symm_law:
+  prove: all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a)
+  proof:
+    1. all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a) by all_intro
+      2. a in Z by intro
+      3. all b in Z: SameInt(a, b) => SameInt(b, a) by all_intro
+        4. b in Z by intro
+        5. SameInt(a, b) => SameInt(b, a) by imply_intro
+          6. SameInt(a, b) by suppose
+          7. SameInt(b, a) by SameInt_any(a = b, b = a)
+          end
+        end
+      end
+
+lemma SameInt_trans_law:
+  prove: all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c)
+  proof:
+    1. all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+      2. a in Z by intro
+      3. all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+        4. b in Z by intro
+        5. all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by all_intro
+          6. c in Z by intro
+          7. SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by imply_intro
+            8. SameInt(a, b) && SameInt(b, c) by suppose
+            9. SameInt(a, c) by SameInt_any(a = a, b = c)
+            end
+          end
+        end
+      end
+quotient IntMod(X = Int, R = SameInt, q = Int_q)
+  refl: all a in Z: SameInt(a, a) by SameInt_refl_law
+  symm: all a in Z: all b in Z: SameInt(a, b) => SameInt(b, a) by SameInt_symm_law
+  trans: all a in Z: all b in Z: all c in Z: SameInt(a, b) && SameInt(b, c) => SameInt(a, c) by SameInt_trans_law
+
+lemma Bad_mod(c : IntMod):
+  prove: all d in IntMod(Int): d = d
+  proof:
+    1. all d in IntMod(Int): d = d by all_intro
+      2. d in IntMod(Int) by intro
+      3. d = d by eq_refl
+      end

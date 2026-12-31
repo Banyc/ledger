@@ -1810,3 +1810,32 @@ fn quotients_over_first_order_base_sorts_check_with_their_laws() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Quotient sorts in first-order sort positions: bare and parameterized quotient binders,
+/// membership, comprehension, data fields and value parameters, alias and symbol/predicate
+/// signatures all check.
+#[test]
+fn quotient_sorts_work_in_every_first_order_sort_position() {
+    let file = tree("data/quotient_sort_positions.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   lemma IntMod_all",
+        "ok   lemma IntMod_mem",
+        "ok   data   WrapIM",
+        "ok   data   BoxIM",
+        "ok   lemma Q_int_all",
+        "ok   lemma Q_int_mem",
+        "ok   lemma Q_gen_all",
+        "ok   data   WrapQI",
+        "ok   data   BoxQI",
+        "ok   sort   QI",
+        "ok   symbol Classify",
+        "ok   symbol HasQI",
+        "ok   def   QI_set",
+        "ok   lemma QI_mem",
+        "57 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

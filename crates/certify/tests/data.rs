@@ -3378,3 +3378,54 @@ fn the_quotient_bases_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// Quotient sorts in first-order sort positions emit the quotient's own type as the Lean set
+/// constant and as data field/value-parameter types.
+#[test]
+fn quotient_sorts_in_first_order_positions_emit_their_lean_types() {
+    let scratch = Scratch::new("quotient-sort-positions-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/quotient_sort_positions.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the quotient sort-positions fixture emits");
+    let module = std::fs::read_to_string(out.join("quotient_sort_positions.lean"))
+        .expect("the module is written");
+    for line in [
+        "theorem IntMod_all (c : IntMod) : ∀ d, d ∈ (Set.univ : Set IntMod) → (d = d)",
+        "inductive WrapIM where",
+        "inductive BoxIM (k : IntMod) where",
+        "theorem Q_int_all (c : Q ℤ) : ∀ d, d ∈ (Set.univ : Set (Q ℤ)) → (d = d)",
+        "inductive WrapQI where",
+        "inductive BoxQI (k : Q ℤ) where",
+        "axiom Classify : Q ℤ → ℤ",
+        "axiom HasQI : Q ℤ → Prop",
+        "theorem QI_mem (c : Q ℤ) : c ∈ (Set.univ : Set (Q ℤ))",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The quotient sort-positions fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_sort_positions_fixture_builds_in_lean() {
+    let scratch = Scratch::new("quotient-sort-positions-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "quotient_sort_positions.ledger",
+        "quotient_sort_positions",
+    );
+    for line in [
+        "theorem IntMod_all",
+        "theorem Q_int_all",
+        "theorem Q_int_mem",
+        "theorem Q_gen_all",
+        "inductive WrapQI where",
+        "inductive BoxQI (k : Q ℤ) where",
+        "theorem QI_mem",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
