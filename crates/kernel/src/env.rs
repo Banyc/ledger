@@ -196,9 +196,31 @@ fn bind_container_walk(
             }
             crate::datatype::bind_index_tuple(&terms[leading..], &actual_terms[leading..], indices)
         }
-        Nest::Container { sort, .. } => Err(format!(
-            "{sort} is a declared container over an indexed family, which is not supported"
-        )),
+        Nest::Container { positions, .. } => {
+            let Sort::Applied(_, arguments) = sorts.find(actual) else {
+                return Err(format!(
+                    "the recursive occurrence is at {}, and the field writes a container",
+                    sorts.find(actual)
+                ));
+            };
+            for (position, child) in positions {
+                let Some(argument) = arguments.get(*position) else {
+                    return Err(format!(
+                        "the container has no argument {position}, and the field writes its recursive occurrence there"
+                    ));
+                };
+                bind_container_walk(
+                    child,
+                    argument,
+                    data,
+                    datatypes,
+                    value_terms,
+                    indices,
+                    sorts,
+                )?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -214,14 +236,9 @@ fn bind_container_field(
     indices: &mut BTreeMap<Name, Term>,
     sorts: &mut Sorts,
 ) -> Result<(), String> {
-    let Some(first) = nesting.first_container_sort() else {
+    let Some(_first) = nesting.first_container_sort() else {
         return Ok(());
     };
-    if !matches!(&nesting.root, ast::decl::Nest::Seq { .. }) {
-        return Err(format!(
-            "{first} is a declared container over an indexed family, which is not supported"
-        ));
-    }
     bind_container_walk(
         &nesting.root,
         actual,

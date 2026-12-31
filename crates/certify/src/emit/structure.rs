@@ -2011,6 +2011,17 @@ impl Walk<'_> {
             ));
         };
         let name = data.name.clone();
+        let group = self.env.datatypes().mutual_group(&data.name);
+        let lifted = !data.value_params.is_empty()
+            && group
+                .iter()
+                .filter_map(|member| self.env.datatypes().all().get(member))
+                .any(|other| other.value_params != data.value_params);
+        let emitted_data = if lifted {
+            super::lifted_data(&data)
+        } else {
+            data.clone()
+        };
         let law = law_text(self.named, data.builtin(), &name, "principle");
         let Some(argument) = arguments.iter().find(|argument| argument.param == "P") else {
             return Err("data_induction needs the statement its `P` is".to_owned());
@@ -2033,7 +2044,7 @@ impl Walk<'_> {
             return Err(format!("`{}` is {set}, and not a set", bind.set));
         };
         let over_sequences = matches!(self.sorts.find(&element), Sort::Seq(_));
-        let fibre = if data.indexed() {
+        let fibre = if emitted_data.indexed() {
             let (_, all_terms) = self
                 .env
                 .datatypes()
@@ -2045,7 +2056,7 @@ impl Walk<'_> {
                         bind.set
                     )
                 })?;
-            let leading = data.value_params.len();
+            let leading = emitted_data.value_params.len();
             let mut value_terms = Vec::new();
             for value_term in &all_terms[..leading.min(all_terms.len())] {
                 value_terms.push(self.env.normalize_term(value_term)?);
@@ -2074,11 +2085,16 @@ impl Walk<'_> {
             Some((index_vars, _, value_terms)) => {
                 let sort_args = match self.sorts.find(&element) {
                     Sort::Indexed(_, arguments, _) => arguments,
-                    _ => data.params.iter().cloned().map(Sort::Opaque).collect(),
+                    _ => emitted_data
+                        .params
+                        .iter()
+                        .cloned()
+                        .map(Sort::Opaque)
+                        .collect(),
                 };
                 self.fibre_predicate_text(
                     number,
-                    &data,
+                    &emitted_data,
                     &sort_args,
                     value_terms,
                     index_vars,
@@ -2111,10 +2127,14 @@ impl Walk<'_> {
             let Some(fields) = memberships.get(index) else {
                 return Err(format!("{name} declares no constructor {index}"));
             };
-            if data.indexed() {
+            if emitted_data.indexed() {
                 let constructor = &data.constructors[index];
-                let index_vars =
-                    super::constructor_index_vars(&data, constructor, self.env.datatypes().all());
+                let index_vars = super::constructor_index_vars(
+                    &emitted_data,
+                    constructor,
+                    self.env.datatypes().all(),
+                );
+                let lifted_count = data.value_params.len();
                 if index_vars.is_empty() && fields.is_empty() {
                     givens.push(held);
                     continue;
@@ -2124,8 +2144,10 @@ impl Walk<'_> {
                 for (position, _) in index_vars.iter().enumerate() {
                     let name = format!("i{position}");
                     binders.push(format!("{{{name}}}"));
-                    applied.push(name);
-                    applied.push("(by simp)".to_owned());
+                    if position >= lifted_count {
+                        applied.push(name);
+                        applied.push("(by simp)".to_owned());
+                    }
                 }
                 let names: Vec<String> = (0..fields.len())
                     .map(|position| format!("x{position}"))
@@ -2178,7 +2200,7 @@ impl Walk<'_> {
             Some((_, index_terms, _)) => {
                 let mut pieces = Vec::new();
                 for (component, index_term) in index_terms.iter().enumerate() {
-                    let index_sort = data
+                    let index_sort = emitted_data
                         .indices
                         .get(component)
                         .map(|index| translate::sort_name(&index.sort))

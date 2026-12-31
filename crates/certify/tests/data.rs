@@ -3671,6 +3671,7 @@ fn indexed_containers_beyond_one_sequence_step_emit_helpers() {
     for line in [
         "inductive TreeBag_Seq",
         "inductive TreeSeqSeq_Seq",
+        "inductive TreeSeqSeq_Seq_Seq",
         "inductive EvenBag_Seq",
         "inductive OddBag_Seq",
         "theorem TreeBag_principle",
@@ -3685,7 +3686,7 @@ fn indexed_containers_beyond_one_sequence_step_emit_helpers() {
         "the declared-container field is not a helper: {module}"
     );
     assert!(
-        module.contains("TreeSeqSeq_Seq A k"),
+        module.contains("TreeSeqSeq_Seq_Seq A k"),
         "the nested-sequence field is not a helper: {module}"
     );
     assert!(
@@ -3708,11 +3709,57 @@ fn the_indexed_container_general_fixture_builds_in_lean() {
     for line in [
         "inductive TreeBag_Seq",
         "inductive TreeSeqSeq_Seq",
+        "inductive TreeSeqSeq_Seq_Seq",
         "inductive EvenBag_Seq",
         "inductive OddBag_Seq",
         "TreeBag_Seq A k",
-        "TreeSeqSeq_Seq A k",
+        "TreeSeqSeq_Seq_Seq A k",
         "OddBag_Seq A k",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// A mutual block with differing value-parameter lists emits the common sort parameter and each
+/// member's value parameters as leading indices, with its recurors and laws.
+#[test]
+fn mutual_data_differing_value_parameters_emit_indexed_block() {
+    let scratch = Scratch::new("mutual-data-parameters-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/mutual_data_parameters.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the differing mutual data parameter fixture emits");
+    let module = std::fs::read_to_string(out.join("mutual_data_parameters.lean"))
+        .expect("the module is written");
+    for line in [
+        "mutual",
+        "inductive Even (C : Type) : ℤ → Type where",
+        "inductive Odd (C : Type) : Type where",
+        "theorem Even_principle",
+        "theorem Odd_principle",
+        "theorem Even_Odd_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The differing mutual data parameter fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_mutual_data_parameters_fixture_builds_in_lean() {
+    let scratch = Scratch::new("mutual-data-parameters-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "mutual_data_parameters.ledger",
+        "mutual_data_parameters",
+    );
+    for line in [
+        "inductive Even (C : Type) : ℤ → Type where",
+        "inductive Odd (C : Type) : Type where",
+        "def CountEven",
+        "def CountOdd",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }

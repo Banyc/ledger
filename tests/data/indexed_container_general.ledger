@@ -18,3 +18,13 @@ data EvenBag(A, n : Nat) =
 
 data OddBag(A, n : Nat) =
   osucc(Bag(EvenBag(A, k))) at n = Nat_succ(k)
+
+lemma TreeBag_self(k : Nat, c : Bag(TreeBag(A, k))):
+  prove: TreeBag_node(c) = TreeBag_node(c)
+  proof:
+    1. TreeBag_node(c) = TreeBag_node(c) by eq_refl
+
+lemma TreeSeqSeq_self(k : Nat, c : Seq(Seq(TreeSeqSeq(A, k)))):
+  prove: TreeSeqSeq_node(c) = TreeSeqSeq_node(c)
+  proof:
+    1. TreeSeqSeq_node(c) = TreeSeqSeq_node(c) by eq_refl

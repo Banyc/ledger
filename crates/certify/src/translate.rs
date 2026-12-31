@@ -1775,7 +1775,40 @@ impl<'a> Ctx<'a> {
     /// The mutual auxiliary Lean inductive an indexed family's `Seq` container field emits, when
     /// the element sort is that family: its head name and its type at the element's index tuple.
     fn seq_helper(&mut self, element: &Sort) -> Result<Option<(String, String)>, String> {
-        let found = self.sorts.find(element);
+        self.seq_helper_with(element, 1)
+    }
+
+    fn seq_helper_full(&mut self, sort: &Sort) -> Result<Option<(String, String)>, String> {
+        self.seq_helper_with(sort, 0)
+    }
+
+    fn seq_helper_with(
+        &mut self,
+        element: &Sort,
+        extra: usize,
+    ) -> Result<Option<(String, String)>, String> {
+        fn leaf(sorts: &mut kernel::sort::Sorts, sort: &Sort) -> Option<(Sort, usize)> {
+            match sorts.find(sort) {
+                Sort::Indexed(..) => Some((sorts.find(sort), 0)),
+                Sort::Seq(inner) => leaf(sorts, &inner).map(|(found, depth)| (found, depth + 1)),
+                Sort::Applied(_, arguments) => {
+                    for argument in arguments {
+                        if let Some((found, depth)) = leaf(sorts, &argument) {
+                            return Some((found, depth + 1));
+                        }
+                    }
+                    None
+                }
+                _ => None,
+            }
+        }
+        let Some((found, wrapped)) = leaf(self.sorts, element) else {
+            return Ok(None);
+        };
+        let depth = wrapped + extra;
+        if depth == 0 {
+            return Ok(None);
+        }
         let Sort::Indexed(name, sort_args, terms) = found else {
             return Ok(None);
         };
@@ -1786,7 +1819,7 @@ impl<'a> Ctx<'a> {
             return Ok(None);
         }
         let block = self.datatypes(&name);
-        let full_head = format!("{block}.{}_Seq", data.emitted_name());
+        let full_head = format!("{block}.{}{}", data.emitted_name(), "_Seq".repeat(depth));
         let mut type_text = full_head.clone();
         for argument in &sort_args {
             let rendered = self.sort_argument(argument)?;
@@ -1875,7 +1908,13 @@ impl<'a> Ctx<'a> {
                 row.lean.to_owned()
             }
             Sort::Opaque(name) => self.opaque(&name)?,
-            Sort::Applied(name, arguments) => self.applied_sort(&name, &arguments)?,
+            Sort::Applied(name, arguments) => {
+                if let Some((_, helper)) = self.seq_helper_full(&sort.clone())? {
+                    helper
+                } else {
+                    self.applied_sort(&name, &arguments)?
+                }
+            }
             Sort::Indexed(name, arguments, indices) => {
                 let mut text = self.applied_sort(&name, &arguments)?;
                 for (component, index) in indices.iter().enumerate() {

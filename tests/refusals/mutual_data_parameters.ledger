@@ -1,4 +1,0 @@
-# A mutual data block's members state one parameter list: `Even` declares the value parameter `n`,
-# and `Odd` declares none, so Lean's one mutual inductive block cannot be written.
-data Even(A, n : Int) = evenz(A) | evens(Odd(A))
-data Odd(A) = oddz | odds(Even(A, 0))

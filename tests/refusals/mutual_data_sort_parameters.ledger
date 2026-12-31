@@ -1,0 +1,5 @@
+# A mutual data block whose members state different sort-parameter lists is refused with the pinned
+# block-parameter message: `One` declares one sort parameter and `Two` declares two.
+carrier C
+data One(C) = one0 | one1(Two(C))
+data Two(C, D) = two0 | two1(One(C))

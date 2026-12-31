@@ -1,0 +1,49 @@
+# A mutual data block whose members state different value-parameter lists: `Even` carries the
+# `Int` parameter `n` and `Odd` carries none. The emitter lifts each member's value parameters to
+# leading Lean indices, keeping the shared `C` sort parameter as the block's one Lean parameter,
+# so the mutual inductive block emits, its recurors and structural definitions elaborate, and
+# fibre induction proves the index invariant for both sorts.
+carrier C
+
+data Even(C, n : Int) = evenz(C) | evens(Odd(C))
+
+data Odd(C) = oddz | odds(Even(C, 0))
+
+def CountEven(t : Even(C, n)) : Int =
+  match t with
+  | evenz(c) => 0
+  | evens(o) => 1 + CountOdd(o)
+
+def CountOdd(t : Odd(C)) : Int =
+  match t with
+  | oddz => 0
+  | odds(e) => 1 + CountEven(e)
+
+lemma CountEven_evenz(c : C):
+  prove: CountEven(Even_evenz(c)) = 0
+  proof:
+    1. CountEven(Even_evenz(c)) = 0 by eq_refl
+
+lemma CountOdd_oddz:
+  prove: CountOdd(Odd_oddz) = 0
+  proof:
+    1. CountOdd(Odd_oddz) = 0 by eq_refl
+
+lemma CountOdd_odds(e : Even(C, 0)):
+  prove: CountOdd(Odd_odds(e)) = 1 + CountEven(e)
+  proof:
+    1. CountOdd(Odd_odds(e)) = 1 + CountEven(e) by eq_refl
+
+lemma Even_refl(n : Int):
+  given 1: all c in C: CountEven(Even_evenz(c)) = CountEven(Even_evenz(c))
+  given 2: all o in Odd(C): CountEven(Even_evens(o)) = CountEven(Even_evens(o))
+  prove: all v in Even(C, n): CountEven(v) = CountEven(v)
+  proof:
+    3. all v in Even(C, n): CountEven(v) = CountEven(v) by data_induction(1, 2, P = CountEven(v) = CountEven(v))
+
+lemma Odd_refl:
+  given 1: CountOdd(Odd_oddz) = CountOdd(Odd_oddz)
+  given 2: all e in Even(C, 0): CountOdd(Odd_odds(e)) = CountOdd(Odd_odds(e))
+  prove: all v in Odd(C): CountOdd(v) = CountOdd(v)
+  proof:
+    3. all v in Odd(C): CountOdd(v) = CountOdd(v) by data_induction(1, 2, P = CountOdd(v) = CountOdd(v))

@@ -99,17 +99,9 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             let Decl::Data(other) = &declarations[other_position] else {
                 continue;
             };
-            let same = first.params == other.params
-                && first.value_params.len() == other.value_params.len()
-                && first
-                    .value_params
-                    .iter()
-                    .zip(&other.value_params)
-                    .all(|(left, right)| left.name == right.name && left.sort == right.sort);
-            if !same {
+            if first.params != other.params {
                 let reason = format!(
-                    "{} and {} state different parameter lists, and a mutual data block states one \
-                     parameter list",
+                    "{} and {} state different sort parameter lists, and a mutual data block states one sort parameter list",
                     first.name, other.name
                 );
                 for member in group {

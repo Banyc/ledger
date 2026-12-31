@@ -1875,6 +1875,26 @@ fn datatype_text_in(
 /// A mutual block of `data` declarations: one Lean `mutual inductive … end`, then each sort's
 /// injectivity, apartness and cases laws, each sort's principle at its own motive with the other
 /// motives constant, and one joint principle carrying every sort's motive.
+pub(crate) fn lift_value_parameters(data: &mut ast::Data) {
+    let lifted = std::mem::take(&mut data.value_params);
+    for parameter in lifted.into_iter().rev() {
+        let name = parameter.name.clone();
+        data.indices.insert(0, parameter);
+        for constructor in &mut data.constructors {
+            constructor.constraints.insert(
+                0,
+                ast::IndexConstraint::new(name.clone(), ast::Term::Var(name.clone())),
+            );
+        }
+    }
+}
+
+pub(crate) fn lifted_data(data: &ast::Data) -> ast::Data {
+    let mut held = data.clone();
+    lift_value_parameters(&mut held);
+    held
+}
+
 fn mutual_datatype_text(
     datas: &[&ast::Data],
     containers: &BTreeMap<Name, ast::Data>,
@@ -1911,6 +1931,15 @@ fn mutual_datatype_text(
         };
         shadowed.push(held);
         names.push(name);
+    }
+    let differing_values = shadowed
+        .iter()
+        .map(|data| &data.value_params)
+        .collect::<Vec<_>>();
+    if differing_values.windows(2).any(|pair| pair[0] != pair[1]) {
+        for data in &mut shadowed {
+            lift_value_parameters(data);
+        }
     }
     if shadowed.iter().any(ast::Data::indexed) {
         return mutual_indexed_datatype_text(&shadowed, &names, containers, named, folds);
@@ -3148,7 +3177,7 @@ fn inductive_text(
             }
         }
         if has_indexed_seq_field(data, containers) {
-            let helper = format!("{name}_Seq");
+            let depth = container_helper_depth(data, containers);
             let cs: Vec<String> = (0..data.indices.len())
                 .map(|component| format!("«c{component}»"))
                 .collect();
@@ -3174,17 +3203,6 @@ fn inductive_text(
             } else {
                 format!("{name} {args}{at_indices}")
             };
-            let container = if args.is_empty() {
-                format!("{helper}{at_indices}")
-            } else {
-                format!("{helper} {args}{at_indices}")
-            };
-            text.push_str(&format!(
-                "inductive {helper}{binders} : {arrows}Type where\n  \
-                 | nil : {index_binders}{container}\n  \
-                 | cons : {index_binders}{family} → {container} → {container}\n"
-            ));
-            text.push_str("end\n");
             let def_params = indexed_type_params(data, containers, named);
             let cs_typed: String = cs
                 .iter()
@@ -3203,47 +3221,72 @@ fn inductive_text(
             } else {
                 cs_pattern
             };
-            let fold_call = if cs.is_empty() {
-                format!("{helper}_fold e f xs")
-            } else {
-                format!("f {cs_pattern} x ({helper}_fold e f xs)")
-            };
-            let fold_def = format!(
-                "def {helper}_fold {def_params}{{R : Type}} (e : R) \
-                 (f : {f_binders}{family} → R → R) : \
-                 {index_binders}{container} → R\n  \
-                 | _, {helper}.nil => e\n  \
-                 | {cs_pattern}, {helper}.cons x xs => {fold_call}\n\n"
-            );
             let index_params: String = cs
                 .iter()
                 .zip(&index_types)
                 .map(|(c, index_type)| format!("{{{c} : {index_type}}} "))
                 .collect();
-            let filter_def = format!(
-                "noncomputable def {helper}_filter {def_params}{index_params} \
-                 (p : {family} → Prop) : {container} → {container}\n  \
-                 | {helper}.nil => {helper}.nil\n  \
-                 | {helper}.cons x xs => if p x then {helper}.cons x ({helper}_filter p xs) \
-                 else {helper}_filter p xs\n\n"
-            );
-            let filter_nil = format!(
-                "theorem {helper}_filter_nil {def_params}{cs_typed} \
-                 (p : {family} → Prop) : \
-                 {helper}_filter p ({helper}.nil : {container}) = {helper}.nil := rfl\n\n"
-            );
-            let filter_cons = format!(
-                "theorem {helper}_filter_cons_of_pos {def_params}{cs_typed} \
-                 (p : {family} → Prop) (x : {family}) (xs : {container}) (h : p x) : \
-                 {helper}_filter p ({helper}.cons x xs) = \
-                 {helper}.cons x ({helper}_filter p xs) := by\n  \
-                 simp [{helper}_filter, h]\n\n"
-            );
-            text.push_str(&fold_def);
-            text.push_str(&filter_def);
-            text.push_str(&filter_nil);
-            text.push_str(&filter_cons);
+            let mut declarations = String::new();
+            let mut definitions = String::new();
+            for level in 1..=depth {
+                let helper = format!("{name}{}", helper_suffix(level));
+                let payload = if level == 1 {
+                    family.clone()
+                } else {
+                    let previous = format!("{name}{}", helper_suffix(level - 1));
+                    if args.is_empty() {
+                        format!("{previous}{at_indices}")
+                    } else {
+                        format!("{previous} {args}{at_indices}")
+                    }
+                };
+                let container = if args.is_empty() {
+                    format!("{helper}{at_indices}")
+                } else {
+                    format!("{helper} {args}{at_indices}")
+                };
+                declarations.push_str(&format!(
+                    "inductive {helper}{binders} : {arrows}Type where\n  \
+                     | nil : {index_binders}{container}\n  \
+                     | cons : {index_binders}{payload} → {container} → {container}\n"
+                ));
+                let fold_call = if cs.is_empty() {
+                    format!("{helper}_fold e f xs")
+                } else {
+                    format!("f {cs_pattern} x ({helper}_fold e f xs)")
+                };
+                definitions.push_str(&format!(
+                    "def {helper}_fold {def_params}{{R : Type}} (e : R) \
+                     (f : {f_binders}{payload} → R → R) : \
+                     {index_binders}{container} → R\n  \
+                     | _, {helper}.nil => e\n  \
+                     | {cs_pattern}, {helper}.cons x xs => {fold_call}\n\n"
+                ));
+                definitions.push_str(&format!(
+                    "noncomputable def {helper}_filter {def_params}{index_params} \
+                     (p : {payload} → Prop) : {container} → {container}\n  \
+                     | {helper}.nil => {helper}.nil\n  \
+                     | {helper}.cons x xs => if p x then {helper}.cons x ({helper}_filter p xs) \
+                     else {helper}_filter p xs\n\n"
+                ));
+                definitions.push_str(&format!(
+                    "theorem {helper}_filter_nil {def_params}{cs_typed} \
+                     (p : {payload} → Prop) : \
+                     {helper}_filter p ({helper}.nil : {container}) = {helper}.nil := rfl\n\n"
+                ));
+                definitions.push_str(&format!(
+                    "theorem {helper}_filter_cons_of_pos {def_params}{cs_typed} \
+                     (p : {payload} → Prop) (x : {payload}) (xs : {container}) (h : p x) : \
+                     {helper}_filter p ({helper}.cons x xs) = \
+                     {helper}.cons x ({helper}_filter p xs) := by\n  \
+                     simp [{helper}_filter, h]\n\n"
+                ));
+            }
+            text.push_str(&declarations);
+            text.push_str("end\n");
+            text.push_str(&definitions);
         }
+
         return text;
     }
     let applied = applied_text(name, data);
@@ -3376,26 +3419,40 @@ fn indexed_seq_terms<'a>(
 /// The innermost indexed leaf of a sort, and whether it sits under a container.
 fn wrapped_indexed_leaf<'a>(
     sort: &'a ast::SortName,
-    containers: &BTreeMap<Name, ast::Data>,
-) -> Option<(&'a Name, &'a [ast::Term], bool)> {
+    _containers: &BTreeMap<Name, ast::Data>,
+) -> Option<(&'a Name, &'a [ast::Term], usize)> {
     match sort {
-        ast::SortName::Indexed(name, _, terms) => Some((name, terms.as_slice(), false)),
+        ast::SortName::Indexed(name, _, terms) => Some((name, terms.as_slice(), 0)),
         ast::SortName::Seq(inner) => {
-            let (name, terms, _) = wrapped_indexed_leaf(inner, containers)?;
-            Some((name, terms, true))
+            let (name, terms, depth) = wrapped_indexed_leaf(inner, _containers)?;
+            Some((name, terms, depth + 1))
         }
-        ast::SortName::Applied(name, arguments)
-            if arguments.len() == 1
-                && containers
-                    .get(name)
-                    .and_then(ast::Data::fold_shape)
-                    .is_some() =>
-        {
-            let (name, terms, _) = wrapped_indexed_leaf(&arguments[0], containers)?;
-            Some((name, terms, true))
+        ast::SortName::Applied(_, arguments) => {
+            for argument in arguments {
+                if let Some((name, terms, depth)) = wrapped_indexed_leaf(argument, _containers) {
+                    return Some((name, terms, depth + 1));
+                }
+            }
+            None
         }
         _ => None,
     }
+}
+
+fn helper_suffix(depth: usize) -> String {
+    "_Seq".repeat(depth)
+}
+
+fn container_helper_depth(data: &ast::Data, containers: &BTreeMap<Name, ast::Data>) -> usize {
+    data.constructors
+        .iter()
+        .flat_map(|constructor| constructor.fields.iter())
+        .filter_map(|field| {
+            let (target, _, depth) = wrapped_indexed_leaf(&field.sort, containers)?;
+            (target == &data.name && depth > 1).then_some(depth)
+        })
+        .max()
+        .unwrap_or(1)
 }
 
 /// Whether a constructor field carries this indexed family, or a mutual sibling of it, under a `Seq`
@@ -3906,7 +3963,9 @@ fn nested_type(
             format!("_root_.List {inner}")
         }
     };
-    if let Some((held, terms, true)) = wrapped_indexed_leaf(sort, containers) {
+    if let Some((held, terms, depth)) = wrapped_indexed_leaf(sort, containers)
+        && depth > 0
+    {
         let target = if held == &data.name {
             Some(data)
         } else {
@@ -3920,6 +3979,7 @@ fn nested_type(
             } else {
                 type_head(held, containers, named)
             };
+            let helper = format!("{target_name}{}", helper_suffix(depth));
             let mut args: Vec<String> = target.params.clone();
             args.extend(
                 target
@@ -3933,9 +3993,9 @@ fn nested_type(
                 args.push(index_argument(&text));
             }
             return if args.is_empty() {
-                format!("{target_name}_Seq")
+                helper
             } else {
-                format!("{target_name}_Seq {}", args.join(" "))
+                format!("{helper} {}", args.join(" "))
             };
         }
     }
@@ -5117,10 +5177,14 @@ fn indexed_cases_text(
             witness_parts.push("rfl".to_owned());
         }
         witness_parts.push("HEq.refl _".to_owned());
-        let witness = format!("⟨{}⟩", witness_parts.join(", "));
+        let witness = if witness_parts.len() == 1 {
+            witness_parts.pop().unwrap()
+        } else {
+            format!("⟨{}⟩", witness_parts.join(", "))
+        };
         let mut proof = witness;
         if position != last {
-            proof = format!("Or.inl {proof}");
+            proof = format!("Or.inl ({proof})");
         }
         for _ in 0..position {
             proof = format!("Or.inr ({proof})");
@@ -5135,6 +5199,24 @@ fn indexed_cases_text(
         text.push_str(&format!("{arm} => exact {proof}\n"));
     }
     text
+}
+
+fn nested_filter_equality(
+    name: &str,
+    depth: usize,
+    p_field: &str,
+    sequence: &str,
+    tag: usize,
+) -> String {
+    if depth <= 1 {
+        return format!("{name}_Seq_filter (fun e => {p_field} e) {sequence} = {sequence}");
+    }
+    let variable = format!("«x{depth}_{tag}»");
+    let child = nested_filter_equality(name, depth - 1, p_field, &variable, tag);
+    format!(
+        "{name}{}_filter (fun {variable} => {child}) {sequence} = {sequence}",
+        helper_suffix(depth)
+    )
 }
 
 fn indexed_principle_text(
@@ -5217,13 +5299,20 @@ fn indexed_principle_text(
                 }
                 let entry = format!("e{position}");
                 let value = &built.names[position];
-                let filter = if has_indexed_seq_field(data, containers) {
-                    format!("{name}_Seq_filter")
+                let depth = wrapped_indexed_leaf(&field.sort, containers)
+                    .filter(|(target, _, _)| *target == &data.name)
+                    .map(|(_, _, depth)| depth)
+                    .unwrap_or(0);
+                let entries = if depth > 1 {
+                    nested_filter_equality(name, depth, &p_field, value, position)
                 } else {
-                    "Ledger.filter".to_owned()
+                    let filter = if has_indexed_seq_field(data, containers) {
+                        format!("{name}_Seq_filter")
+                    } else {
+                        "Ledger.filter".to_owned()
+                    };
+                    format!("{filter} (fun {entry} => {p_field} {entry}) {value} = {value}")
                 };
-                let entries =
-                    format!("{filter} (fun {entry} => {p_field} {entry}) {value} = {value}");
                 ihs.push(format!("ih{position}"));
                 conclusion = format!("({entries}) → {conclusion}");
             }
@@ -5361,14 +5450,7 @@ fn indexed_principle_text(
             ));
         }
     } else if has_indexed_seq_field(data, containers) {
-        let helper = format!("{name}_Seq");
-        let mut helper_args = family_args.clone();
-        helper_args.extend(index_names.iter().cloned());
-        let helper_at = if helper_args.is_empty() {
-            helper.clone()
-        } else {
-            format!("{helper} {}", helper_args.join(" "))
-        };
+        let depth = container_helper_depth(data, containers);
         let binder_text: String = index_names
             .iter()
             .zip(&index_types)
@@ -5378,23 +5460,41 @@ fn indexed_principle_text(
             .iter()
             .map(|index_name| format!(" {}", index_argument(index_name)))
             .collect();
-        let filter = format!("{helper}_filter");
-        let motive2 = format!(
-            "(motive_2 := fun {binder_text}(v : {helper_at}) => \
-             {filter} (fun e => P{p_at_indices} e) v = v)"
-        );
+        let p_field = format!("P{p_at_indices}");
         let cs: Vec<String> = (0..data.indices.len())
             .map(|component| format!("«c{component}»"))
             .collect();
         let cons_binders: String = cs.iter().map(|c| format!("{{{c}}} ")).collect();
-        let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
-        let cons_minor = format!(
-            "(fun {cons_binders}head tail ih_head ih_tail => by\n      \
-             simp [{filter}, ih_head, ih_tail])"
-        );
+        let mut motives = vec!["(motive_1 := P)".to_owned()];
+        let mut helper_cases = Vec::new();
+        for level in 1..=depth {
+            let helper = format!("{name}{}", helper_suffix(level));
+            let mut helper_args = family_args.clone();
+            helper_args.extend(index_names.iter().cloned());
+            let helper_at = if helper_args.is_empty() {
+                helper.clone()
+            } else {
+                format!("{helper} {}", helper_args.join(" "))
+            };
+            let filter = format!("{helper}_filter");
+            let equality = nested_filter_equality(name, level, &p_field, "v", 0);
+            motives.push(format!(
+                "(motive_{} := fun {binder_text}(v : {helper_at}) => {equality})",
+                level + 1
+            ));
+            let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
+            let cons_minor = format!(
+                "(fun {cons_binders}head tail ih_head ih_tail => by\n      \
+                 simp [{filter}, ih_head, ih_tail])"
+            );
+            helper_cases.push(nil_minor);
+            helper_cases.push(cons_minor);
+        }
         let recursor = format!(
-            "{name}.rec (motive_1 := P) {motive2} {} {nil_minor} {cons_minor} u",
-            minors.join(" ")
+            "{name}.rec {} {} {} u",
+            motives.join(" "),
+            minors.join(" "),
+            helper_cases.join(" ")
         );
         proof_lines.push_str(&format!("  exact {recursor}\n"));
     } else {

@@ -1940,7 +1940,29 @@ fn indexed_containers_beyond_one_sequence_step_check() {
         "ok   data   TreeSeqSeq",
         "ok   data   EvenBag",
         "ok   data   OddBag",
-        "6 checked, 0 refused",
+        "ok   lemma TreeBag_self",
+        "ok   lemma TreeSeqSeq_self",
+        "8 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
+
+/// A mutual data block whose members state different value-parameter lists lifts each member's
+/// value parameters to leading Lean indices and checks as one block.
+#[test]
+fn mutual_data_parameters_check() {
+    let file = tree("data/mutual_data_parameters.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Even",
+        "ok   data   Odd",
+        "ok   fun    CountEven",
+        "ok   fun    CountOdd",
+        "ok   lemma Even_refl",
+        "ok   lemma Odd_refl",
+        "10 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

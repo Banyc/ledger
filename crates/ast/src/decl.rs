@@ -305,29 +305,26 @@ pub struct FoldShape {
 pub fn wrapped_indexed_terms<'a>(
     sort: &'a SortName,
     target: &Name,
-    containers: &BTreeMap<Name, Data>,
+    _containers: &BTreeMap<Name, Data>,
 ) -> Option<&'a [Term]> {
-    fn walk<'a>(
-        sort: &'a SortName,
-        target: &Name,
-        containers: &BTreeMap<Name, Data>,
-        wrapped: bool,
-    ) -> Option<(&'a [Term], bool)> {
+    fn walk<'a>(sort: &'a SortName, target: &Name, wrapped: bool) -> Option<(&'a [Term], bool)> {
         match sort {
             SortName::Indexed(name, _, terms) if name == target => {
                 Some((terms.as_slice(), wrapped))
             }
-            SortName::Seq(inner) => walk(inner, target, containers, true),
-            SortName::Applied(name, arguments)
-                if arguments.len() == 1
-                    && containers.get(name).and_then(Data::fold_shape).is_some() =>
-            {
-                walk(&arguments[0], target, containers, true)
+            SortName::Seq(inner) => walk(inner, target, true),
+            SortName::Applied(_, arguments) => {
+                for argument in arguments {
+                    if let Some((terms, wrapped)) = walk(argument, target, true) {
+                        return Some((terms, wrapped));
+                    }
+                }
+                None
             }
             _ => None,
         }
     }
-    walk(sort, target, containers, false).and_then(|(terms, wrapped)| wrapped.then_some(terms))
+    walk(sort, target, false).and_then(|(terms, wrapped)| wrapped.then_some(terms))
 }
 
 impl Data {
