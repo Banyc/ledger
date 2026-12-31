@@ -156,12 +156,12 @@ under the pin; `tests/data/mutual_relation_parameters.ledger` checks 4 declarati
 predicate index on `Even`, and builds under the pin; `tests/refusals/mutual_relation_peer_arity.ledger`
 pins a peer application of the wrong tuple arity.
 
-Final gates at the code tip `8e1243dc`: `cargo fmt --all` clean; `cargo clippy --workspace
---all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **647 passed, 101
-skipped, 0 failed, wall 197.767 s**; `ax comments .` **0 over budget**; `ax gate` **0 findings**.
+Final gates at the code tip `1f899390`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **649 passed, 102
+skipped, 0 failed, wall 198.736 s**; `ax comments .` **0 over budget**; `ax gate` **0 findings**.
 `crates/certify/lean/Ledger.lean` did not move, so the pin needed no rebuild. Tree counts stay
 **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
-unbacked**. The full certify profile at this code tip ran **101 tests: 101 passed, 647 skipped,
-0 failed, wall 3401.387 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
+unbacked**. The full certify profile at this code tip ran **102 tests: 102 passed, 649 skipped,
+0 failed, wall 3140.781 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
 /var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
 `certify: run`.
