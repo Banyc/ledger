@@ -158,6 +158,16 @@ under the pin; `tests/data/mutual_relation_parameters.ledger` checks 4 declarati
 predicate index on `Even`, and builds under the pin; `tests/refusals/mutual_relation_peer_arity.ledger`
 pins a peer application of the wrong tuple arity.
 
+Value-parameterized quotient positions landed at `ad658160`: `kernel/src/env.rs` counts quotient sort
++ value parameters in `is_set_constant_term`, `certify/src/translate.rs` checks quotient set
+constants and sort arguments at `params.len() + value_params.len()` and keeps value arguments as
+`Sort::Indexed`, and `certify/src/emit/mod.rs` renders a quotient's `Indexed` value arguments in a
+data field. `tests/data/quotient_valueparam_positions.ledger` checks 15 declarations (`Q(A, n)` in
+`all`, `z_in` membership at a variable and at `3`, comprehension, data field, data value parameter,
+sort alias, symbol and predicate signatures), emits `(Set.univ : Set (Q α (n)))` and
+`wrapqv : Q A n → WrapQV A n`, and builds under the pin; CLI, certify emission and ignored Lean-build
+tests cover it.
+
 Reduced boundary for item 3: a block whose members state different relation parameter lists checks,
 emits one Lean `mutual inductive` block and builds, but `relation_induction` refuses to eliminate it.
 `tests/refusals/mutual_relation_induction_parameters.ledger` pins `Even and Odd state different
@@ -172,13 +182,13 @@ expected to have type P k in the application h2 k ?m.51 h0`). A first-order form
 quantifier and this item adds no rule, so elimination over such a block is refused while the block's
 checking, emission and Lean build stay enabled.
 
-Final gates at the code tip `687dd374`: `cargo fmt --all` clean; `cargo clippy --workspace
---all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **649 passed, 102
-skipped, 0 failed, wall 194.198 s**;
+Final gates at the code tip `ad658160`: `cargo fmt --all` clean; `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50` **651 passed, 103
+skipped, 0 failed, wall 202.423 s**;
 `ax comments .` **0 over budget**; `ax gate` **0 findings**. `crates/certify/lean/Ledger.lean` did
 not move, so the pin needed no rebuild. Tree counts stay
 **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5 primitives, 0
-unbacked**. The full certify profile at this code tip ran **102 tests: 102 passed, 649 skipped,
-0 failed, wall 3302.133 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
+unbacked**. The full certify profile at this code tip ran **103 tests: 103 passed, 651 skipped,
+0 failed, wall 3237.800 s, exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=
 /var/tmp/ledger-y4-target cargo nextest run --profile certify --run-ignored only`); report
 `certify: run`.
