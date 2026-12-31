@@ -3718,3 +3718,52 @@ fn the_indexed_container_general_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A quotient over a quotient sort and an indexed family at a quotient index emit the quotient's
+/// own type as base and index, with the lift and the indexed laws.
+#[test]
+fn quotient_bases_and_quotient_indices_emit_their_lean_types() {
+    let scratch = Scratch::new("quotient-base-index-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/quotient_base_index.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the quotient base/index fixture emits");
+    let module = std::fs::read_to_string(out.join("quotient_base_index.lean"))
+        .expect("the module is written");
+    for line in [
+        "def Q2_setoid",
+        ": Setoid (Q α",
+        "abbrev Q2 (α",
+        "def Q2_q",
+        "theorem Q2_q_eq",
+        "noncomputable def Q2_rep",
+        "theorem Q2_rep_eq",
+        "theorem Q2_lifted_const",
+        "inductive Ind (A : Type) : Q A 3 → Type where",
+        "theorem Ind_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The quotient base/index fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_quotient_base_and_index_fixture_builds_in_lean() {
+    let scratch = Scratch::new("quotient-base-index-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "quotient_base_index.ledger",
+        "quotient_base_index",
+    );
+    for line in [
+        "abbrev Q2 (α",
+        "theorem Q2_lifted_const",
+        "inductive Ind (A : Type) : Q A 3 → Type where",
+        "theorem Ind_principle",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

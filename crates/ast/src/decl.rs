@@ -536,8 +536,15 @@ impl Data {
 
     /// Whether the sort is a carrier: this declaration's own parameter or a declared carrier sort.
     pub fn carrier_sort(&self, sort: &SortName, carriers: &BTreeSet<Name>) -> bool {
-        self.carrier_parameter(sort)
-            || matches!(sort, SortName::Opaque(name) if carriers.contains(name))
+        if self.carrier_parameter(sort) {
+            return true;
+        }
+        match sort {
+            SortName::Opaque(name) | SortName::Applied(name, _) | SortName::Indexed(name, _, _) => {
+                carriers.contains(name)
+            }
+            _ => false,
+        }
     }
 
     /// The declared data sort an index component is written at, when that is a declared data sort:

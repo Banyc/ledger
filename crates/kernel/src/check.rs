@@ -998,6 +998,7 @@ impl Checker {
             match declaration {
                 Decl::Carrier(carrier) => self.env.reserve_carrier_sort(&carrier.name),
                 Decl::Opaque(opaque) => self.env.reserve_carrier_sort(&opaque.name),
+                Decl::Quotient(quotient) => self.env.reserve_carrier_sort(&quotient.name),
                 _ => {}
             }
         }
@@ -2919,6 +2920,15 @@ fn validate_quotient_base(
                         data.params.len() + data.term_arity()
                     ));
                 }
+                if let Some(info) = env.quotient(held) {
+                    let expected = info.params.len() + info.value_params.len();
+                    if expected > 0 {
+                        return Err(format!(
+                            "{held} is applied to 0 argument(s), and it takes {expected}"
+                        ));
+                    }
+                    return Ok(());
+                }
                 if params.contains(held) || env.is_carrier(held) || env.datatype(held).is_some() {
                     Ok(())
                 } else {
@@ -2934,20 +2944,50 @@ fn validate_quotient_base(
                          takes no argument"
                     ));
                 }
-                let Some(data) = env.datatype(head) else {
-                    if let Some(info) = env.quotient(head) {
-                        let written_terms = match sort {
-                            SortName::Indexed(_, _, terms) => terms.len(),
-                            _ => 0,
-                        };
-                        let supplied = arguments.len() + written_terms;
-                        let expected = info.params.len() + info.value_params.len();
-                        if supplied != expected {
-                            return Err(format!(
-                                "{head} is applied to {supplied} argument(s), and it takes {expected}"
-                            ));
+                let written_terms = match sort {
+                    SortName::Indexed(_, _, terms) => terms.len(),
+                    _ => 0,
+                };
+                if let Some(info) = env.quotient(head) {
+                    if arguments.len() != info.params.len() {
+                        return Err(format!(
+                            "{name}'s base {base} applies {head} to {} sort argument(s), and {head} \
+                             takes {}",
+                            arguments.len(),
+                            info.params.len()
+                        ));
+                    }
+                    let expected = info.params.len() + info.value_params.len();
+                    let supplied = arguments.len() + written_terms;
+                    if written_terms != info.value_params.len() || supplied != expected {
+                        return Err(format!(
+                            "{head} is applied to {supplied} argument(s), and it takes {expected}"
+                        ));
+                    }
+                    for argument in arguments {
+                        check(name, base, argument, params, env, sorts, value_scope)?;
+                    }
+                    if let SortName::Indexed(_, _, terms) = sort {
+                        let mut local = sorts.clone();
+                        for (position, term) in terms.iter().enumerate() {
+                            let found = sort_of(term, value_scope, env, &mut local, &mut Quiet)
+                                .map_err(|reason| {
+                                    format!("{}'s base {base} writes {term}: {reason}", name)
+                                })?;
+                            let parameter = &info.value_params[position];
+                            let expected = env.sort_of_name(&parameter.sort);
+                            local.unify(&found, &expected).map_err(|_| {
+                                format!(
+                                    "{name}'s base {base} writes {term} at {found}, and {head}'s \
+                                     parameter {} is written at {}",
+                                    parameter.name, parameter.sort
+                                )
+                            })?;
                         }
                     }
+                    return Ok(());
+                }
+                let Some(data) = env.datatype(head) else {
                     return Err(format!(
                         "{name}'s base {base} applies {head}, and {head} is no declared sort"
                     ));
@@ -2960,10 +3000,6 @@ fn validate_quotient_base(
                         data.params.len()
                     ));
                 }
-                let written_terms = match sort {
-                    SortName::Indexed(_, _, terms) => terms.len(),
-                    _ => 0,
-                };
                 let expected = data.params.len() + data.term_arity();
                 let supplied = arguments.len() + written_terms;
                 if supplied != expected {
@@ -2983,9 +3019,6 @@ fn validate_quotient_base(
                             data.term_arity()
                         ));
                     }
-                    let mut parameters: Vec<&ast::IndexParam> =
-                        data.value_params.iter().chain(&data.indices).collect();
-                    let _ = &mut parameters;
                     let mut local = sorts.clone();
                     for (position, term) in terms.iter().enumerate() {
                         let found = sort_of(term, value_scope, env, &mut local, &mut Quiet)

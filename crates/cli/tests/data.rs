@@ -1945,3 +1945,22 @@ fn indexed_containers_beyond_one_sequence_step_check() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A quotient sort is a quotient base and an indexed-family index: `Q2` is a quotient over
+/// `Q(A, n)`, and `Ind` is indexed by `Q(A, 3)`.
+#[test]
+fn quotient_bases_and_quotient_indices_check() {
+    let file = tree("data/quotient_base_index.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   quot   Q",
+        "ok   quot   Q2",
+        "ok   lemma Q2_lifted_const",
+        "ok   data   Ind",
+        "ok   lemma Ind_self",
+        "15 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

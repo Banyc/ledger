@@ -1115,6 +1115,9 @@ fn module_text(
             Decl::Opaque(opaque) => {
                 declared_carriers.insert(opaque.name.clone());
             }
+            Decl::Quotient(quotient) => {
+                declared_carriers.insert(quotient.name.clone());
+            }
             _ => {}
         }
     }

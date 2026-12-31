@@ -126,7 +126,8 @@ pub fn build_with(file: &[Decl], external: &[&Decl]) -> Order {
             refused.push(
                 alias_error
                     .or(numeral)
-                    .or_else(|| data.refusal_with(&declared_data, &carriers).err()),
+                    .or_else(|| data.refusal_with(&declared_data, &carriers).err())
+                    .or_else(|| data_quotient_index_refusal(data, &quotients)),
             );
             datatypes.push(data.clone());
             continue;
@@ -1231,6 +1232,32 @@ fn value_parameter_refusal(data: &Data, scope: &Scope<'_>) -> Option<String> {
             scope,
         )
     })
+}
+
+/// A data index sort that applies a value-parameterized quotient must apply its full parameter list.
+fn data_quotient_index_refusal(
+    data: &Data,
+    quotients: &BTreeMap<Name, (usize, usize)>,
+) -> Option<String> {
+    for index in &data.indices {
+        let (name, sort_args, term_args) = match &index.sort {
+            SortName::Applied(name, arguments) => (name, arguments.len(), 0),
+            SortName::Indexed(name, arguments, terms) => (name, arguments.len(), terms.len()),
+            SortName::Opaque(name) => (name, 0, 0),
+            _ => continue,
+        };
+        let Some((sort_arity, value_arity)) = quotients.get(name) else {
+            continue;
+        };
+        if sort_args != *sort_arity || term_args != *value_arity {
+            return Some(format!(
+                "{name} is applied to {} argument(s), and it takes {}",
+                sort_args + term_args,
+                sort_arity + value_arity
+            ));
+        }
+    }
+    None
 }
 
 /// A declaration sort position must apply every parameter of its declared sort, sort parameters
