@@ -1222,8 +1222,12 @@ fn mutual_relation_refusals_keep_their_messages() {
              its own application",
         ),
         (
-            "mutual_relation_columns",
-            "Even and Odd state different columns, and a mutual block states one column shape",
+            "mutual_relation_peer_arity",
+            "Even's clause even_succ applies it to 1 argument(s), and its tuple is 2",
+        ),
+        (
+            "mutual_relation_parameters",
+            "Even and Odd state different relation parameters, and a mutual block states one relation parameter list",
         ),
     ] {
         let file = tree(&format!("refusals/{name}.ledger"));

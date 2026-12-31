@@ -477,23 +477,6 @@ pub fn declare_block(
         let name = relation.name.as_str();
         clause_declarations(name, relation)?;
         let registered = skeleton(relation, env)?;
-        if let Some(first) = block.get(first_name) {
-            if registered.predicates != first.predicates {
-                return Err(format!(
-                    "{first_name} and {name} state different relation parameters, and a mutual \
-                     block states one relation parameter list"
-                ));
-            }
-            let sort_shape = |held: &Registered| -> Vec<SortName> {
-                held.columns.iter().map(|(_, sort)| sort.clone()).collect()
-            };
-            if sort_shape(first) != sort_shape(&registered) {
-                return Err(format!(
-                    "{first_name} and {name} state different columns, and a mutual block states one \
-                     column shape"
-                ));
-            }
-        }
         block.insert(relation.name.clone(), registered);
     }
     let applied = sorts.applications().len();

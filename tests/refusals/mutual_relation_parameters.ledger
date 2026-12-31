@@ -1,0 +1,11 @@
+data Nat = zero | succ(Nat)
+
+relation Same1(a : Nat) =
+  | any(a : Nat): Same1(a)
+
+relation Even(P/1, n : Nat) =
+  | even_zero: Even(P, Nat_zero)
+  | even_succ(k : Nat): P(k) && Odd(k) => Even(P, Nat_succ(k))
+
+relation Odd(n : Nat) =
+  | odd_succ(k : Nat): Even(Same1, k) => Odd(Nat_succ(k))

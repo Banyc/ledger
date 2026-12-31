@@ -1039,7 +1039,17 @@ impl Env {
                 }
             }
         }
-        self.open_parameters(&relations[0].params);
+        let mut parameters = Vec::new();
+        for relation in relations {
+            parameters.extend(
+                relation
+                    .params
+                    .iter()
+                    .filter(|param| matches!(param, Param::Predicate { .. }))
+                    .cloned(),
+            );
+        }
+        self.open_parameters(&parameters);
         let declared = crate::relation::declare_block(relations, self, sorts);
         self.close_parameters();
         let declared = declared?;

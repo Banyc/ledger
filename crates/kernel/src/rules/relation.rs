@@ -128,7 +128,6 @@ pub fn relation_induction(facts: &Facts<'_>, _statement: &Formula) -> Result<(),
 struct Conjunct {
     relation: Name,
     columns: Vec<Term>,
-    sets: Vec<Term>,
     motive: Formula,
     instantiation: crate::scheme::Instantiation,
 }
@@ -230,7 +229,6 @@ fn parse_conjunct(
     Ok(Conjunct {
         relation: name.clone(),
         columns,
-        sets,
         motive: motive.as_ref().clone(),
         instantiation,
     })
@@ -242,25 +240,12 @@ fn check_elimination(
     parsed: Vec<Conjunct>,
 ) -> Result<(), String> {
     let mut by_name: std::collections::BTreeMap<Name, Conjunct> = std::collections::BTreeMap::new();
-    let mut first_sets: Option<Vec<Term>> = None;
     for conjunct in parsed {
         let relation = conjunct.relation.clone();
         if by_name.contains_key(&relation) {
             return Err(format!(
                 "relation_induction writes the elimination for {relation} twice"
             ));
-        }
-        if let Some(first) = &first_sets {
-            for (index, (left, right)) in first.iter().zip(&conjunct.sets).enumerate() {
-                same_term(
-                    facts,
-                    left,
-                    right,
-                    &format!("{relation}'s column {} set", index + 1),
-                )?;
-            }
-        } else {
-            first_sets = Some(conjunct.sets.clone());
         }
         by_name.insert(relation, conjunct);
     }

@@ -448,7 +448,17 @@ pub(super) fn mutual_relation_text(
     signatures: &mut Signatures,
 ) -> Result<String, String> {
     env.declare_relation_group(relations, sorts)?;
-    env.open_parameters(&relations[0].params);
+    let mut parameters = Vec::new();
+    for relation in relations {
+        parameters.extend(
+            relation
+                .params
+                .iter()
+                .filter(|param| matches!(param, ast::Param::Predicate { .. }))
+                .cloned(),
+        );
+    }
+    env.open_parameters(&parameters);
     let emitted = (|| -> Result<String, String> {
         let mut collected = Collected::default();
         let mut prepared = Vec::with_capacity(relations.len());

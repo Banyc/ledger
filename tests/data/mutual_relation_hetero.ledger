@@ -1,0 +1,13 @@
+data Nat = zero | succ(Nat)
+relation Even(n : Nat) =
+  | even_zero: Even(Nat_zero)
+  | even_succ(k : Nat): Odd(k, k) => Even(Nat_succ(k))
+relation Odd(a : Nat, b : Nat) =
+  | odd_succ(k : Nat): Even(k) => Odd(k, Nat_succ(k))
+lemma Even_Odd_refl:
+  given 1: Even(Nat_zero)
+  given 2: all k in Nat: Odd(k, k) => Even(Nat_succ(k))
+  given 3: all k in Nat: Even(k) => Odd(k, Nat_succ(k))
+  prove: (all n in Nat: Even(n) => Even(n)) && (all a in Nat: all b in Nat: Odd(a, b) => Odd(a, b))
+  proof:
+    4. (all n in Nat: Even(n) => Even(n)) && (all a in Nat: all b in Nat: Odd(a, b) => Odd(a, b)) by relation_induction(1, 2, 3)

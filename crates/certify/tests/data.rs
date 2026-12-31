@@ -3495,3 +3495,52 @@ fn the_quotient_value_parameter_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// A heterogeneous mutual relation block emits one `mutual inductive` block with each relation's
+/// own index telescope, and the joint relation induction supplies one motive per member.
+#[test]
+fn heterogeneous_mutual_relations_emit_their_own_telescopes() {
+    let scratch = Scratch::new("mutual-relation-hetero-emit");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/mutual_relation_hetero.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the heterogeneous mutual relation fixture emits");
+    let module = std::fs::read_to_string(out.join("mutual_relation_hetero.lean"))
+        .expect("the module is written");
+    for line in [
+        "mutual\n",
+        "inductive Even : Datatype.Nat → Prop where",
+        "| even_succ : ∀ (k : Datatype.Nat), Datatype.Odd k k → Datatype.Even (Datatype.Nat.succ k)",
+        "inductive Odd : Datatype.Nat → Datatype.Nat → Prop where",
+        "| odd_succ : ∀ (k : Datatype.Nat), Datatype.Even k → Datatype.Odd k (Datatype.Nat.succ k)",
+        "theorem Even_Odd_refl ",
+        "(motive_1 := fun n _ => Datatype.Even n)",
+        "(motive_2 := fun a b _ => Datatype.Odd a b)",
+        "Datatype.Even.rec",
+        "Datatype.Odd.rec",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The heterogeneous mutual relation fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_heterogeneous_mutual_relation_fixture_builds_in_lean() {
+    let scratch = Scratch::new("mutual-relation-hetero-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "mutual_relation_hetero.ledger",
+        "mutual_relation_hetero",
+    );
+    for line in [
+        "mutual\n",
+        "inductive Even : Datatype.Nat → Prop where",
+        "inductive Odd : Datatype.Nat → Datatype.Nat → Prop where",
+        "theorem Even_Odd_refl ",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

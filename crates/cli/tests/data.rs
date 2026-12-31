@@ -1863,3 +1863,21 @@ fn quotient_value_parameters_bind_the_base_value_parameter() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// A mutual relation block need not share one column shape: `Even` (one column) and `Odd` (two
+/// columns) check as one SCC and eliminate through one `relation_induction` with one conjunct each.
+#[test]
+fn heterogeneous_mutual_relations_check_with_joint_elimination() {
+    let file = tree("data/mutual_relation_hetero.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Nat",
+        "ok   rel    Even",
+        "ok   rel    Odd",
+        "ok   lemma Even_Odd_refl",
+        "4 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}
