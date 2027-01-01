@@ -1,0 +1,14 @@
+# The `here` constructor of `Step(1)` has affine constraint `1 = k * 2`, which has no integer
+# solution. Both a top-level match definition and a match term in a statement accept its `absurd`
+# arm, and the emitter discharges the parity-impossible arm through the generalized index match.
+data Step(n : Int) = here at n = k * 2 | next(Step(k)) at n = k + 1
+
+def Step_at_one(s : Step(1)) : Int =
+  match s with
+  | here => absurd
+  | next(xs) => 0
+
+lemma Step_one_same(s : Step(1)):
+  prove: (match s with | here => absurd | next(xs) => 0) = (match s with | here => absurd | next(xs) => 0)
+  proof:
+    1. (match s with | here => absurd | next(xs) => 0) = (match s with | here => absurd | next(xs) => 0) by eq_refl

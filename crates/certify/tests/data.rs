@@ -3825,3 +3825,45 @@ fn the_quotient_base_and_index_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// An affine parity-impossible `absurd` arm emits the generalized index match with an `omega`
+/// contradiction discharge.
+#[test]
+fn affine_parity_absurd_emits_generalized_match() {
+    let scratch = Scratch::new("affine-parity-absurd-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/affine_parity_absurd.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the affine parity absurd fixture emits");
+    let module = std::fs::read_to_string(out.join("affine_parity_absurd.lean"))
+        .expect("the module is written");
+    for line in [
+        "def Step_at_one",
+        "let «match.aux»",
+        "False.elim (by omega)",
+        "theorem Step_one_same",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The affine parity absurd fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_affine_parity_absurd_fixture_builds_in_lean() {
+    let scratch = Scratch::new("affine-parity-absurd-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "affine_parity_absurd.ledger",
+        "affine_parity_absurd",
+    );
+    for line in [
+        "def Step_at_one",
+        "let «match.aux»",
+        "theorem Step_one_same",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

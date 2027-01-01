@@ -1120,9 +1120,33 @@ impl<'a> Ctx<'a> {
                         .collect(),
                     _ => Vec::new(),
                 };
+                let affine_absurd = arms.iter().any(|arm| matches!(&*arm.term, Term::Absurd))
+                    && match &found {
+                        Sort::Indexed(name, _, indices) if indices.len() == 1 => {
+                            self.env.datatype(name).is_some_and(|data| {
+                                data.params.is_empty()
+                                    && data.value_params.is_empty()
+                                    && data.indices.len() == 1
+                                    && matches!(data.indices[0].sort, ast::SortName::Int)
+                            })
+                        }
+                        _ => false,
+                    };
                 let mut patterns = Vec::with_capacity(arms.len());
+                let mut generalized_patterns = Vec::with_capacity(arms.len());
                 for arm in arms {
                     if matches!(&*arm.term, Term::Absurd) {
+                        if affine_absurd {
+                            let synthetic = vec![None; arm.patterns.len()];
+                            let pattern = self.arm_pattern(
+                                &clauses,
+                                &arm.constructor,
+                                &arm.patterns,
+                                &synthetic,
+                            )?;
+                            generalized_patterns
+                                .push(format!("| {pattern} => fun h => False.elim (by omega)"));
+                        }
                         continue;
                     }
                     let before = self.locals.len();
@@ -1200,9 +1224,34 @@ impl<'a> Ctx<'a> {
                         self.locals.pop();
                     }
                     let body = body?;
-                    patterns.push(format!("| {} => {body}", pattern?));
+                    let pattern = pattern?;
+                    if affine_absurd {
+                        generalized_patterns.push(format!("| {pattern} => fun _ => {body}"));
+                    }
+                    patterns.push(format!("| {pattern} => {body}"));
                 }
-                if patterns.is_empty() {
+                if affine_absurd {
+                    let Sort::Indexed(family, _, _) = &found else {
+                        unreachable!("affine absurd is on an indexed sort")
+                    };
+                    let data = self
+                        .env
+                        .datatype(family)
+                        .ok_or_else(|| format!("{family} is no declared sort"))?;
+                    let target = index_texts
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| "0".to_owned());
+                    let result_text = self.sort(&at)?;
+                    format!(
+                        "(let «match.aux» («match.idx» : ℤ) (s' : {}.{} «match.idx») : \
+                         «match.idx» = ({target}) → {result_text} := match s' with {} ; \
+                         «match.aux» ({target}) {scrutinee_text} rfl)",
+                        self.datatypes(family),
+                        data.emitted_name(),
+                        generalized_patterns.join(" ")
+                    )
+                } else if patterns.is_empty() {
                     if !self.in_function || self.sort_bound(&at) {
                         let at_text = self.sort(&at)?;
                         format!("(nomatch {scrutinee_text} : {at_text})")

@@ -1996,3 +1996,19 @@ fn quotient_bases_and_quotient_indices_check() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// The parity-impossible `here` arm of `Step(1)` is accepted and emits a generalized index match.
+#[test]
+fn affine_parity_absurd_checks() {
+    let file = tree("data/affine_parity_absurd.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Step",
+        "ok   fun    Step_at_one",
+        "ok   lemma Step_one_same",
+        "3 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

@@ -6485,11 +6485,45 @@ fn function_body(
     let mut zero_body: Option<String> = None;
     let mut succ_equation_body: Option<String> = None;
     let index_texts = matched_index_texts(matched);
+    let affine_absurd = function
+        .arms
+        .iter()
+        .any(|arm| matches!(&arm.body, ast::Body::Term(ast::Term::Absurd)))
+        && matches!(matched, ast::SortName::Indexed(_, _, terms) if terms.len() == 1)
+        && match matched {
+            ast::SortName::Indexed(name, _, _) => env.datatype(name).is_some_and(|data| {
+                data.params.is_empty()
+                    && data.value_params.is_empty()
+                    && data.indices.len() == 1
+                    && matches!(data.indices[0].sort, ast::SortName::Int)
+            }),
+            _ => false,
+        };
+    let mut generalized_arms: Vec<String> = Vec::new();
     for arm in &function.arms {
         let Some(clause) = clauses.position(&arm.constructor) else {
             continue;
         };
+        let (local_mappings, synthetic) = match &clauses {
+            ast::Clauses::Declared(data) => {
+                synthetic_pattern_map(data, clause, &arm.patterns, &index_texts)
+            }
+            _ => (Vec::new(), std::collections::BTreeSet::new()),
+        };
         if matches!(&arm.body, ast::Body::Term(ast::Term::Absurd)) {
+            if affine_absurd {
+                let pattern = function_arm_pattern(
+                    env,
+                    named,
+                    &clauses,
+                    &arm.constructor,
+                    &arm.patterns,
+                    &synthetic,
+                )?;
+                generalized_arms.push(format!(
+                    "      | {pattern} => fun h => False.elim (by omega)"
+                ));
+            }
             continue;
         }
         let mut scope = parameters.clone();
@@ -6546,12 +6580,6 @@ fn function_body(
         let arm_result = result_sort
             .as_ref()
             .map(|sort| env.normalize_sort_indices(sorts, sort));
-        let (local_mappings, synthetic) = match &clauses {
-            ast::Clauses::Declared(data) => {
-                synthetic_pattern_map(data, clause, &arm.patterns, &index_texts)
-            }
-            _ => (Vec::new(), std::collections::BTreeSet::new()),
-        };
         let body = (|| -> Result<String, String> {
             match (&body_arm.body, &arm_result) {
                 (ast::Body::Term(term), Some(result)) => {
@@ -6697,6 +6725,9 @@ fn function_body(
                 &synthetic,
             )?,
         };
+        if affine_absurd {
+            generalized_arms.push(format!("      | {pattern} => fun _ => {body}"));
+        }
         arms.push(format!("  | {pattern} => {body}"));
     }
     // The binders are written after the arms, so a relation parameter's sorts are recorded ones.
@@ -6812,7 +6843,39 @@ fn function_body(
         )?);
         return Ok(text);
     }
-    if arms.is_empty() {
+    if affine_absurd {
+        let ast::SortName::Indexed(name, _, _) = matched else {
+            return Err(format!(
+                "{} matches on an affine absurd arm at no indexed sort",
+                function.name
+            ));
+        };
+        let data = env
+            .datatype(name)
+            .ok_or_else(|| format!("{name} is no declared sort"))?;
+        let target = index_texts
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "0".to_owned());
+        let index = "«match.idx»";
+        let family = format!(
+            "{}.{} {index}",
+            datatype_block(named, &data.name),
+            data.emitted_name()
+        );
+        text.push_str(&format!(
+            " : {codomain} :=\n  let «match.aux» ({index} : ℤ) (s' : {family}) : \
+             {index} = ({target}) → {codomain} :=\n    match s' with\n"
+        ));
+        for arm in &generalized_arms {
+            text.push_str(arm);
+            text.push('\n');
+        }
+        text.push_str(&format!(
+            "  «match.aux» ({target}) {} rfl\n",
+            function.matched
+        ));
+    } else if arms.is_empty() {
         text.push_str(&format!(
             " : {codomain} :=\n  nomatch {}\n",
             function.matched
