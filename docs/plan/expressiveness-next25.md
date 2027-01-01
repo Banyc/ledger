@@ -100,28 +100,34 @@ Lean measurement: `inductive Bad (A : Type) | bad : Set (Bad A) → Bad A` exits
 a negative occurrence, so Lean refuses the inductive's strict positivity and no data-induction
 elimination over its entries exists.
 
-### Non-container nested field (pinned boundary)
+### Non-container nested field (landed)
 
-`tests/refusals/data_field_non_container.ledger` stays refused (`1 checked, 1 refused`):
+`tests/data/noncontainer_nested.ledger` checks `5 checked, 0 refused` for `data Pair(A, B) =
+pair(A, B)`, `data Box(A) = box(A)`, `data Bad(A) = bad(Pair(A, Bad(A)))`, `data BadBox(A) =
+badbox(Box(Pair(A, BadBox(A))))`, and `data SeqBad(A) = seqbad(Pair(Seq(SeqBad(A)), Int))`; the
+emitted `Bad_principle` carries the typed least-set container hypothesis
+`∀ S, S ∈ 𝒫 (Set.univ : Set (Pair A (Bad A))) → ...`, and the fixture builds under the pin. The
+check test is `crates/cli/tests/data.rs::noncontainer_nested_fields_check`, the emission test
+`crates/certify/tests/data.rs::noncontainer_nested_fields_emit_their_types_and_principle`, and the
+ignored Lean test `the_noncontainer_nested_fields_fixture_builds_in_lean`.
+
+`tests/refusals/data_field_non_container.ledger` remains a pinned refusal, but it is the wrong-arity
+application `Pair(Bad(A))` of a two-parameter `Pair` (`1 checked, 1 refused`):
 
 ```text
 bad's field writes Pair(Bad(A)) and Pair(Bad(A)) is Pair applied to the declared sort, and Pair is no declared container the elimination descends into: a nested field is the declared sort under `Seq` steps or a declared one-parameter data container
 ```
 
-Lean measurement: a hand-written nested inductive `Pair(A, B) = pair(A, B)`, `Bad(A) = bad(Pair(Bad(A), Unit))` elaborates with Lean exit 0. The kernel boundary is its nested-field walk: `data_induction` and `fold` descend only `Seq` steps or a declared one-parameter container with a base/step/recursive-container shape; a general nested sort has no container fold or least-set entries formula, so admitting it would require a general nested-inductive recursor and fold rather than the container fragment. The form stays pinned.
+This is a malformed container application, not the non-container nested-field boundary: the
+well-formed nested forms above land and build.
+
 
 ### Propositional index equality between sorts (pinned boundary)
 
-There is no surface syntax for equating sorts: a probe
-
-```text
-lemma Bad:
-  prove: (Seq Int) = (Set Int)
-  proof:
-    1. (Seq Int) = (Set Int) by eq_refl
-```
-
-exits 2 with `/tmp/n24/prop_sort_eq.ledger:1:0: a declaration was expected`. Equality in the
+There is no surface syntax for equating sorts. The committed fixture
+`crates/cli/tests/fixtures/parser/propositional_index_equality.ledger` holds that probe and
+`crates/cli/tests/refusals.rs::propositional_index_equality_has_no_surface_form` pins `check` exit 2
+with `a declaration was expected`. Equality in the
 first-order logic is equality of terms at one carrier sort; a propositional equality between sorts
 would need a sort-of-sorts/type equality and propositional extensionality/function extensionality.
 The form stays pinned as a parser boundary.
@@ -147,8 +153,9 @@ Lean's own mutual inductive check also says `Invalid mutually inductive types: O
 | X4 symbolic recursive index | `tests/refusals/data_definition_index_symbolic.ledger` (`2 checked, 1 refused`, pinned message) | refusal | hand-written Lean inductive exit 0; kernel needs arbitrary recursive equality solver |
 | compound sort indices | `data_index_sort`, `data_index_sort_sequence`, `data_index_set`, `data_index_product` (all `0 checked, 1 refused`) | refusal | hand-written Lean inductives exit 0; kernel index algebra lacks sequence/set/product index theories |
 | `Set` field of recursive sort | `tests/refusals/data_field_set.ledger` (`0 checked, 1 refused`) | refusal | Lean positivity error exit 1 |
-| non-container nested field | `tests/refusals/data_field_non_container.ledger` (`1 checked, 1 refused`) | refusal | hand-written Lean nested inductive exit 0; kernel lacks general nested recursor/fold |
-| propositional index equality | parser probe exits 2 (`a declaration was expected`) | no surface form | no emission; sort equality requires sort-of-sorts/extensionality |
+| non-container nested field | `tests/data/noncontainer_nested.ledger` (`noncontainer_nested_fields_check`, `5 checked, 0 refused`) | `noncontainer_nested_fields_emit_their_types_and_principle` | `the_noncontainer_nested_fields_fixture_builds_in_lean` |
+| wrong-arity nested container | `tests/refusals/data_field_non_container.ledger` (`1 checked, 1 refused`) | refusal | malformed `Pair(Bad(A))` fixture |
+| propositional index equality | `crates/cli/tests/fixtures/parser/propositional_index_equality.ledger` (`propositional_index_equality_has_no_surface_form`, parser exit 2) | no surface form | no emission; sort equality requires sort-of-sorts/extensionality |
 | parameter-heterogeneous `relation_induction` | `tests/refusals/mutual_relation_induction_parameters.ledger` (`4 checked, 1 refused`) | refusal | prior Lean measurement recorded; needs relation quantification |
 
 ## Final gates

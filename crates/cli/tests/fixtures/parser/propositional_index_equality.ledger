@@ -1,0 +1,6 @@
+# A propositional equality between sorts has no surface form: sorts are not terms of a carrier
+# sort in the first-order formula language, so the parser refuses the declaration.
+lemma Bad:
+  prove: (Seq Int) = (Set Int)
+  proof:
+    1. (Seq Int) = (Set Int) by eq_refl

@@ -901,8 +901,7 @@ checks in a definition arm and in a lemma statement. The `Int`-indexed `def Head
 A = match v with | vnil => … | vcons(x, xs) => x` stays refused because `0 = k + 1` holds at
 `k = -1`; with `absurd` it is refused for the non-contradictory index (`the vnil arm of match on Vec
 writes an absurd body, and the arm's index constraint 0 does not contradict the scrutinee's index k
-+ 1 by the index sort's apartness`). Emission omits the unreachable arm so Lean's pattern-coverage
-check closes it from the indexed inductive's constructors.
++ 1 by the index sort's apartness`). For a match whose scrutinee sits at a concrete affine `Int` index (for example `Step(1)` with the parity-impossible `here` constraint `1 = k * 2`) and an `absurd` arm is unreachable by an integer contradiction, emission generalizes the match into a local index helper `let «match.aux» («match.idx» : ℤ) (s' : Step «match.idx») : «match.idx» = (1) → S := match s' with | Step.here => fun h => False.elim (by omega) | Step.next xs => fun _ => …; «match.aux» (1) s rfl`, discharging the impossible arm by `omega`; ordinary variable-index matches still emit Lean's dependent match with unreachable arms omitted. `tests/data/affine_parity_absurd.ledger` checks `3 checked, 0 refused` (`def Step_at_one` and the match term `Step_one_same`), pinned by `crates/cli/tests/data.rs::affine_parity_absurd_checks`, emitted by `crates/certify/tests/data.rs::affine_parity_absurd_emits_generalized_match`, and built by `the_affine_parity_absurd_fixture_builds_in_lean`.
 
 A `match` on a scrutinee variable refines the result sort per arm by substituting the arm's pattern
 term for the scrutinee variable: the kernel adds the refinement `n := c(x…)` while an arm is read and
@@ -1246,7 +1245,7 @@ its `Count_leaf`/`Count_node` equations; `tests/data/container_multi_occurrence.
 Two(A, B) = two(A, B)` with `data List2(A) = nil | cons(A, List2(A))`, `data Tree(A) = leaf |
 node(Two(Tree(A), Tree(A)))` beside `data Tree2(A) = leaf | node(Two(Tree2(A), List2(A)))`, with the
 laws, induction at both recursive positions and no assumption at the fixed `List2(A)` field, and
-structural definitions through nested patterns on both positions. The occurrence is the declaration's
+structural definitions through nested patterns on both positions. `tests/data/noncontainer_nested.ledger` checks `5 checked, 0 refused` for `Pair(A, B)` and `Box(A)` carrying `Bad(A)`, `BadBox(A)` and `SeqBad(A)` at nested parameter positions, emitting each declared application and a typed least-set `Bad_principle` that builds under the pin; `tests/refusals/data_field_non_container.ledger` pins the malformed wrong-arity `Pair(Bad(A))` separately. The occurrence is the declaration's
 own sort at its own parameters, at any nonempty set of a container's parameter positions, so a
 field's sort is a family over sorts and `ast::SortName::Applied` is that node; `Recursion` carries a
 tree of container steps and positions, and a fixed parameter position is any first-order sort. The

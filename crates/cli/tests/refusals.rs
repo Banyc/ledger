@@ -1358,3 +1358,15 @@ fn mutual_data_sort_parameters_are_refused() {
         "{text}"
     );
 }
+
+/// Propositional equality between sorts has no surface form and is refused by the parser.
+#[test]
+fn propositional_index_equality_has_no_surface_form() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/parser/propositional_index_equality.ledger")
+        .display()
+        .to_string();
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("a declaration was expected"), "{text}");
+}

@@ -2012,3 +2012,21 @@ fn affine_parity_absurd_checks() {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }
 }
+
+/// Non-container nested fields over declared sorts check through the general nested-field walk.
+#[test]
+fn noncontainer_nested_fields_check() {
+    let file = tree("data/noncontainer_nested.ledger");
+    let (code, text) = run(&["check", &file]);
+    assert_eq!(code, 0, "{text}");
+    for line in [
+        "ok   data   Pair",
+        "ok   data   Box",
+        "ok   data   Bad",
+        "ok   data   BadBox",
+        "ok   data   SeqBad",
+        "5 checked, 0 refused",
+    ] {
+        assert!(text.contains(line), "`{line}` is missing: {text}");
+    }
+}

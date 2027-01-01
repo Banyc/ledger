@@ -3867,3 +3867,47 @@ fn the_affine_parity_absurd_fixture_builds_in_lean() {
     }
     assert!(!module.contains("sorry"), "{module}");
 }
+
+/// Non-container nested fields emit their declared applications and least-set principle premise.
+#[test]
+fn noncontainer_nested_fields_emit_their_types_and_principle() {
+    let scratch = Scratch::new("noncontainer-nested-emit");
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/noncontainer_nested.ledger");
+    let out = scratch.join("lean");
+    emit(&[fixture], &out).expect("the non-container nested field fixture emits");
+    let module = std::fs::read_to_string(out.join("noncontainer_nested.lean"))
+        .expect("the module is written");
+    for line in [
+        "inductive Pair (A : Type) (B : Type)",
+        "inductive Bad (A : Type)",
+        "Pair A (Bad A)",
+        "theorem Bad_principle",
+        "S ∈ 𝒫 (Set.univ : Set (Pair A (Bad A)))",
+        "inductive SeqBad (A : Type)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}
+
+/// The non-container nested field fixture builds under the pin.
+#[test]
+#[ignore = "runs Lean: the release gate runs it with `--run-ignored` and `LEDGER_LEAN`"]
+fn the_noncontainer_nested_fields_fixture_builds_in_lean() {
+    let scratch = Scratch::new("noncontainer-nested-lean");
+    let (_, module) = certified_direct(
+        &scratch,
+        "noncontainer_nested.ledger",
+        "noncontainer_nested",
+    );
+    for line in [
+        "inductive Bad (A : Type)",
+        "theorem Bad_principle",
+        "inductive BadBox (A : Type)",
+        "inductive SeqBad (A : Type)",
+    ] {
+        assert!(module.contains(line), "`{line}` is not emitted: {module}");
+    }
+    assert!(!module.contains("sorry"), "{module}");
+}

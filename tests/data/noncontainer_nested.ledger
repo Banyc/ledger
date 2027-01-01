@@ -1,0 +1,9 @@
+# A non-container nested field: a declared two-parameter sort `Pair(A, B)` and a one-parameter
+# wrapper `Box(A)` carry the declared sort at one parameter position. The declaration checks, the
+# emitted Lean keeps the field at the container application with a typed least-set principle, and
+# the nested inductive builds under the pin.
+data Pair(A, B) = pair(A, B)
+data Box(A) = box(A)
+data Bad(A) = bad(Pair(A, Bad(A)))
+data BadBox(A) = badbox(Box(Pair(A, BadBox(A))))
+data SeqBad(A) = seqbad(Pair(Seq(SeqBad(A)), Int))
