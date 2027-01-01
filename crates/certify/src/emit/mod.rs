@@ -3837,59 +3837,204 @@ fn declared_helper_defs_text(
     definitions
 }
 
-fn declared_helper_cases(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContainerFieldRole {
+    Target,
+    Helper,
+    Other,
+}
+
+fn container_field_role(
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    target: &Name,
+    field: &ast::Field,
+    containers: &BTreeMap<Name, ast::Data>,
+) -> ContainerFieldRole {
+    if field.recurs(container) {
+        return ContainerFieldRole::Helper;
+    }
+    if let ast::SortName::Opaque(parameter) = &field.sort
+        && let Some(position) = container.params.iter().position(|held| held == parameter)
+        && let Some(argument) = occurrence.get(position)
+        && wrapped_indexed_leaf(argument, containers).is_some_and(|(leaf, _, _)| leaf == target)
+    {
+        return ContainerFieldRole::Target;
+    }
+    ContainerFieldRole::Other
+}
+
+#[allow(clippy::too_many_arguments)]
+fn declared_entries_formula(
+    data: &ast::Data,
+    name: &str,
+    container: &ast::Data,
+    occurrence: &[ast::SortName],
+    helper: &str,
+    field_indexes: &[String],
+    p_field: &str,
+    value: &str,
+    containers: &BTreeMap<Name, ast::Data>,
+    named: &BTreeMap<Name, String>,
+) -> String {
+    let helper_at = helper_family_at(data, helper, field_indexes);
+    let mut clauses = Vec::new();
+    for constructor in &container.constructors {
+        let binders: Vec<String> = (0..constructor.fields.len())
+            .map(|position| format!("b{position}"))
+            .collect();
+        let mut conditions = Vec::new();
+        let mut field_types = Vec::new();
+        for (position, field) in constructor.fields.iter().enumerate() {
+            let role = container_field_role(container, occurrence, &data.name, field, containers);
+            let field_type = match role {
+                ContainerFieldRole::Target => helper_family_at(data, name, field_indexes),
+                ContainerFieldRole::Helper => helper_family_at(data, helper, field_indexes),
+                ContainerFieldRole::Other => container_field_type(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    helper,
+                    field_indexes,
+                    field,
+                    containers,
+                    named,
+                ),
+            };
+            field_types.push(field_type);
+            match role {
+                ContainerFieldRole::Target => {
+                    conditions.push(format!("({p_field} {})", binders[position]));
+                }
+                ContainerFieldRole::Helper => {
+                    conditions.push(format!("({} ∈ «S»)", binders[position]));
+                }
+                ContainerFieldRole::Other => {}
+            }
+        }
+        let applied = if binders.is_empty() {
+            format!("{helper}.{}", constructor.name)
+        } else {
+            format!("{helper}.{} {}", constructor.name, binders.join(" "))
+        };
+        let conclusion = format!("(({applied} : {helper_at}) ∈ «S»)");
+        let mut body = conclusion;
+        for condition in conditions.iter().rev() {
+            body = format!("({condition}) → ({body})");
+        }
+        for ((binder, field_type), _) in binders
+            .iter()
+            .zip(&field_types)
+            .zip(&constructor.fields)
+            .rev()
+        {
+            body = format!("∀ {binder}, {binder} ∈ (Set.univ : Set ({field_type})) → ({body})");
+        }
+        clauses.push(body);
+    }
+    let closed = match clauses.as_slice() {
+        [] => "True".to_owned(),
+        [only] => only.clone(),
+        many => {
+            let mut held = many.last().unwrap().clone();
+            for clause in many[..many.len() - 1].iter().rev() {
+                held = format!("({clause}) ∧ ({held})");
+            }
+            held
+        }
+    };
+    format!("∀ «S», «S» ∈ 𝒫 (Set.univ : Set ({helper_at})) → (({closed}) → (({value} ∈ «S»)))")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn declared_helper_least_cases(
+    data: &ast::Data,
+    name: &str,
     container: &ast::Data,
     occurrence: &[ast::SortName],
     helper: &str,
     index_types: &[String],
     index_names: &[String],
-    prove_filter: bool,
+    containers: &BTreeMap<Name, ast::Data>,
 ) -> Vec<String> {
-    let mut cases = Vec::new();
     let implicit: Vec<String> = index_names
         .iter()
         .zip(index_types)
         .map(|(name, sort)| format!("{{{name} : {sort}}}"))
         .collect();
-    for constructor in &container.constructors {
-        let mut params = implicit.clone();
+    let count = container.constructors.len();
+    let mut cases = Vec::new();
+    for (constructor_index, constructor) in container.constructors.iter().enumerate() {
+        let roles: Vec<ContainerFieldRole> = constructor
+            .fields
+            .iter()
+            .map(|field| container_field_role(container, occurrence, &data.name, field, containers))
+            .collect();
         let field_names: Vec<String> = (0..constructor.fields.len())
             .map(|position| format!("a{position}"))
             .collect();
-        params.extend(field_names.iter().cloned());
-        let mut recursive = Vec::new();
-        for (position, field) in constructor.fields.iter().enumerate() {
-            if field.recurs(container) {
-                recursive.push(position);
-                continue;
-            }
-            if let ast::SortName::Opaque(parameter) = &field.sort
-                && let Some(position) = container.params.iter().position(|held| held == parameter)
-                && let Some(argument) = occurrence.get(position)
-                && !matches!(argument, ast::SortName::Opaque(_))
-            {
-                recursive.push(position);
+        let mut ih_names: Vec<Option<String>> = vec![None; constructor.fields.len()];
+        let mut next_ih = 0usize;
+        for (position, role) in roles.iter().enumerate() {
+            if matches!(
+                role,
+                ContainerFieldRole::Target | ContainerFieldRole::Helper
+            ) {
+                ih_names[position] = Some(format!("ih{next_ih}"));
+                next_ih += 1;
             }
         }
-        let ihs: Vec<String> = (0..recursive.len())
-            .map(|index| format!("ih{index}"))
-            .collect();
-        params.extend(ihs.iter().cloned());
-        let body = if prove_filter {
-            if ihs.is_empty() {
-                format!("by simp [{helper}_filter]")
-            } else {
-                format!("by simp [{helper}_filter, {}]", ihs.join(", "))
+        let mut params = implicit.clone();
+        params.extend(field_names.iter().cloned());
+        params.extend(ih_names.iter().flatten().cloned());
+        let accessor = {
+            let mut path = String::from("h");
+            if count > 1 {
+                if constructor_index == 0 {
+                    path.push_str(".1");
+                } else {
+                    for _ in 0..constructor_index {
+                        path.push_str(".2");
+                    }
+                    if constructor_index + 1 < count {
+                        path.push_str(".1");
+                    }
+                }
             }
-        } else {
-            "True.intro".to_owned()
+            path
         };
+        let mut call = accessor;
+        for field_name in &field_names {
+            call.push(' ');
+            call.push_str(field_name);
+            call.push_str(" (by simp)");
+        }
+        for (position, role) in roles.iter().enumerate() {
+            match role {
+                ContainerFieldRole::Target => {
+                    if let Some(ih) = &ih_names[position] {
+                        call.push(' ');
+                        call.push_str(ih);
+                    }
+                }
+                ContainerFieldRole::Helper => {
+                    if let Some(ih) = &ih_names[position] {
+                        call.push(' ');
+                        call.push_str(&format!("({ih} «S» (by simp) h)"));
+                    }
+                }
+                ContainerFieldRole::Other => {}
+            }
+        }
+        let body = format!("by intro «S» _ h; exact {call}");
         cases.push(if params.is_empty() {
             body
         } else {
             format!("(fun {} => {body})", params.join(" "))
         });
     }
+    let _ = (helper, name);
     cases
 }
 
@@ -5753,8 +5898,24 @@ fn indexed_principle_text(
                     .filter(|(target, _, _)| *target == &data.name)
                     .map(|(_, _, depth)| depth)
                     .unwrap_or(0);
+                let declared_field =
+                    declared_container_occurrence(&field.sort, &data.name, containers);
                 let entries = if depth > 1 {
                     nested_filter_equality(name, depth, &p_field, value, position)
+                } else if let Some((container, occurrence)) = declared_field {
+                    let helper = format!("{name}_Seq");
+                    declared_entries_formula(
+                        data,
+                        name,
+                        container,
+                        occurrence,
+                        &helper,
+                        &field_indexes,
+                        &p_field,
+                        value,
+                        containers,
+                        named,
+                    )
                 } else {
                     let filter = if has_indexed_seq_field(data, containers) {
                         format!("{name}_Seq_filter")
@@ -5928,23 +6089,41 @@ fn indexed_principle_text(
                 format!("{helper} {}", helper_args.join(" "))
             };
             let filter = format!("{helper}_filter");
-            let equality = nested_filter_equality(name, level, &p_field, "v", 0);
-            motives.push(format!(
-                "(motive_{} := fun {binder_text}(v : {helper_at}) => {equality})",
-                level + 1
-            ));
             if depth == 1
                 && let Some((container, occurrence)) = declared
             {
-                helper_cases.extend(declared_helper_cases(
+                let equality = declared_entries_formula(
+                    data,
+                    name,
+                    container,
+                    occurrence,
+                    &helper,
+                    &index_names,
+                    &p_field,
+                    "v",
+                    containers,
+                    named,
+                );
+                motives.push(format!(
+                    "(motive_{} := fun {binder_text}(v : {helper_at}) => {equality})",
+                    level + 1
+                ));
+                helper_cases.extend(declared_helper_least_cases(
+                    data,
+                    name,
                     container,
                     occurrence,
                     &helper,
                     &index_types,
                     &cs,
-                    true,
+                    containers,
                 ));
             } else {
+                let equality = nested_filter_equality(name, level, &p_field, "v", 0);
+                motives.push(format!(
+                    "(motive_{} := fun {binder_text}(v : {helper_at}) => {equality})",
+                    level + 1
+                ));
                 let nil_minor = format!("(fun {cons_binders}=> by simp [{filter}])");
                 let cons_minor = format!(
                     "(fun {cons_binders}head tail ih_head ih_tail => by\n      \

@@ -1661,7 +1661,23 @@ impl<'a> Ctx<'a> {
             .cloned()
             .zip(field_sort_arguments.iter().cloned())
             .collect();
-        let mut text = format!("{}.{head}.{clause}", self.datatypes(&data_name));
+        let helper_head = expected
+            .and_then(|sort| match self.sorts.find(sort) {
+                Sort::Applied(..) => Some(sort.clone()),
+                Sort::Opaque(name) => self
+                    .sorts
+                    .container(&name)
+                    .cloned()
+                    .and_then(|container| sort_name(&container).ok()),
+                _ => None,
+            })
+            .and_then(|sort| self.declared_wrapper(&sort))
+            .filter(|(container, ..)| container == &data_name)
+            .and_then(|(_, target, ..)| self.declared_helper_head(&target));
+        let mut text = match helper_head {
+            Some(helper) => format!("{helper}.{clause}"),
+            None => format!("{}.{head}.{clause}", self.datatypes(&data_name)),
+        };
         for (field, argument) in declared.iter().zip(fields) {
             let written = sort_name(&field.sort_name())?;
             let at = kernel::function::substitute_sort(&written, &bound, &field_parameters);
@@ -2188,6 +2204,29 @@ impl<'a> Ctx<'a> {
         if self.env.datatype(name).is_some()
             && let Some(container) = self.sorts.container(name).cloned()
         {
+            let container_sort = sort_name(&container)?;
+            if let Some((_, target, target_args, target_terms)) =
+                self.declared_wrapper(&container_sort)
+                && let Some(head) = self.declared_helper_head(&target)
+            {
+                let mut text = head;
+                for argument in &target_args {
+                    text.push(' ');
+                    text.push_str(&self.sort_argument(argument)?);
+                }
+                for (component, term) in target_terms.iter().enumerate() {
+                    let rendered = self.index_term(&target, component, term);
+                    text.push(' ');
+                    if rendered.contains(' ')
+                        && !(rendered.starts_with('(') && rendered.ends_with(')'))
+                    {
+                        text.push_str(&format!("({rendered})"));
+                    } else {
+                        text.push_str(&rendered);
+                    }
+                }
+                return Ok(text);
+            }
             let arguments = match container {
                 SortName::Applied(_, arguments) => arguments,
                 argument => vec![argument],

@@ -63,3 +63,21 @@ def CountTwo(t : TreeTwo(A, n)) : Int =
   match t with
   | leaf => 0
   | node(two(ts, a)) => 1 + CountTwo(ts)
+
+def ZeroBag(t : TreeBag(A, n)) : Nat =
+  match t with
+  | leaf => Nat_zero
+  | node(c) => Nat_zero
+
+lemma TreeBag_zero(n : Nat):
+  given 1: ZeroBag(TreeBag_leaf) = Nat_zero
+  given 2: all k in Nat: all c in Bag:
+    (all S in power_set(Bag):
+      Bag_bempty in S &&
+      (all b0 in TreeBag(A, k): all b1 in Bag:
+        (ZeroBag(b0) = Nat_zero) => b1 in S => Bag_badd(b0, b1) in S)
+      => c in S)
+    => ZeroBag(TreeBag_node(c)) = Nat_zero
+  prove: all t in TreeBag(A, n): ZeroBag(t) = Nat_zero
+  proof:
+    3. all t in TreeBag(A, n): ZeroBag(t) = Nat_zero by data_induction(1, 2, P = ZeroBag(t) = Nat_zero)

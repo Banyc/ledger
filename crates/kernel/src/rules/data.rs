@@ -192,6 +192,7 @@ fn given(
                 holes,
                 fresh,
                 datatypes,
+                &std::collections::BTreeMap::new(),
             )?;
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         }
@@ -403,6 +404,7 @@ fn fibre_given(
                 holes,
                 fresh,
                 datatypes,
+                &renamed,
             )?;
             stated = Formula::Imply(assumed.boxed(), stated.boxed());
         }
@@ -448,12 +450,13 @@ fn entries(
     holes: &Holes,
     fresh: &mut Fresh,
     datatypes: &Datatypes,
+    renamed: &std::collections::BTreeMap<Name, Name>,
 ) -> Result<Formula, String> {
     match node {
         Nest::Leaf { .. } => at_site("P", body, holes, &[Term::Var(value.clone())]),
         Nest::Seq { inner, .. } => {
             let entry = fresh.next("x");
-            let inner = entries(inner, &entry, body, holes, fresh, datatypes)?;
+            let inner = entries(inner, &entry, body, holes, fresh, datatypes, renamed)?;
             let filtered = Term::Filter(
                 Box::new(Term::Var(value.clone())),
                 Box::new(FBind {
@@ -470,7 +473,11 @@ fn entries(
             let declaration = datatypes
                 .sort(name)
                 .ok_or_else(|| format!("{name} is no declared container"))?;
-            let instance = at(declaration, arguments);
+            let renamed_arguments: Vec<SortName> = arguments
+                .iter()
+                .map(|argument| rename_sort(argument, renamed))
+                .collect();
+            let instance = at(declaration, &renamed_arguments);
             let set = fresh.next("S");
             let mut clauses = Vec::new();
             for (index, constructor) in declaration.constructors.iter().enumerate() {
@@ -488,6 +495,7 @@ fn entries(
                             holes,
                             fresh,
                             datatypes,
+                            renamed,
                         )?);
                     } else if field.recurs(declaration) {
                         conditions.push(Formula::Atom(Atom::In(

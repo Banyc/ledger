@@ -1950,7 +1950,9 @@ fn indexed_containers_beyond_one_sequence_step_check() {
         "ok   fun    CountOddBag",
         "ok   lemma CountEvenBag_esucc",
         "ok   fun    CountTwo",
-        "16 checked, 0 refused",
+        "ok   fun    ZeroBag",
+        "ok   lemma TreeBag_zero",
+        "18 checked, 0 refused",
     ] {
         assert!(text.contains(line), "`{line}` is missing: {text}");
     }

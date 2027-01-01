@@ -3681,6 +3681,9 @@ fn indexed_containers_beyond_one_sequence_step_emit_helpers() {
         "badd",
         "def CountBag",
         "def CountTwo",
+        "def ZeroBag",
+        "theorem TreeBag_zero",
+        "«S» ∈ 𝒫 (Set.univ : Set (TreeBag_Seq A k))",
     ] {
         assert!(module.contains(line), "`{line}` is not emitted: {module}");
     }
