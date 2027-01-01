@@ -160,13 +160,13 @@ Lean's own mutual inductive check also says `Invalid mutually inductive types: O
 
 ## Final gates
 
-Final gates at code tip `6a6bf8b9` (docs record commit follows): `cargo fmt --all --check` clean;
+Final gates at code tip `1271e6ad` (docs record commit follows): `cargo fmt --all --check` clean;
 `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo nextest run --test-threads 50`
-**661 passed, 107 skipped, 0 failed, wall 199.207 s**; `ax comments .` **0 over budget**; `ax gate`
+**664 passed, 108 skipped, 0 failed, wall 202.613 s**; `ax comments .` **0 over budget**; `ax gate`
 **0 findings**. `crates/certify/lean/Ledger.lean` did not move, so the pin needed no rebuild. Tree
 counts stay **63 files, 1404 declarations / 0 refused, 1168 proved / 0 attributed, 38 rules, 5
 primitives, 0 unbacked**; `ledger check std/main.ledger`, `ledger report std/main.ledger`,
 `ledger check --audit std/main.ledger`, `ledger rules` and `ledger primitives` all exit 0. The full
-certify profile at this code tip ran **107 tests: 107 passed, 661 skipped, 0 failed, wall 3206.476 s,
-exit 0** (`LEDGER_LEAN="/crates/certify/lean" CARGO_TARGET_DIR=/var/tmp/ledger-y4-target
+certify profile at this code tip ran **108 tests: 108 passed, 664 skipped, 0 failed, wall 3213.972 s,
+exit 0** (`LEDGER_LEAN="$PWD/crates/certify/lean" CARGO_TARGET_DIR=/var/tmp/ledger-y4-target
 cargo nextest run --profile certify --run-ignored only`); report `certify: run`.
